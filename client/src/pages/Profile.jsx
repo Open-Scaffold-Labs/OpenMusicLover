@@ -1,16 +1,100 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Settings, LogOut } from 'lucide-react';
+import { get, put } from '../utils/api.js';
 
 function Profile({ user }) {
   const [activeTab, setActiveTab] = useState('account');
+  const [loading, setLoading] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+  const [error, setError] = useState('');
+
+  // Account tab state
+  const [profileData, setProfileData] = useState({
+    username: '',
+    name: '',
+    email: '',
+    bio: '',
+    favorite_genres: '',
+    created_at: '',
+  });
+
+  const [editData, setEditData] = useState({
+    name: '',
+    email: '',
+    bio: '',
+    favorite_genres: '',
+  });
+
+  // Preferences state
   const [prefs, setPrefs] = useState(() =>
     JSON.parse(localStorage.getItem('oml_prefs') || '{"compactView":false,"showAlbumArt":true,"connectionRequests":true,"sharedStories":true}')
   );
+
+  // Fetch user profile on mount
+  useEffect(() => {
+    const fetchProfile = async () => {
+      try {
+        const response = await get('/auth/me');
+        setProfileData({
+          username: response.username || '',
+          name: response.name || '',
+          email: response.email || '',
+          bio: response.bio || '',
+          favorite_genres: response.favorite_genres || '',
+          created_at: response.created_at || '',
+        });
+        setEditData({
+          name: response.name || '',
+          email: response.email || '',
+          bio: response.bio || '',
+          favorite_genres: response.favorite_genres || '',
+        });
+      } catch (err) {
+        console.error('Failed to fetch profile:', err);
+        setError('Failed to load profile');
+      }
+    };
+
+    fetchProfile();
+  }, []);
 
   const updatePref = (key, value) => {
     const updated = { ...prefs, [key]: value };
     setPrefs(updated);
     localStorage.setItem('oml_prefs', JSON.stringify(updated));
+  };
+
+  const handleEditChange = (field, value) => {
+    setEditData(prev => ({
+      ...prev,
+      [field]: value,
+    }));
+  };
+
+  const handleSaveChanges = async () => {
+    setLoading(true);
+    setError('');
+    setSuccessMessage('');
+
+    try {
+      const response = await put('/profile', editData);
+
+      setProfileData({
+        ...profileData,
+        name: response.name || '',
+        email: response.email || '',
+        bio: response.bio || '',
+        favorite_genres: response.favorite_genres || '',
+      });
+
+      setSuccessMessage('Profile updated successfully!');
+      setTimeout(() => setSuccessMessage(''), 3000);
+    } catch (err) {
+      console.error('Failed to save profile:', err);
+      setError('Failed to save changes. Please try again.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -32,7 +116,8 @@ function Profile({ user }) {
           }`}
         >
           Account
-        </button>        <button
+        </button>
+        <button
           onClick={() => setActiveTab('preferences')}
           className={`py-3 px-4 font-medium border-b-2 transition-colors ${
             activeTab === 'preferences'
@@ -54,12 +139,23 @@ function Profile({ user }) {
         </button>
       </div>
 
-      {/* Account Tab */}
+      {/* Account Tab - Editable */}
       {activeTab === 'account' && (
         <div className="space-y-6">
+          {error && (
+            <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-4 text-red-200">
+              {error}
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-4 text-green-200">
+              {successMessage}
+            </div>
+          )}
+
           <div className="bg-white/5 border border-white/10 rounded-lg p-6">
             <h2 className="text-xl font-bold text-white mb-4">Account Information</h2>
-
             <div className="space-y-4">
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">
@@ -67,9 +163,22 @@ function Profile({ user }) {
                 </label>
                 <input
                   type="text"
-                  value={user?.username || ''}
+                  value={profileData.username}
                   readOnly
                   className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-gray-500 cursor-not-allowed"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">
+                  Name
+                </label>
+                <input
+                  type="text"
+                  value={editData.name}
+                  onChange={(e) => handleEditChange('name', e.target.value)}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:border-accent focus:outline-none transition-colors"
+                  placeholder="Enter your name"
                 />
               </div>
 
@@ -79,9 +188,36 @@ function Profile({ user }) {
                 </label>
                 <input
                   type="email"
-                  value={user?.email || 'Not set'}
-                  readOnly
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-gray-500 cursor-not-allowed"
+                  value={editData.email}
+                  onChange={(e) => handleEditChange('email', e.target.value)}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:border-accent focus:outline-none transition-colors"
+                  placeholder="Enter your email"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">
+                  Bio
+                </label>
+                <textarea
+                  value={editData.bio}
+                  onChange={(e) => handleEditChange('bio', e.target.value)}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:border-accent focus:outline-none transition-colors resize-none"
+                  placeholder="Tell us about yourself"
+                  rows="4"
+                />
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">
+                  Favorite Genres
+                </label>
+                <input
+                  type="text"
+                  value={editData.favorite_genres}
+                  onChange={(e) => handleEditChange('favorite_genres', e.target.value)}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:border-accent focus:outline-none transition-colors"
+                  placeholder="e.g., Rock, Jazz, Classical"
                 />
               </div>
 
@@ -91,11 +227,19 @@ function Profile({ user }) {
                 </label>
                 <input
                   type="text"
-                  value={user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'Unknown'}
+                  value={profileData.created_at ? new Date(profileData.created_at).toLocaleDateString() : 'Unknown'}
                   readOnly
                   className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-gray-500 cursor-not-allowed"
                 />
               </div>
+
+              <button
+                onClick={handleSaveChanges}
+                disabled={loading}
+                className="w-full px-4 py-2 bg-accent hover:bg-accent-dark disabled:bg-gray-600 text-white font-medium rounded transition-colors"
+              >
+                {loading ? 'Saving...' : 'Save Changes'}
+              </button>
             </div>
           </div>
 
@@ -110,6 +254,7 @@ function Profile({ user }) {
           </div>
         </div>
       )}
+
       {/* Preferences Tab */}
       {activeTab === 'preferences' && (
         <div className="space-y-6">

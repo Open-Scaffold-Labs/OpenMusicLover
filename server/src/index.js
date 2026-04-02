@@ -23,6 +23,7 @@ import activityRouter from './routes/activity.js';
 import ticketsRouter from './routes/tickets.js';
 import widgetsRouter from './routes/widgets.js';
 import notificationsRouter from './routes/notifications.js';
+import profileRouter from './routes/profile.js';
 
 dotenv.config();
 
@@ -177,6 +178,7 @@ app.use('/api/activity', authMiddleware, activityRouter);
 app.use('/api/tickets', authMiddleware, ticketsRouter);
 app.use('/api/widgets', authMiddleware, widgetsRouter);
 app.use('/api/notifications', authMiddleware, notificationsRouter);
+app.use('/api/profile', authMiddleware, profileRouter);
 
 // Production SPA fallback
 if (NODE_ENV === 'production') {

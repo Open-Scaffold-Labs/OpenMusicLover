@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, CheckCircle, XCircle, Clock } from 'lucide-react';
+import { Plus, CheckCircle, XCircle, Clock, Trash2, UserMinus } from 'lucide-react';
 import { get, post, put, del } from '../utils/api';
 import Modal from '../components/Modal';
 
@@ -68,6 +68,25 @@ function Connections() {
       console.error('Failed to decline invite:', error);
     }
   };
+
+  const handleRemoveConnection = async (id) => {
+    if (!window.confirm('Remove this connection from your circle?')) return;
+    try {
+      await del(`/connections/${id}`);
+      await fetchData();
+    } catch (error) {
+      console.error('Failed to remove connection:', error);
+    }
+  };
+
+  const handleCancelInvite = async (id) => {
+    try {
+      await del(`/connections/${id}`);
+      await fetchData();
+    } catch (error) {
+      console.error('Failed to cancel invite:', error);
+    }
+  };
   return (
     <div className="p-6 space-y-6">
       {/* Header */}
@@ -118,6 +137,13 @@ function Connections() {
                         </h3>
                         <p className="text-xs text-gray-500">Connected</p>
                       </div>
+                      <button
+                        onClick={() => handleRemoveConnection(conn.id)}
+                        className="p-1.5 text-gray-500 hover:text-warm hover:bg-white/10 rounded transition-colors"
+                        title="Remove connection"
+                      >
+                        <UserMinus className="w-4 h-4" />
+                      </button>
                     </div>
                     <p className="text-sm text-gray-400">
                       Friends since {new Date(conn.createdAt).getFullYear()}
@@ -199,6 +225,14 @@ function Connections() {
                         <Clock className="w-3 h-3" />
                         Waiting
                       </span>
+                    </div>
+                    <div className="mt-3 pt-3 border-t border-amber-400/20">
+                      <button
+                        onClick={() => handleCancelInvite(invite.id)}
+                        className="text-sm text-gray-400 hover:text-warm transition-colors"
+                      >
+                        Cancel Invitation
+                      </button>
                     </div>
                   </div>
                 ))}

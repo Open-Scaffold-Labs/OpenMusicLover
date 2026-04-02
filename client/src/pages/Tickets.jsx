@@ -26,8 +26,10 @@ import {
   Receipt,
   Heart,
   Send,
+  Pencil,
+  Trash2,
 } from 'lucide-react';
-import { get, post, del } from '../utils/api';
+import { get, post, put, del } from '../utils/api';
 import { formatDate } from '../utils/formatters';
 
 // ============================================================
@@ -635,6 +637,7 @@ function ExchangeTab() {
   const [purchaseLimits, setPurchaseLimits] = useState(null);
   const [exchangeLoading, setExchangeLoading] = useState(true);
   const [showCreateListing, setShowCreateListing] = useState(false);
+  const [editingListing, setEditingListing] = useState(null);
   const [offerMessage, setOfferMessage] = useState('');
   const [sendingOffer, setSendingOffer] = useState(null);
 
@@ -723,7 +726,13 @@ function ExchangeTab() {
 
   const handleListingCreated = () => {
     setShowCreateListing(false);
+    setEditingListing(null);
     refreshListings();
+  };
+
+  const handleEditListing = (listing) => {
+    setEditingListing(listing);
+    setShowCreateListing(true);
   };
 
   const availableArr = Array.isArray(available) ? available : [];
@@ -973,12 +982,17 @@ function ExchangeTab() {
                         <p className="text-sm text-warm mt-2">{listing.pending_offers} pending offer{listing.pending_offers > 1 ? 's' : ''}</p>
                       )}
                     </div>
-                    <div className="flex items-center gap-3 ml-4">
+                    <div className="flex items-center gap-2 ml-4">
                       {listing.asking_price && <p className="text-lg font-bold text-accent">${Number(listing.asking_price).toFixed(0)}</p>}
                       {listing.status === 'active' && (
-                        <button onClick={() => handleDeleteListing(listing.id)} className="p-1.5 hover:bg-red-500/10 rounded-lg transition-colors">
-                          <X className="w-4 h-4 text-red-400" />
-                        </button>
+                        <div className="flex gap-1.5">
+                          <button onClick={() => handleEditListing(listing)} className="p-1.5 hover:bg-accent/20 rounded-lg transition-colors" title="Edit listing">
+                            <Pencil className="w-4 h-4 text-accent" />
+                          </button>
+                          <button onClick={() => handleDeleteListing(listing.id)} className="p-1.5 hover:bg-red-500/10 rounded-lg transition-colors" title="Delete listing">
+                            <Trash2 className="w-4 h-4 text-red-400" />
+                          </button>
+                        </div>
                       )}
                     </div>
                   </div>
@@ -1008,7 +1022,8 @@ function ExchangeTab() {
         </div>
       </div>
 
-      {showCreateListing && (        <CreateListingModal onClose={() => setShowCreateListing(false)} onCreated={handleListingCreated} />
+      {showCreateListing && (
+        <CreateListingModal onClose={() => { setShowCreateListing(false); setEditingListing(null); }} onCreated={handleListingCreated} editingListing={editingListing} />
       )}
     </div>
   );
@@ -1017,11 +1032,38 @@ function ExchangeTab() {
 // ============================================================
 // CREATE LISTING MODAL
 // ============================================================
-function CreateListingModal({ onClose, onCreated }) {
-  const [form, setForm] = useState({
-    listing_type: 'available', artist_name: '', venue: '', city: '', state: '',
-    event_date: '', face_value: '', asking_price: '', quantity: 1, section: '', notes: '',
-  });
+function CreateListingModal({ onClose, onCreated, editingListing }) {
+  const isEditing = !!editingListing;
+  const [form, setForm] = useState(
+    isEditing
+      ? {
+          id: editingListing.id,
+          listing_type: editingListing.listing_type,
+          artist_name: editingListing.artist_name,
+          venue: editingListing.venue,
+          city: editingListing.city || '',
+          state: editingListing.state || '',
+          event_date: editingListing.event_date,
+          face_value: editingListing.face_value ? String(editingListing.face_value) : '',
+          asking_price: editingListing.asking_price ? String(editingListing.asking_price) : '',
+          quantity: String(editingListing.quantity || 1),
+          section: editingListing.section || '',
+          notes: editingListing.notes || '',
+        }
+      : {
+          listing_type: 'available',
+          artist_name: '',
+          venue: '',
+          city: '',
+          state: '',
+          event_date: '',
+          face_value: '',
+          asking_price: '',
+          quantity: '1',
+          section: '',
+          notes: '',
+        }
+  );
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
 
@@ -1037,15 +1079,24 @@ function CreateListingModal({ onClose, onCreated }) {
       }
     }
     try {
-      await post('/tickets/listings', {
+      const payload = {
         ...form,
         face_value: form.face_value ? parseFloat(form.face_value) : null,
         asking_price: form.asking_price ? parseFloat(form.asking_price) : null,
         quantity: parseInt(form.quantity),
-      });
+      };
+
+      if (isEditing) {
+        // Update existing listing
+        const { id, ...updateData } = payload;
+        await put(`/tickets/listings/${id}`, updateData);
+      } else {
+        // Create new listing
+        await post('/tickets/listings', payload);
+      }
       onCreated();
     } catch (err) {
-      setError(err.message || 'Failed to create listing');
+      setError(err.message || (isEditing ? 'Failed to update listing' : 'Failed to create listing'));
     } finally {
       setSubmitting(false);
     }
@@ -1055,7 +1106,7 @@ function CreateListingModal({ onClose, onCreated }) {
     <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50" onClick={onClose}>
       <div className="bg-primary-light border border-white/10 rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">
-          <h3 className="text-lg font-bold text-white">List a Ticket</h3>
+          <h3 className="text-lg font-bold text-white">{isEditing ? 'Edit Listing' : 'List a Ticket'}</h3>
           <button onClick={onClose} className="p-1 hover:bg-white/10 rounded"><X className="w-5 h-5 text-gray-400" /></button>
         </div>
         {error && <div className="mb-4 p-3 bg-red-500/10 border border-red-500/20 rounded-lg text-red-400 text-sm">{error}</div>}
@@ -1096,7 +1147,7 @@ function CreateListingModal({ onClose, onCreated }) {
           <textarea value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} placeholder="Notes (optional)" rows={2} className="w-full bg-primary border border-white/10 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:border-accent focus:outline-none resize-none" />
           <div className="flex gap-3 pt-2">
             <button type="submit" disabled={submitting} className="flex-1 px-4 py-2.5 bg-accent text-white rounded-lg hover:bg-accent-dark transition-colors disabled:opacity-50">
-              {submitting ? 'Creating...' : 'Create Listing'}
+              {submitting ? (isEditing ? 'Updating...' : 'Creating...') : (isEditing ? 'Update Listing' : 'Create Listing')}
             </button>
             <button type="button" onClick={onClose} className="px-4 py-2.5 bg-white/5 border border-white/10 text-gray-300 rounded-lg hover:bg-white/10 transition-colors">Cancel</button>
           </div>
