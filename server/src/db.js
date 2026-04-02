@@ -9,12 +9,12 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const { Pool } = pg;
 
-// Only use SSL for Railway or when DATABASE_URL explicitly requires it
-const isRailway = process.env.RAILWAY_ENVIRONMENT || process.env.RAILWAY_PROJECT_ID;
+// Only use SSL when DATABASE_URL explicitly requires it (e.g. external managed DB)
+// Internal Railway Postgres containers don't support SSL
 const dbUrl = process.env.DATABASE_URL || '';
-const urlRequiresSsl = dbUrl.includes('sslmode=require') || dbUrl.includes('.railway.app');
+const urlRequiresSsl = dbUrl.includes('sslmode=require');
 
-const sslConfig = (isRailway || urlRequiresSsl)
+const sslConfig = urlRequiresSsl
   ? { rejectUnauthorized: false }
   : false;
 
