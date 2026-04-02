@@ -1,0 +1,222 @@
+import express from 'express';
+import helmet from 'helmet';
+import cors from 'cors';
+import dotenv from 'dotenv';
+import bcrypt from 'bcryptjs';
+import { authMiddleware, generateToken } from './middleware/auth.js';
+import { initDb } from './db-init.js';
+import { seedUsers } from './seeds/users.js';
+import { seedDemoData } from './seeds/demo-data.js';
+import { query } from './db.js';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+// Import route modules
+import artistsRouter from './routes/artists.js';
+import albumsRouter from './routes/albums.js';
+import storiesRouter from './routes/stories.js';
+import concertsRouter from './routes/concerts.js';
+import artifactsRouter from './routes/artifacts.js';
+import connectionsRouter from './routes/connections.js';
+import activityRouter from './routes/activity.js';
+import ticketsRouter from './routes/tickets.js';
+import widgetsRouter from './routes/widgets.js';
+import notificationsRouter from './routes/notifications.js';
+
+dotenv.config();
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const PORT = process.env.PORT || 3008;
+const NODE_ENV = process.env.NODE_ENV || 'development';
+
+// Simple in-memory rate limiters
+const loginAttempts = new Map();
+const apiRequests = new Map();
+
+function checkRateLimit(key, maxRequests, windowMs) {
+  const now = Date.now();
+  const requests = apiRequests.get(key) || [];
+  const recentRequests = requests.filter(time => now - time < windowMs);
+
+  if (recentRequests.length >= maxRequests) {
+    return false;
+  }
+
+  recentRequests.push(now);
+  apiRequests.set(key, recentRequests);
+  return true;
+}
+
+function checkLoginRateLimit(key) {
+  const now = Date.now();
+  const attempts = loginAttempts.get(key) || [];
+  const recentAttempts = attempts.filter(time => now - time < 15 * 60 * 1000);
+
+  if (recentAttempts.length >= 10) {
+    return false;
+  }
+
+  recentAttempts.push(now);
+  loginAttempts.set(key, recentAttempts);
+  return true;
+}
+
+// Middleware
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      scriptSrc: ["'self'"],
+    },
+  },
+}));
+
+const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5176,http://localhost:3008').split(',');
+app.use(cors({
+  origin: allowedOrigins,
+  credentials: true,
+}));
+
+app.use(express.json({ limit: '10mb' }));
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Auth routes (no middleware)
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const clientIp = req.ip;
+
+    if (!checkLoginRateLimit(clientIp)) {
+      return res.status(429).json({ error: 'Too many login attempts, please try again later' });
+    }
+
+    const { username, password } = req.body;
+
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username and password required' });
+    }
+
+    const result = await query(
+      'SELECT id, username, password, role, name FROM oml_users WHERE username = $1',
+      [username]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    const user = result.rows[0];
+    const passwordMatch = await bcrypt.compare(password, user.password);
+
+    if (!passwordMatch) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+
+    const token = generateToken(user);
+    res.json({
+      token,
+      user: {
+        id: user.id,
+        username: user.username,
+        role: user.role,
+        name: user.name,
+      },
+    });
+  } catch (err) {
+    console.error('Login error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Auth routes (with middleware)
+app.get('/api/auth/me', authMiddleware, async (req, res) => {
+  try {
+    const result = await query(
+      'SELECT id, username, name, email, role, avatar_url, bio, favorite_genres, created_at FROM oml_users WHERE id = $1',
+      [req.user.id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('Get user error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// API rate limiting middleware
+app.use('/api/', (req, res, next) => {
+  const clientIp = req.ip;
+
+  if (!checkRateLimit(clientIp, 200, 60 * 1000)) {
+    return res.status(429).json({ error: 'Rate limit exceeded' });
+  }
+
+  next();
+});
+
+// Mount protected resource routes
+app.use('/api/artists', authMiddleware, artistsRouter);
+app.use('/api/albums', authMiddleware, albumsRouter);
+app.use('/api/stories', authMiddleware, storiesRouter);
+app.use('/api/concerts', authMiddleware, concertsRouter);
+app.use('/api/artifacts', authMiddleware, artifactsRouter);
+app.use('/api/connections', authMiddleware, connectionsRouter);
+app.use('/api/activity', authMiddleware, activityRouter);
+app.use('/api/tickets', authMiddleware, ticketsRouter);
+app.use('/api/widgets', authMiddleware, widgetsRouter);
+app.use('/api/notifications', authMiddleware, notificationsRouter);
+
+// Production SPA fallback
+if (NODE_ENV === 'production') {
+  const clientPath = path.resolve(__dirname, '../../client/dist');
+  app.use(express.static(clientPath));
+
+  app.get('*', (req, res) => {
+    if (!req.path.startsWith('/api')) {
+      res.sendFile(path.join(clientPath, 'index.html'));
+    } else {
+      res.status(404).json({ error: 'Not found' });
+    }
+  });
+}
+
+// 404 handler for non-existent routes
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+// Error handler
+app.use((err, req, res, next) => {
+  console.error('Unhandled error:', err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+async function start() {
+  try {
+    await initDb();
+    await seedUsers();
+
+    app.listen(PORT, () => {
+      console.log(`Server running on port ${PORT} in ${NODE_ENV} mode`);
+    });
+
+    // Background seeding (non-blocking)
+    seedDemoData().catch(err => console.error('Error seeding demo data:', err));
+  } catch (err) {
+    console.error('Failed to start server:', err);
+    process.exit(1);
+  }
+}
+
+start();

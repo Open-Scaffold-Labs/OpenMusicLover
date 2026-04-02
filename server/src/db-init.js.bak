@@ -1,0 +1,151 @@
+import { query } from './db.js';
+
+export async function initDb() {
+  try {
+    // Create users table
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_users (
+        id SERIAL PRIMARY KEY,
+        username VARCHAR(100) UNIQUE NOT NULL,
+        password VARCHAR(255) NOT NULL,
+        name VARCHAR(200),
+        email VARCHAR(200),
+        role VARCHAR(50) DEFAULT 'user',
+        avatar_url TEXT,
+        bio TEXT,
+        favorite_genres JSONB DEFAULT '[]',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Create artists table
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_artists (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        name VARCHAR(300) NOT NULL,
+        image_url TEXT,
+        genres JSONB DEFAULT '[]',
+        discogs_id VARCHAR(100),
+        musicbrainz_id VARCHAR(100),
+        discovery_year INT,
+        personal_rating INT CHECK (personal_rating BETWEEN 1 AND 5),
+        notes TEXT,
+        sort_order INT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Create albums table
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_albums (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        artist_id INT REFERENCES oml_artists(id) ON DELETE CASCADE,
+        title VARCHAR(500) NOT NULL,
+        cover_url TEXT,
+        release_year INT,
+        format VARCHAR(50),
+        discogs_id VARCHAR(100),
+        musicbrainz_id VARCHAR(100),
+        genre VARCHAR(200),
+        label VARCHAR(200),
+        discovery_date DATE,
+        autobiographical_order INT,
+        personal_rating INT CHECK (personal_rating BETWEEN 1 AND 5),
+        notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Create concerts table (before stories, which references it)
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_concerts (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        artist_id INT REFERENCES oml_artists(id) ON DELETE CASCADE,
+        venue VARCHAR(500),
+        city VARCHAR(200),
+        state VARCHAR(100),
+        country VARCHAR(100) DEFAULT 'US',
+        concert_date DATE,
+        setlist JSONB DEFAULT '[]',
+        companions TEXT,
+        notes TEXT,
+        rating INT CHECK (rating BETWEEN 1 AND 5),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Create stories table
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_stories (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        artist_id INT REFERENCES oml_artists(id) ON DELETE SET NULL,
+        album_id INT REFERENCES oml_albums(id) ON DELETE SET NULL,
+        concert_id INT REFERENCES oml_concerts(id) ON DELETE SET NULL,
+        category VARCHAR(50) NOT NULL,
+        title VARCHAR(500),
+        content TEXT NOT NULL,
+        tags JSONB DEFAULT '[]',
+        is_private BOOLEAN DEFAULT true,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Create artifacts table
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_artifacts (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        story_id INT REFERENCES oml_stories(id) ON DELETE SET NULL,
+        artist_id INT REFERENCES oml_artists(id) ON DELETE SET NULL,
+        album_id INT REFERENCES oml_albums(id) ON DELETE SET NULL,
+        type VARCHAR(50),
+        file_url TEXT,
+        thumbnail_url TEXT,
+        caption TEXT,
+        artifact_date DATE,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Create connections table
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_connections (
+        id SERIAL PRIMARY KEY,
+        inviter_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        invitee_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        status VARCHAR(20) DEFAULT 'pending',
+        invite_message TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(inviter_id, invitee_id)
+      )
+    `);
+
+    // Create activity table
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_activity (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        entity_type VARCHAR(50),
+        entity_id INT,
+        action VARCHAR(50),
+        details TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    console.log('Database tables initialized successfully');
+  } catch (err) {
+    console.error('Error initializing database:', err);
+    throw err;
+  }
+}

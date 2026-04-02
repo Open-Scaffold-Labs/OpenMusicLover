@@ -1,0 +1,60 @@
+const API_BASE = '/api';
+const TOKEN_KEY = 'oml_token';
+
+export const getToken = () => localStorage.getItem(TOKEN_KEY);
+
+export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
+
+export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
+
+const request = async (method, endpoint, data = null) => {
+  const url = `${API_BASE}${endpoint}`;
+  const token = getToken();
+
+  const config = {
+    method,
+    headers: {
+      'Content-Type': 'application/json',
+    },
+  };
+
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+
+  if (data) {
+    config.body = JSON.stringify(data);
+  }
+
+  try {
+    const response = await fetch(url, config);
+
+    if (response.status === 401) {
+      clearToken();
+      window.location.href = '/login';
+      return null;
+    }
+
+    if (!response.ok) {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || `HTTP ${response.status}`);
+    }
+
+    const json = await response.json();
+    // Normalize: if the API returns a raw array, wrap it as { data: [...] }
+    // so pages can consistently use response.data
+    if (Array.isArray(json)) {
+      return { data: json };
+    }
+    return json;
+  } catch (error) {
+    console.error(`API Error [${method} ${endpoint}]:`, error);
+    throw error;
+  }
+};
+
+export const get = (endpoint) => request('GET', endpoint);
+export const post = (endpoint, data) => request('POST', endpoint, data);
+export const put = (endpoint, data) => request('PUT', endpoint, data);
+export const patch = (endpoint, data) => request('PATCH', endpoint, data);
+export const del = (endpoint) => request('DELETE', endpoint);

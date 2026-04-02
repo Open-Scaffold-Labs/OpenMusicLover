@@ -1,0 +1,286 @@
+import { Router } from 'express';
+import { query } from '../db.js';
+import { logActivity } from '../utils/activity.js';
+
+const router = Router();
+
+/**
+ * GET /api/albums
+ * List albums with artist name joined
+ * Support filters: ?artist_id= ?search=
+ */
+router.get('/', async (req, res) => {
+  try {
+    const { artist_id, search } = req.query;
+    let sql = `
+      SELECT
+        alb.id, alb.user_id, alb.artist_id, alb.title, alb.cover_url,
+        alb.release_year, alb.format, alb.discogs_id, alb.musicbrainz_id,
+        alb.genre, alb.label, alb.discovery_date, alb.autobiographical_order,
+        alb.personal_rating, alb.notes, alb.created_at, alb.updated_at,
+        art.name as artist_name
+      FROM oml_albums alb
+      JOIN oml_artists art ON alb.artist_id = art.id
+      WHERE alb.user_id = $1
+    `;
+    const params = [req.user.id];
+    let paramIndex = 2;
+
+    if (artist_id) {
+      sql += ` AND alb.artist_id = $${paramIndex}`;
+      params.push(artist_id);
+      paramIndex++;
+    }
+
+    if (search) {
+      sql += ` AND (alb.title ILIKE $${paramIndex} OR art.name ILIKE $${paramIndex})`;
+      params.push(`%${search}%`);
+      paramIndex++;
+    }
+
+    sql += ` ORDER BY alb.autobiographical_order ASC, alb.title ASC`;
+
+    const result = await query(sql, params);
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching albums:', error);
+    res.status(500).json({ error: 'Failed to fetch albums' });
+  }
+});
+
+/**
+ * GET /api/albums/:id
+ * Get single album with artist name and story count
+ */
+router.get('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    const result = await query(
+      `SELECT
+        alb.id, alb.user_id, alb.artist_id, alb.title, alb.cover_url,
+        alb.release_year, alb.format, alb.discogs_id, alb.musicbrainz_id,
+        alb.genre, alb.label, alb.discovery_date, alb.autobiographical_order,
+        alb.personal_rating, alb.notes, alb.created_at, alb.updated_at,
+        art.name as artist_name,
+        (SELECT COUNT(*) FROM oml_stories WHERE user_id = $1 AND album_id = alb.id) as story_count
+      FROM oml_albums alb
+      JOIN oml_artists art ON alb.artist_id = art.id
+      WHERE alb.user_id = $1 AND alb.id = $2`,
+      [req.user.id, id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Album not found' });
+    }
+
+    res.json(result.rows[0]);
+  } catch (error) {
+    console.error('Error fetching album:', error);
+    res.status(500).json({ error: 'Failed to fetch album' });
+  }
+});
+
+/**
+ * POST /api/albums
+ * Create new album
+ * Required: title, artist_id
+ * Optional: cover_url, release_year, format, discogs_id, musicbrainz_id, genre, label, discovery_date, autobiographical_order, personal_rating, notes
+ */
+router.post('/', async (req, res) => {
+  try {
+    const {
+      title,
+      artist_id,
+      cover_url,
+      release_year,
+      format,
+      discogs_id,
+      musicbrainz_id,
+      genre,
+      label,
+      discovery_date,
+      autobiographical_order,
+      personal_rating,
+      notes,
+    } = req.body;
+
+    if (!title || !artist_id) {
+      return res.status(400).json({ error: 'title and artist_id are required' });
+    }
+
+    // Verify artist ownership
+    const artistCheck = await query(
+      `SELECT id FROM oml_artists WHERE id = $1 AND user_id = $2`,
+      [artist_id, req.user.id]
+    );
+
+    if (artistCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Artist not found' });
+    }
+
+    const result = await query(
+      `INSERT INTO oml_albums (
+        user_id, artist_id, title, cover_url, release_year, format,
+        discogs_id, musicbrainz_id, genre, label, discovery_date,
+        autobiographical_order, personal_rating, notes, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW(), NOW())
+      RETURNING *`,
+      [
+        req.user.id,
+        artist_id,
+        title,
+        cover_url || null,
+        release_year || null,
+        format || null,
+        discogs_id || null,
+        musicbrainz_id || null,
+        genre || null,
+        label || null,
+        discovery_date || null,
+        autobiographical_order || null,
+        personal_rating || null,
+        notes || null,
+      ]
+    );
+
+    const album = result.rows[0];
+    await logActivity(req.user.id, 'albums', album.id, 'create', {
+      title,
+      artist_id,
+    });
+
+    res.status(201).json(album);
+  } catch (error) {
+    console.error('Error creating album:', error);
+    res.status(500).json({ error: 'Failed to create album' });
+  }
+});
+
+/**
+ * PUT /api/albums/:id
+ * Update album
+ */
+router.put('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const {
+      title,
+      artist_id,
+      cover_url,
+      release_year,
+      format,
+      discogs_id,
+      musicbrainz_id,
+      genre,
+      label,
+      discovery_date,
+      autobiographical_order,
+      personal_rating,
+      notes,
+    } = req.body;
+
+    // Verify ownership
+    const checkResult = await query(
+      `SELECT id FROM oml_albums WHERE id = $1 AND user_id = $2`,
+      [id, req.user.id]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Album not found' });
+    }
+
+    // Verify artist ownership if changing artist
+    if (artist_id) {
+      const artistCheck = await query(
+        `SELECT id FROM oml_artists WHERE id = $1 AND user_id = $2`,
+        [artist_id, req.user.id]
+      );
+
+      if (artistCheck.rows.length === 0) {
+        return res.status(404).json({ error: 'Artist not found' });
+      }
+    }
+
+    const result = await query(
+      `UPDATE oml_albums SET
+        title = COALESCE($1, title),
+        artist_id = COALESCE($2, artist_id),
+        cover_url = COALESCE($3, cover_url),
+        release_year = COALESCE($4, release_year),
+        format = COALESCE($5, format),
+        discogs_id = COALESCE($6, discogs_id),
+        musicbrainz_id = COALESCE($7, musicbrainz_id),
+        genre = COALESCE($8, genre),
+        label = COALESCE($9, label),
+        discovery_date = COALESCE($10, discovery_date),
+        autobiographical_order = COALESCE($11, autobiographical_order),
+        personal_rating = COALESCE($12, personal_rating),
+        notes = COALESCE($13, notes),
+        updated_at = NOW()
+      WHERE id = $14 AND user_id = $15
+      RETURNING *`,
+      [
+        title || null,
+        artist_id || null,
+        cover_url || null,
+        release_year || null,
+        format || null,
+        discogs_id || null,
+        musicbrainz_id || null,
+        genre || null,
+        label || null,
+        discovery_date || null,
+        autobiographical_order !== undefined ? autobiographical_order : null,
+        personal_rating || null,
+        notes || null,
+        id,
+        req.user.id,
+      ]
+    );
+
+    const album = result.rows[0];
+    await logActivity(req.user.id, 'albums', album.id, 'update', {
+      fields: Object.keys(req.body),
+    });
+
+    res.json(album);
+  } catch (error) {
+    console.error('Error updating album:', error);
+    res.status(500).json({ error: 'Failed to update album' });
+  }
+});
+
+/**
+ * DELETE /api/albums/:id
+ * Delete album
+ */
+router.delete('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    // Verify ownership
+    const checkResult = await query(
+      `SELECT id FROM oml_albums WHERE id = $1 AND user_id = $2`,
+      [id, req.user.id]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Album not found' });
+    }
+
+    await query(`DELETE FROM oml_albums WHERE id = $1 AND user_id = $2`, [
+      id,
+      req.user.id,
+    ]);
+
+    await logActivity(req.user.id, 'albums', id, 'delete');
+
+    res.status(204).send();
+  } catch (error) {
+    console.error('Error deleting album:', error);
+    res.status(500).json({ error: 'Failed to delete album' });
+  }
+});
+
+export default router;
