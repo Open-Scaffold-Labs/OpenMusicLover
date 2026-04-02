@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Plus, Star } from 'lucide-react';
+import { ArrowLeft, Plus, Star, Music, RotateCcw, ExternalLink } from 'lucide-react';
 import { get, post } from '../utils/api';
 import { formatDate, getCategoryColor } from '../utils/formatters';
 import Modal from '../components/Modal';
@@ -15,6 +15,8 @@ function ArtistDetail({ artistId, onNavigate }) {
   const [modalType, setModalType] = useState('album');
   const [formData, setFormData] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [flippedAlbums, setFlippedAlbums] = useState({});
+  const [albumTracks, setAlbumTracks] = useState({});
 
   useEffect(() => {
     fetchData();
@@ -23,7 +25,8 @@ function ArtistDetail({ artistId, onNavigate }) {
   const fetchData = async () => {
     try {
       const [artistRes, albumsRes, storiesRes, concertsRes] = await Promise.all([
-        get(`/artists/${artistId}`),        get(`/albums?artistId=${artistId}`),
+        get(`/artists/${artistId}`),
+        get(`/albums?artistId=${artistId}`),
         get(`/stories?artistId=${artistId}`),
         get(`/concerts?artistId=${artistId}`),
       ]);
@@ -39,6 +42,26 @@ function ArtistDetail({ artistId, onNavigate }) {
     }
   };
 
+  const handleFlipAlbum = async (albumId) => {
+    const isCurrentlyFlipped = flippedAlbums[albumId];
+    setFlippedAlbums((prev) => ({ ...prev, [albumId]: !prev[albumId] }));
+    if (!isCurrentlyFlipped && !albumTracks[albumId]) {
+      try {
+        const res = await get(`/tracks?album_id=${albumId}`);
+        setAlbumTracks((prev) => ({ ...prev, [albumId]: res.data || [] }));
+      } catch (err) {
+        setAlbumTracks((prev) => ({ ...prev, [albumId]: [] }));
+      }
+    }
+  };
+
+  const formatDuration = (ms) => {
+    if (!ms) return '';
+    const mins = Math.floor(ms / 60000);
+    const secs = Math.floor((ms % 60000) / 1000);
+    return `${mins}:${secs.toString().padStart(2, '0')}`;
+  };
+
   if (loading) {
     return <div className="p-6 text-center text-gray-400">Loading...</div>;
   }
@@ -50,6 +73,7 @@ function ArtistDetail({ artistId, onNavigate }) {
       </div>
     );
   }
+
   return (
     <div className="space-y-6">
       {/* Header */}
@@ -79,6 +103,7 @@ function ArtistDetail({ artistId, onNavigate }) {
           </div>
         </div>
       </div>
+
       <div className="p-6 space-y-6">
         {/* Tabs */}
         <div className="flex gap-2 border-b border-white/10">
@@ -113,6 +138,7 @@ function ArtistDetail({ artistId, onNavigate }) {
             Concerts ({concerts.length})
           </button>
         </div>
+
         {/* Albums Tab */}
         {tab === 'albums' && (
           <div className="space-y-4">
@@ -135,36 +161,110 @@ function ArtistDetail({ artistId, onNavigate }) {
               </div>
             ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {albums.map((album) => (
-                  <div
-                    key={album.id}
-                    className="bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors"
-                  >
-                    <div className="w-full h-48 relative overflow-hidden">
-                      {album.coverUrl ? (
-                        <img
-                          src={album.coverUrl}
-                          alt={album.title}
-                          className="w-full h-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center">
-                          <span className="text-white text-sm font-semibold text-center px-4">
-                            {album.title}
-                          </span>
+                {albums.map((album) => {
+                  const isFlipped = flippedAlbums[album.id];
+                  const tracks = albumTracks[album.id] || [];
+
+                  return (
+                    <div
+                      key={album.id}
+                      className="relative"
+                      style={{ perspective: '1000px', minHeight: '280px' }}
+                    >
+                      <div
+                        style={{
+                          transformStyle: 'preserve-3d',
+                          transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
+                          transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0)',
+                          position: 'relative',
+                          width: '100%',
+                          height: '100%',
+                          minHeight: '280px',
+                        }}
+                      >
+                        {/* FRONT */}
+                        <div
+                          onClick={() => handleFlipAlbum(album.id)}
+                          className="absolute inset-0 bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors cursor-pointer"
+                          style={{ backfaceVisibility: 'hidden' }}
+                        >
+                          <div className="w-full h-40 bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center relative">
+                            {album.cover_url ? (
+                              <img src={album.cover_url} alt={album.title} className="w-full h-full object-cover" />
+                            ) : (
+                              <span className="text-white text-sm font-semibold text-center px-4">
+                                {album.title}
+                              </span>
+                            )}
+                            <div className="absolute bottom-2 right-2 bg-black/60 rounded-full p-1.5">
+                              <RotateCcw className="w-3.5 h-3.5 text-white/70" />
+                            </div>
+                          </div>
+                          <div className="p-4">
+                            <h3 className="font-semibold text-white mb-1">{album.title}</h3>
+                            <p className="text-sm text-gray-400 mb-3">{album.year}</p>
+                            <span className="text-xs bg-warm/20 text-warm px-2 py-1 rounded">
+                              {album.format}
+                            </span>
+                          </div>
                         </div>
-                      )}
+
+                        {/* BACK — Tracklist */}
+                        <div
+                          className="absolute inset-0 bg-primary-light border border-accent/30 rounded-lg overflow-hidden"
+                          style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+                        >
+                          <div className="p-4 h-full flex flex-col">
+                            <div className="flex items-center justify-between mb-3">
+                              <h3 className="font-semibold text-accent text-sm truncate flex-1">{album.title}</h3>
+                              <button
+                                onClick={(e) => { e.stopPropagation(); handleFlipAlbum(album.id); }}
+                                className="p-1.5 hover:bg-white/10 rounded transition-colors text-gray-400"
+                              >
+                                <RotateCcw className="w-4 h-4" />
+                              </button>
+                            </div>
+
+                            <div className="flex-1 overflow-y-auto space-y-0.5">
+                              {tracks.length === 0 ? (
+                                <div className="flex flex-col items-center justify-center h-full text-gray-500">
+                                  <Music className="w-8 h-8 mb-2 opacity-40" />
+                                  <p className="text-sm">No tracks yet</p>
+                                </div>
+                              ) : (
+                                tracks.map((track) => (
+                                  <div key={track.id} className="flex items-center gap-2 py-1 px-1.5 rounded hover:bg-white/5 group">
+                                    <span className="text-xs text-gray-600 w-5 text-right flex-shrink-0">{track.track_number}</span>
+                                    <span className="text-sm text-gray-300 flex-1 truncate">{track.title}</span>
+                                    {track.spotify_url && (
+                                      <a
+                                        href={track.spotify_url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        onClick={(e) => e.stopPropagation()}
+                                        className="opacity-0 group-hover:opacity-100 transition-opacity text-green-500 hover:text-green-400 flex-shrink-0"
+                                      >
+                                        <ExternalLink className="w-3.5 h-3.5" />
+                                      </a>
+                                    )}
+                                    <span className="text-xs text-gray-600 flex-shrink-0">{formatDuration(track.duration_ms)}</span>
+                                  </div>
+                                ))
+                              )}
+                            </div>
+
+                            {tracks.length > 0 && (
+                              <div className="mt-2 pt-2 border-t border-white/10 flex justify-between text-xs text-gray-500">
+                                <span>{tracks.length} tracks</span>
+                                <span>{formatDuration(tracks.reduce((sum, t) => sum + (t.duration_ms || 0), 0))}</span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
                     </div>
-                    <div className="p-4">
-                      <h3 className="font-semibold text-white mb-1">{album.title}</h3>
-                      <p className="text-sm text-gray-400 mb-3">{album.year}</p>
-                      <span className="text-xs bg-warm/20 text-warm px-2 py-1 rounded">
-                        {album.format}
-                      </span>
-                    </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -190,7 +290,8 @@ function ArtistDetail({ artistId, onNavigate }) {
               <div className="text-center py-12 text-gray-400">
                 No stories yet for this artist
               </div>
-            ) : (              <div className="space-y-3">
+            ) : (
+              <div className="space-y-3">
                 {stories.map((story) => (
                   <div
                     key={story.id}
@@ -228,6 +329,7 @@ function ArtistDetail({ artistId, onNavigate }) {
                 Log Concert
               </button>
             </div>
+
             {concerts.length === 0 ? (
               <div className="text-center py-12 text-gray-400">
                 No concerts logged yet for this artist
@@ -265,6 +367,7 @@ function ArtistDetail({ artistId, onNavigate }) {
           </div>
         )}
       </div>
+
       {/* Modal */}
       {showModal && (
         <FormModal
@@ -302,6 +405,7 @@ function ArtistDetail({ artistId, onNavigate }) {
     </div>
   );
 }
+
 function FormModal({ modalType, formData, setFormData, isSubmitting, onSubmit, onClose }) {
   const handleInputChange = (field, value) => {
     setFormData({ ...formData, [field]: value });
@@ -338,6 +442,7 @@ function FormModal({ modalType, formData, setFormData, isSubmitting, onSubmit, o
                   className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
                 />
               </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">
                   Format
@@ -380,6 +485,7 @@ function FormModal({ modalType, formData, setFormData, isSubmitting, onSubmit, o
                   className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
                 />
               </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">
                   Personal Rating (1-5)
@@ -427,6 +533,7 @@ function FormModal({ modalType, formData, setFormData, isSubmitting, onSubmit, o
                   className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent resize-none"
                 />
               </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">
                   Category
@@ -477,7 +584,8 @@ function FormModal({ modalType, formData, setFormData, isSubmitting, onSubmit, o
                     onChange={(e) => handleInputChange('city', e.target.value)}
                     className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
                   />
-                </div>                <div>
+                </div>
+                <div>
                   <label className="block text-sm font-medium text-gray-300 mb-1">
                     State
                   </label>
@@ -517,6 +625,7 @@ function FormModal({ modalType, formData, setFormData, isSubmitting, onSubmit, o
                   className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
                 />
               </div>
+
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-1">
                   Companions

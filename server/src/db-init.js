@@ -18,7 +18,6 @@ export async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
     // Create artists table
     await query(`
       CREATE TABLE IF NOT EXISTS oml_artists (
@@ -37,7 +36,6 @@ export async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
     // Create albums table
     await query(`
       CREATE TABLE IF NOT EXISTS oml_albums (
@@ -46,7 +44,6 @@ export async function initDb() {
         artist_id INT REFERENCES oml_artists(id) ON DELETE CASCADE,
         title VARCHAR(500) NOT NULL,
         cover_url TEXT,
-        back_cover_url TEXT,
         release_year INT,
         format VARCHAR(50),
         discogs_id VARCHAR(100),
@@ -61,7 +58,6 @@ export async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
     // Create concerts table (before stories, which references it)
     await query(`
       CREATE TABLE IF NOT EXISTS oml_concerts (
@@ -81,7 +77,6 @@ export async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
     // Create stories table
     await query(`
       CREATE TABLE IF NOT EXISTS oml_stories (
@@ -99,7 +94,6 @@ export async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
     // Create artifacts table
     await query(`
       CREATE TABLE IF NOT EXISTS oml_artifacts (
@@ -116,7 +110,6 @@ export async function initDb() {
         created_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
     // Create connections table
     await query(`
       CREATE TABLE IF NOT EXISTS oml_connections (
@@ -143,8 +136,7 @@ export async function initDb() {
         created_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
-    // --- Open Ticket: Ticket Exchange Tables ---
+    // ─── Open Ticket: Ticket Exchange Tables ───
 
     // Ticket listings — tickets available or wanted
     await query(`
@@ -169,7 +161,6 @@ export async function initDb() {
         expires_at TIMESTAMPTZ DEFAULT (NOW() + INTERVAL '30 days')
       )
     `);
-
     // Trust scores — built from community activity
     await query(`
       CREATE TABLE IF NOT EXISTS oml_trust_scores (
@@ -203,7 +194,6 @@ export async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
     // Exchange transactions — completed transfers
     await query(`
       CREATE TABLE IF NOT EXISTS oml_ticket_exchanges (
@@ -235,26 +225,24 @@ export async function initDb() {
         UNIQUE(user_id, event_date)
       )
     `);
-
-    // Notifications — alerts for ticket matches, friend activity, etc.
+    // ─── Tracks: Song-level data for albums ───
     await query(`
-      CREATE TABLE IF NOT EXISTS oml_notifications (
+      CREATE TABLE IF NOT EXISTS oml_tracks (
         id SERIAL PRIMARY KEY,
         user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
-        type VARCHAR(50) NOT NULL DEFAULT 'ticket_match',
-        title VARCHAR(255) NOT NULL,
-        message TEXT NOT NULL,
-        link VARCHAR(255),
-        related_id INT,
-        is_read BOOLEAN DEFAULT false,
-        created_at TIMESTAMPTZ DEFAULT NOW()
+        album_id INT REFERENCES oml_albums(id) ON DELETE CASCADE,
+        track_number INT NOT NULL,
+        title VARCHAR(500) NOT NULL,
+        duration_ms INT,
+        spotify_id VARCHAR(100),
+        spotify_url VARCHAR(500),
+        preview_url VARCHAR(500),
+        is_favorite BOOLEAN DEFAULT false,
+        notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
-
-    // Migrations — add columns that may not exist on older databases
-    await query(`
-      ALTER TABLE oml_albums ADD COLUMN IF NOT EXISTS back_cover_url TEXT
-    `).catch(() => {});
 
     console.log('Database tables initialized successfully');
   } catch (err) {
