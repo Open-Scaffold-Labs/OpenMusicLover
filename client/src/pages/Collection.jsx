@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, LayoutGrid, List, RotateCcw } from 'lucide-react';
-import { get, post, put } from '../utils/api';
+import { Plus, Search, LayoutGrid, List, RotateCcw, Pencil, Trash2 } from 'lucide-react';
+import { get, post, put, del } from '../utils/api';
 import { formatDate, getFormatLabel } from '../utils/formatters';
 import Modal from '../components/Modal';
 
@@ -32,6 +32,7 @@ function Collection({ onSelectArtist }) {
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState('create');
   const [flippedCards, setFlippedCards] = useState({});
+  const [editingId, setEditingId] = useState(null);
 
   const toggleFlip = (id) => {
     setFlippedCards((prev) => ({ ...prev, [id]: !prev[id] }));
@@ -71,35 +72,57 @@ function Collection({ onSelectArtist }) {
 
   const handleAddArtist = async () => {
     try {
-      await post('/artists', {
-        name: formData.name,
-        genre: formData.genre,
-        discoveryYear: parseInt(formData.discoveryYear),
-        personalRating: parseInt(formData.personalRating),
-        imageUrl: formData.imageUrl,
-        notes: formData.notes,
-      });
+      if (modalMode === 'edit') {
+        await put(`/artists/${editingId}`, {
+          name: formData.name,
+          genre: formData.genre,
+          discoveryYear: parseInt(formData.discoveryYear),
+          personalRating: parseInt(formData.personalRating),
+          imageUrl: formData.imageUrl,
+          notes: formData.notes,
+        });
+      } else {
+        await post('/artists', {
+          name: formData.name,
+          genre: formData.genre,
+          discoveryYear: parseInt(formData.discoveryYear),
+          personalRating: parseInt(formData.personalRating),
+          imageUrl: formData.imageUrl,
+          notes: formData.notes,
+        });
+      }
       await fetchData();
       setShowModal(false);
       resetForm();
+      setEditingId(null);
     } catch (error) {
-      console.error('Failed to add artist:', error);
+      console.error('Failed to save artist:', error);
     }
   };
 
   const handleAddAlbum = async () => {
     try {
-      await post('/albums', {
-        title: formData.title,
-        artistId: parseInt(formData.artistId),
-        year: parseInt(formData.year),
-        format: formData.format,
-      });
+      if (modalMode === 'edit') {
+        await put(`/albums/${editingId}`, {
+          title: formData.title,
+          artistId: parseInt(formData.artistId),
+          year: parseInt(formData.year),
+          format: formData.format,
+        });
+      } else {
+        await post('/albums', {
+          title: formData.title,
+          artistId: parseInt(formData.artistId),
+          year: parseInt(formData.year),
+          format: formData.format,
+        });
+      }
       await fetchData();
       setShowModal(false);
       resetForm();
+      setEditingId(null);
     } catch (error) {
-      console.error('Failed to add album:', error);
+      console.error('Failed to save album:', error);
     }
   };
 
@@ -116,6 +139,70 @@ function Collection({ onSelectArtist }) {
       year: new Date().getFullYear(),
       format: 'vinyl',
     });
+    setEditingId(null);
+    setModalMode('create');
+  };
+
+  const handleEditArtist = (e, artist) => {
+    e.stopPropagation();
+    setModalMode('edit');
+    setEditingId(artist.id);
+    setFormData({
+      name: artist.name,
+      genre: artist.genre,
+      discoveryYear: artist.discoveryYear,
+      personalRating: artist.personalRating,
+      imageUrl: artist.imageUrl,
+      notes: artist.notes,
+      title: '',
+      artistId: '',
+      year: new Date().getFullYear(),
+      format: 'vinyl',
+    });
+    setShowModal(true);
+  };
+
+  const handleDeleteArtist = async (e, id) => {
+    e.stopPropagation();
+    if (window.confirm('Are you sure you want to delete this artist?')) {
+      try {
+        await del(`/artists/${id}`);
+        await fetchData();
+      } catch (error) {
+        console.error('Failed to delete artist:', error);
+      }
+    }
+  };
+
+  const handleEditAlbum = (e, album) => {
+    e.stopPropagation();
+    setModalMode('edit');
+    setEditingId(album.id);
+    setFormData({
+      name: '',
+      genre: '',
+      discoveryYear: new Date().getFullYear(),
+      personalRating: 0,
+      imageUrl: '',
+      notes: '',
+      title: album.title,
+      artistId: album.artistId,
+      year: album.year,
+      format: album.format,
+    });
+    setShowModal(true);
+  };
+
+  const handleDeleteAlbum = async (e, id) => {
+    e.stopPropagation();
+    if (window.confirm('Are you sure you want to delete this album?')) {
+      try {
+        await del(`/albums/${id}`);
+        await fetchData();
+      } catch (error) {
+        console.error('Failed to delete album:', error);
+      }
+    }
   };
 
   const filteredArtists = artists.filter((a) =>
@@ -254,20 +341,50 @@ function Collection({ onSelectArtist }) {
                   <div className="p-4">
                     <h3 className="font-semibold text-white mb-1">{artist.name}</h3>
                     <p className="text-sm text-gray-400 mb-2">{artist.genre}</p>
-                    <div className="flex gap-2">
+                    <div className="flex gap-2 mb-3">
                       <span className="text-xs bg-accent/20 text-accent px-2 py-1 rounded">
                         Discovered {artist.discoveryYear}
                       </span>
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        onClick={(e) => handleEditArtist(e, artist)}
+                        className="flex-1 flex items-center justify-center gap-1 bg-accent/20 hover:bg-accent/30 text-accent px-2 py-1.5 rounded text-sm transition-colors"
+                      >
+                        <Pencil className="w-4 h-4" />
+                        Edit
+                      </button>
+                      <button
+                        onClick={(e) => handleDeleteArtist(e, artist.id)}
+                        className="flex-1 flex items-center justify-center gap-1 bg-red-500/20 hover:bg-red-500/30 text-red-400 px-2 py-1.5 rounded text-sm transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                        Delete
+                      </button>
                     </div>
                   </div>
                 </>
               ) : (
                 <div className="p-4 flex items-center justify-between">
-                  <div>
+                  <div className="flex-1">
                     <h3 className="font-semibold text-white">{artist.name}</h3>
                     <p className="text-sm text-gray-400">{artist.genre}</p>
                   </div>
-                  <span className="text-sm text-gray-500">{artist.discoveryYear}</span>
+                  <span className="text-sm text-gray-500 mr-4">{artist.discoveryYear}</span>
+                  <div className="flex gap-2 flex-shrink-0">
+                    <button
+                      onClick={(e) => handleEditArtist(e, artist)}
+                      className="p-1.5 rounded hover:bg-accent/20 text-accent transition-colors"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={(e) => handleDeleteArtist(e, artist.id)}
+                      className="p-1.5 rounded hover:bg-red-500/20 text-red-400 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -311,13 +428,29 @@ function Collection({ onSelectArtist }) {
                       <div className="p-4">
                         <h3 className="font-semibold text-white mb-1">{album.title}</h3>
                         <p className="text-sm text-gray-400 mb-2">{artist?.name}</p>
-                        <div className="flex gap-2">
+                        <div className="flex gap-2 mb-3">
                           <span className="text-xs bg-accent/20 text-accent px-2 py-1 rounded">
                             {album.year}
                           </span>
                           <span className="text-xs bg-warm/20 text-warm px-2 py-1 rounded">
                             {getFormatLabel(album.format)}
                           </span>
+                        </div>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={(e) => handleEditAlbum(e, album)}
+                            className="flex-1 flex items-center justify-center gap-1 bg-accent/20 hover:bg-accent/30 text-accent px-2 py-1.5 rounded text-sm transition-colors"
+                          >
+                            <Pencil className="w-4 h-4" />
+                            Edit
+                          </button>
+                          <button
+                            onClick={(e) => handleDeleteAlbum(e, album.id)}
+                            className="flex-1 flex items-center justify-center gap-1 bg-red-500/20 hover:bg-red-500/30 text-red-400 px-2 py-1.5 rounded text-sm transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                            Delete
+                          </button>
                         </div>
                       </div>
                     </div>
@@ -407,9 +540,23 @@ function Collection({ onSelectArtist }) {
                       <h3 className="font-semibold text-white truncate">{album.title}</h3>
                       <p className="text-sm text-gray-400">{artist?.name}</p>
                     </div>
-                    <div className="flex gap-2 text-sm text-gray-400 flex-shrink-0">
+                    <div className="flex gap-2 text-sm text-gray-400 flex-shrink-0 mr-4">
                       <span>{album.year}</span>
                       <span>{getFormatLabel(album.format)}</span>
+                    </div>
+                    <div className="flex gap-2 flex-shrink-0">
+                      <button
+                        onClick={(e) => handleEditAlbum(e, album)}
+                        className="p-1.5 rounded hover:bg-accent/20 text-accent transition-colors"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={(e) => handleDeleteAlbum(e, album.id)}
+                        className="p-1.5 rounded hover:bg-red-500/20 text-red-400 transition-colors"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -420,10 +567,13 @@ function Collection({ onSelectArtist }) {
       )}
 
       {/* Modal */}
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)}>
+      <Modal isOpen={showModal} onClose={() => { setShowModal(false); resetForm(); }}>
         <div className="space-y-4">
           <h2 className="text-2xl font-bold text-white">
-            {tab === 'artists' ? 'Add Artist' : 'Add Album'}
+            {modalMode === 'edit'
+              ? (tab === 'artists' ? 'Edit Artist' : 'Edit Album')
+              : (tab === 'artists' ? 'Add Artist' : 'Add Album')
+            }
           </h2>
 
           {tab === 'artists' ? (
@@ -511,7 +661,7 @@ function Collection({ onSelectArtist }) {
                 onClick={handleAddArtist}
                 className="w-full bg-accent hover:bg-accent-dark text-white font-medium py-2 rounded transition-colors"
               >
-                Add Artist
+                {modalMode === 'edit' ? 'Update Artist' : 'Add Artist'}
               </button>
             </>
           ) : (
@@ -580,7 +730,7 @@ function Collection({ onSelectArtist }) {
                 onClick={handleAddAlbum}
                 className="w-full bg-accent hover:bg-accent-dark text-white font-medium py-2 rounded transition-colors"
               >
-                Add Album
+                {modalMode === 'edit' ? 'Update Album' : 'Add Album'}
               </button>
             </>
           )}

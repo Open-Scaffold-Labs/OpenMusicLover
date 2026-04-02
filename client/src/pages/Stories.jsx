@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Bookmark } from 'lucide-react';
-import { get, post } from '../utils/api';
+import { Plus, Search, Bookmark, Pencil, Trash2 } from 'lucide-react';
+import { get, post, put, del } from '../utils/api';
 import { formatDate, getCategoryColor, getCategoryIcon } from '../utils/formatters';
 import Modal from '../components/Modal';
 
@@ -12,6 +12,8 @@ function Stories() {
   const [loading, setLoading] = useState(true);
   const [expandedStory, setExpandedStory] = useState(null);
   const [showModal, setShowModal] = useState(false);
+  const [modalMode, setModalMode] = useState('create');
+  const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState({
     title: '',
     content: '',
@@ -78,9 +80,23 @@ function Stories() {
     setFilteredStories(filtered);
   };
 
-  const handleCreateStory = async () => {
+  const resetForm = () => {
+    setFormData({
+      title: '',
+      content: '',
+      category: 'discovery',
+      artistId: '',
+      albumId: '',
+      tags: '',
+      isPrivate: false,
+    });
+    setModalMode('create');
+    setEditingId(null);
+  };
+
+  const handleSaveStory = async () => {
     try {
-      await post('/stories', {
+      const storyData = {
         title: formData.title,
         content: formData.content,
         category: formData.category,
@@ -88,20 +104,45 @@ function Stories() {
         albumId: formData.albumId ? parseInt(formData.albumId) : null,
         tags: formData.tags.split(',').map((t) => t.trim()),
         isPrivate: formData.isPrivate,
-      });
+      };
+
+      if (modalMode === 'edit' && editingId) {
+        await put(`/stories/${editingId}`, storyData);
+      } else {
+        await post('/stories', storyData);
+      }
+
       await fetchData();
       setShowModal(false);
-      setFormData({
-        title: '',
-        content: '',
-        category: 'discovery',
-        artistId: '',
-        albumId: '',
-        tags: '',
-        isPrivate: false,
-      });
+      resetForm();
     } catch (error) {
-      console.error('Failed to create story:', error);
+      console.error('Failed to save story:', error);
+    }
+  };
+
+  const handleEditStory = (story) => {
+    setFormData({
+      title: story.title,
+      content: story.content,
+      category: story.category,
+      artistId: story.artistId ? String(story.artistId) : '',
+      albumId: story.albumId ? String(story.albumId) : '',
+      tags: Array.isArray(story.tags) ? story.tags.join(', ') : '',
+      isPrivate: story.isPrivate || false,
+    });
+    setModalMode('edit');
+    setEditingId(story.id);
+    setShowModal(true);
+  };
+
+  const handleDeleteStory = async (id) => {
+    if (window.confirm('Are you sure you want to delete this story? This action cannot be undone.')) {
+      try {
+        await del(`/stories/${id}`);
+        await fetchData();
+      } catch (error) {
+        console.error('Failed to delete story:', error);
+      }
     }
   };
 
@@ -114,7 +155,10 @@ function Stories() {
           <p className="text-gray-400 mt-1">{filteredStories.length} stories</p>
         </div>
         <button
-          onClick={() => setShowModal(true)}
+          onClick={() => {
+            resetForm();
+            setShowModal(true);
+          }}
           className="bg-accent hover:bg-accent-dark text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
         >
           <Plus className="w-5 h-5" />
@@ -195,9 +239,31 @@ function Stories() {
                         <p className="text-sm text-gray-400 mt-1">by {artist.name}</p>
                       )}
                     </div>
-                    <span className="text-xs text-gray-600 flex-shrink-0">
-                      {formatDate(story.createdAt)}
-                    </span>
+                    <div className="flex items-start gap-2 flex-shrink-0">
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleEditStory(story);
+                        }}
+                        className="p-2 hover:bg-blue-500/20 rounded transition-colors"
+                        title="Edit story"
+                      >
+                        <Pencil className="w-4 h-4 text-accent" />
+                      </button>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleDeleteStory(story.id);
+                        }}
+                        className="p-2 hover:bg-red-500/20 rounded transition-colors"
+                        title="Delete story"
+                      >
+                        <Trash2 className="w-4 h-4 text-warm" />
+                      </button>
+                      <span className="text-xs text-gray-600 pt-2">
+                        {formatDate(story.createdAt)}
+                      </span>
+                    </div>
                   </div>
 
                   {/* Preview */}
@@ -233,9 +299,14 @@ function Stories() {
       )}
 
       {/* Modal */}
-      <Modal isOpen={showModal} onClose={() => setShowModal(false)}>
+      <Modal isOpen={showModal} onClose={() => {
+        setShowModal(false);
+        resetForm();
+      }}>
         <div className="space-y-4 max-h-96 overflow-y-auto">
-          <h2 className="text-2xl font-bold text-white">Write a Story</h2>
+          <h2 className="text-2xl font-bold text-white">
+            {modalMode === 'edit' ? 'Edit Story' : 'Write a Story'}
+          </h2>
 
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-1">
@@ -326,10 +397,10 @@ function Stories() {
           </div>
 
           <button
-            onClick={handleCreateStory}
+            onClick={handleSaveStory}
             className="w-full bg-accent hover:bg-accent-dark text-white font-medium py-2 rounded transition-colors"
           >
-            Publish Story
+            {modalMode === 'edit' ? 'Update Story' : 'Publish Story'}
           </button>
         </div>
       </Modal>

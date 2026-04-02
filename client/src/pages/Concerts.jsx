@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, MapPin, Calendar, Users } from 'lucide-react';
-import { get, post } from '../utils/api';
+import { Plus, MapPin, Calendar, Users, Pencil, Trash2 } from 'lucide-react';
+import { get, post, put, del } from '../utils/api';
 import { formatDate, getRatingStars } from '../utils/formatters';
 import Modal from '../components/Modal';
 
@@ -9,6 +9,8 @@ function Concerts() {
   const [artists, setArtists] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [modalMode, setModalMode] = useState('create');
+  const [editingId, setEditingId] = useState(null);
   const [formData, setFormData] = useState({
     artistId: '',
     venue: '',
@@ -46,7 +48,7 @@ function Concerts() {
 
   const handleLogConcert = async () => {
     try {
-      await post('/concerts', {
+      const payload = {
         artistId: parseInt(formData.artistId),
         venue: formData.venue,
         city: formData.city,
@@ -55,9 +57,18 @@ function Concerts() {
         rating: parseInt(formData.rating) || 0,
         companions: formData.companions.split(',').map((c) => c.trim()).filter(Boolean),
         notes: formData.notes,
-      });
+      };
+
+      if (modalMode === 'edit') {
+        await put(`/concerts/${editingId}`, payload);
+      } else {
+        await post('/concerts', payload);
+      }
+
       await fetchData();
       setShowModal(false);
+      setModalMode('create');
+      setEditingId(null);
       setFormData({
         artistId: '',
         venue: '',
@@ -71,6 +82,50 @@ function Concerts() {
     } catch (error) {
       console.error('Failed to log concert:', error);
     }
+  };
+
+  const handleEditConcert = (concert) => {
+    setEditingId(concert.id);
+    setModalMode('edit');
+    setFormData({
+      artistId: concert.artist_id || '',
+      venue: concert.venue,
+      city: concert.city,
+      state: concert.state,
+      date: concert.concert_date.split('T')[0],
+      rating: concert.rating || 0,
+      companions: Array.isArray(concert.companions) ? concert.companions.join(', ') : concert.companions || '',
+      notes: concert.notes || '',
+    });
+    setShowModal(true);
+  };
+
+  const handleDeleteConcert = async (id) => {
+    if (!window.confirm('Are you sure you want to delete this concert?')) {
+      return;
+    }
+    try {
+      await del(`/concerts/${id}`);
+      await fetchData();
+    } catch (error) {
+      console.error('Failed to delete concert:', error);
+    }
+  };
+
+  const handleOpenCreateModal = () => {
+    setModalMode('create');
+    setEditingId(null);
+    setFormData({
+      artistId: '',
+      venue: '',
+      city: '',
+      state: '',
+      date: '',
+      rating: 0,
+      companions: '',
+      notes: '',
+    });
+    setShowModal(true);
   };
 
   const upcomingConcerts = concerts.filter((c) => new Date(c.concert_date) > new Date());
@@ -90,11 +145,33 @@ function Concerts() {
               </span>
             )}
           </div>
-          {concert.rating > 0 && (
-            <div className="text-warm text-sm flex-shrink-0">
-              {getRatingStars(concert.rating)}
-            </div>
-          )}
+          <div className="flex items-center gap-2 flex-shrink-0">
+            {concert.rating > 0 && (
+              <div className="text-warm text-sm">
+                {getRatingStars(concert.rating)}
+              </div>
+            )}
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleEditConcert(concert);
+              }}
+              className="p-1.5 text-accent hover:bg-white/10 rounded transition-colors"
+              title="Edit concert"
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleDeleteConcert(concert.id);
+              }}
+              className="p-1.5 text-warm hover:bg-white/10 rounded transition-colors"
+              title="Delete concert"
+            >
+              <Trash2 className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         <div className="space-y-2 text-sm">
@@ -137,7 +214,7 @@ function Concerts() {
           <p className="text-gray-400 mt-1">{pastConcerts.length} concerts attended</p>
         </div>
         <button
-          onClick={() => setShowModal(true)}
+          onClick={handleOpenCreateModal}
           className="bg-accent hover:bg-accent-dark text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
         >
           <Plus className="w-5 h-5" />
@@ -185,7 +262,9 @@ function Concerts() {
       {/* Modal */}
       <Modal isOpen={showModal} onClose={() => setShowModal(false)}>
         <div className="space-y-4 max-h-96 overflow-y-auto">
-          <h2 className="text-2xl font-bold text-white">Log a Concert</h2>
+          <h2 className="text-2xl font-bold text-white">
+            {modalMode === 'edit' ? 'Edit Concert' : 'Log a Concert'}
+          </h2>
 
           <div>
             <label className="block text-sm font-medium text-gray-300 mb-1">
@@ -304,7 +383,7 @@ function Concerts() {
             onClick={handleLogConcert}
             className="w-full bg-accent hover:bg-accent-dark text-white font-medium py-2 rounded transition-colors"
           >
-            Log Concert
+            {modalMode === 'edit' ? 'Save Changes' : 'Log Concert'}
           </button>
         </div>
       </Modal>
