@@ -666,10 +666,14 @@ export async function seedDemoData() {
       console.log(`Seeded story: ${story.title}`);
     }
 
-    // ============================================================    // CONCERT DATA — split between Joe's venues and Brooklyn era
     // ============================================================
-    const concerts = [
-      // === SHOWS JOE PROMOTED AT HIS VENUES ===
+    // CONCERT DATA — 1000+ shows generated from Joe's timeline
+    // ============================================================
+    const { generateConcerts } = await import('./concert-generator.js');
+    const generatedConcerts = generateConcerts(artistMap);
+
+    // Also keep a few hand-picked memorable ones with setlists
+    const memorableConcerts = [
       {
         artist: 'The Decemberists',
         venue: 'Café Du Nord',
@@ -805,25 +809,48 @@ export async function seedDemoData() {
       },
     ];
 
-    // Insert concerts
-    for (const concert of concerts) {
+    // Insert memorable concerts (with setlists)
+    for (const concert of memorableConcerts) {
       const artistId = artistMap[concert.artist];
       await query(
         `INSERT INTO oml_concerts (user_id, artist_id, venue, city, state, concert_date, rating, companions, setlist)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
-        [          joeId,
-          artistId,
-          concert.venue,
-          concert.city,
-          concert.state,
-          concert.concert_date,
-          concert.rating,
-          concert.companions,
-          JSON.stringify(concert.setlist),
+        [
+          joeId, artistId, concert.venue, concert.city, concert.state,
+          concert.concert_date, concert.rating, concert.companions,
+          JSON.stringify(concert.setlist || []),
         ]
       );
-      console.log(`Seeded concert: ${concert.artist} at ${concert.venue}`);
     }
+    console.log(`Seeded ${memorableConcerts.length} memorable concerts with setlists`);
+
+    // Insert 1000+ generated concerts (batch insert for speed)
+    console.log(`Seeding ${generatedConcerts.length} generated concerts...`);
+    const BATCH_SIZE = 50;
+    for (let i = 0; i < generatedConcerts.length; i += BATCH_SIZE) {
+      const batch = generatedConcerts.slice(i, i + BATCH_SIZE);
+      const values = [];
+      const params = [];
+      let paramIdx = 1;
+
+      for (const concert of batch) {
+        const artistId = artistMap[concert.artist] || null;
+        values.push(`($${paramIdx}, $${paramIdx+1}, $${paramIdx+2}, $${paramIdx+3}, $${paramIdx+4}, $${paramIdx+5}, $${paramIdx+6}, $${paramIdx+7})`);
+        params.push(joeId, artistId, concert.venue, concert.city, concert.state, concert.concert_date, concert.rating, concert.companions);
+        paramIdx += 8;
+      }
+
+      await query(
+        `INSERT INTO oml_concerts (user_id, artist_id, venue, city, state, concert_date, rating, companions)
+         VALUES ${values.join(', ')}`,
+        params
+      );
+
+      if ((i + BATCH_SIZE) % 200 === 0 || i + BATCH_SIZE >= generatedConcerts.length) {
+        console.log(`  Seeded ${Math.min(i + BATCH_SIZE, generatedConcerts.length)}/${generatedConcerts.length} concerts`);
+      }
+    }
+    console.log(`✓ Total concerts seeded: ${memorableConcerts.length + generatedConcerts.length}`);
 
     // Create connections (joe to admin and joe to demo)
     const adminResult = await query('SELECT id FROM oml_users WHERE username = $1', ['admin']);

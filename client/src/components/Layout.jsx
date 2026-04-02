@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { get } from '../utils/api';
 import NotificationBell from './NotificationBell';
+import GuitarIcon from './GuitarIcon';
 import {
   Menu,
   X,
@@ -283,7 +284,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
       <div className={`bg-primary-light border-r border-white/10 transition-all duration-300 flex flex-col ${sidebarOpen ? 'w-60' : 'w-16'}`}>
         {/* Logo */}
         <div className="p-4 border-b border-white/10 flex items-center justify-between">          <div className={`flex items-center gap-3 ${!sidebarOpen && 'hidden'}`}>
-            <Disc3 className="w-6 h-6 text-accent" />
+            <GuitarIcon size={24} className="text-accent" />
             <span className="font-bold text-white text-lg">OML</span>
           </div>
           <button

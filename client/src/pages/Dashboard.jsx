@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Users, Music, BookOpen, Ticket, Clock, Compass, Headphones, ArrowRight, Disc3 } from 'lucide-react';
+import { Plus, Users, Music, BookOpen, Ticket, Clock, Compass, Headphones, ArrowRight } from 'lucide-react';
+import GuitarIcon from '../components/GuitarIcon';
 import { get } from '../utils/api';
 import { formatDate, getCategoryColor, getRatingStars } from '../utils/formatters';
 
@@ -98,7 +99,7 @@ function Dashboard({ user, onNavigate }) {
           <p className="text-gray-400">Your music life at a glance</p>
         </div>
         <div className="hidden md:flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-4 py-2">
-          <Disc3 className="w-4 h-4 text-accent animate-spin" style={{ animationDuration: '3s' }} />
+          <GuitarIcon size={18} className="text-accent" />
           <span className="text-xs text-gray-400 italic">Your music collection is a memoir</span>
         </div>
       </div>
@@ -106,7 +107,7 @@ function Dashboard({ user, onNavigate }) {
       {/* Stats Grid */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard icon={Music} label="Artists" value={stats.totalArtists} onClick={() => onNavigate('collection')} color="bg-accent/20" />
-        <StatCard icon={Disc3} label="Albums" value={stats.totalAlbums} onClick={() => onNavigate('collection')} color="bg-blue-500/20" />
+        <StatCard icon={Music} label="Albums" value={stats.totalAlbums} onClick={() => onNavigate('collection')} color="bg-blue-500/20" />
         <StatCard icon={BookOpen} label="Stories" value={stats.totalStories} onClick={() => onNavigate('stories')} color="bg-purple-500/20" />
         <StatCard icon={Ticket} label="Concerts" value={stats.totalConcerts} onClick={() => onNavigate('concerts')} color="bg-rose-500/20" />
       </div>
