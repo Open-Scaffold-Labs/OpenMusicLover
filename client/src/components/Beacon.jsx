@@ -1,6 +1,18 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { X, Send, ChevronDown } from 'lucide-react';
-import GuitarIcon from './GuitarIcon';
+
+const beaconStyles = `
+@keyframes beacon-rock {
+  0%, 100% { transform: rotate(-6deg); }
+  50% { transform: rotate(6deg); }
+}
+@keyframes beacon-vibe {
+  0%, 100% { transform: scale(1) rotate(-6deg); }
+  25% { transform: scale(1.03) rotate(0deg); }
+  50% { transform: scale(1) rotate(6deg); }
+  75% { transform: scale(0.97) rotate(0deg); }
+}
+`;
 
 const BEACON_SUGGESTIONS = [
   "What's happening in the community?",
@@ -60,6 +72,7 @@ function Beacon() {
 
   return (
     <>
+      <style>{beaconStyles}</style>
       {/* Floating Beacon Button */}
       {!isOpen && (
         <button
@@ -67,7 +80,17 @@ function Beacon() {
           className="fixed bottom-6 right-6 z-50 w-14 h-14 bg-accent rounded-full shadow-lg shadow-accent/30 flex items-center justify-center hover:bg-accent-dark hover:scale-105 transition-all group"
           title="Open Beacon"
         >
-          <GuitarIcon size={28} className="text-white" />
+          <span
+            style={{
+              fontSize: '28px',
+              lineHeight: 1,
+              display: 'inline-block',
+              animation: 'beacon-vibe 4s ease-in-out infinite',
+              transformOrigin: 'center center',
+            }}
+            role="img"
+            aria-label="guitar"
+          >🎸</span>
           <span className="absolute -top-1 -right-1 w-3 h-3 bg-green-400 rounded-full border-2 border-primary" />
         </button>
       )}
@@ -78,7 +101,17 @@ function Beacon() {
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-accent/20 to-accent/5 border-b border-white/10">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 bg-accent/20 rounded-full flex items-center justify-center">
-                <GuitarIcon size={18} className="text-accent" />
+                <span
+                  style={{
+                    fontSize: '18px',
+                    lineHeight: 1,
+                    display: 'inline-block',
+                    animation: 'beacon-rock 4s ease-in-out infinite',
+                    transformOrigin: 'center center',
+                  }}
+                  role="img"
+                  aria-label="guitar"
+                >🎸</span>
               </div>
               <div>
                 <h3 className="text-white font-semibold text-sm">Beacon</h3>
