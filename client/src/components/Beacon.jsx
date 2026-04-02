@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Sparkles, X, Send, ChevronDown } from 'lucide-react';
+import { X, Send, ChevronDown } from 'lucide-react';
+import GuitarIcon from './GuitarIcon';
 
 const BEACON_SUGGESTIONS = [
   "What's happening in the community?",
@@ -66,7 +67,7 @@ function Beacon() {
           className="fixed bottom-6 right-6 z-50 w-14 h-14 bg-accent rounded-full shadow-lg shadow-accent/30 flex items-center justify-center hover:bg-accent-dark hover:scale-105 transition-all group"
           title="Open Beacon"
         >
-          <Sparkles className="w-6 h-6 text-white group-hover:animate-pulse" />
+          <GuitarIcon size={28} className="text-white" />
           <span className="absolute -top-1 -right-1 w-3 h-3 bg-green-400 rounded-full border-2 border-primary" />
         </button>
       )}
@@ -77,7 +78,7 @@ function Beacon() {
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-accent/20 to-accent/5 border-b border-white/10">
             <div className="flex items-center gap-2">
               <div className="w-8 h-8 bg-accent/20 rounded-full flex items-center justify-center">
-                <Sparkles className="w-4 h-4 text-accent" />
+                <GuitarIcon size={18} className="text-accent" />
               </div>
               <div>
                 <h3 className="text-white font-semibold text-sm">Beacon</h3>

@@ -1,8 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, LayoutGrid, List } from 'lucide-react';
+import { Plus, Search, LayoutGrid, List, RotateCcw } from 'lucide-react';
 import { get, post, put } from '../utils/api';
 import { formatDate, getFormatLabel } from '../utils/formatters';
 import Modal from '../components/Modal';
+
+// Flip card styles injected once
+const flipStyles = `
+  .flip-card { perspective: 1000px; cursor: pointer; }
+  .flip-card-inner {
+    position: relative; width: 100%; height: 100%;
+    transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+    transform-style: preserve-3d;
+  }
+  .flip-card.flipped .flip-card-inner { transform: rotateY(180deg); }
+  .flip-card-front, .flip-card-back {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    backface-visibility: hidden; -webkit-backface-visibility: hidden;
+    border-radius: 0.5rem; overflow: hidden;
+  }
+  .flip-card-back { transform: rotateY(180deg); }
+`;
 
 function Collection({ onSelectArtist }) {
   const [tab, setTab] = useState('artists');
@@ -14,6 +31,12 @@ function Collection({ onSelectArtist }) {
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [modalMode, setModalMode] = useState('create');
+  const [flippedCards, setFlippedCards] = useState({});
+
+  const toggleFlip = (id) => {
+    setFlippedCards((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
+
   const [formData, setFormData] = useState({
     name: '',
     genre: '',
@@ -251,46 +274,118 @@ function Collection({ onSelectArtist }) {
           ))}
         </div>
       ) : (
-        <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-3'}>
-          {sortedAlbums.map((album) => {
-            const artist = artists.find((a) => a.id === album.artistId);
-            return (
-              <div
-                key={album.id}
-                className="bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors"
-              >
-                {viewMode === 'grid' ? (
-                  <>
-                    <div className="w-full h-48 relative overflow-hidden">
-                      {album.coverUrl ? (
-                        <img
-                          src={album.coverUrl}
-                          alt={album.title}
-                          className="w-full h-full object-cover"
-                          loading="lazy"
-                        />
-                      ) : (
-                        <div className="w-full h-full bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center">
-                          <span className="text-white text-sm font-semibold text-center px-4">
-                            {album.title}
+        <>
+          <style>{flipStyles}</style>
+          <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-3'}>
+            {sortedAlbums.map((album) => {
+              const artist = artists.find((a) => a.id === album.artistId);
+              return viewMode === 'grid' ? (
+                <div
+                  key={album.id}
+                  className={`flip-card${flippedCards[album.id] ? ' flipped' : ''}`}
+                  onClick={() => toggleFlip(album.id)}
+                  style={{ height: '320px' }}
+                >
+                  <div className="flip-card-inner">
+                    {/* FRONT — Album Cover */}
+                    <div className="flip-card-front bg-white/5 border border-white/10">
+                      <div className="w-full h-48 relative overflow-hidden">
+                        {album.coverUrl ? (
+                          <img
+                            src={album.coverUrl}
+                            alt={album.title}
+                            className="w-full h-full object-cover"
+                            loading="lazy"
+                          />
+                        ) : (
+                          <div className="w-full h-full bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center">
+                            <span className="text-white text-sm font-semibold text-center px-4">
+                              {album.title}
+                            </span>
+                          </div>
+                        )}
+                        <div className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm rounded-full p-1.5">
+                          <RotateCcw className="w-3.5 h-3.5 text-white/70" />
+                        </div>
+                      </div>
+                      <div className="p-4">
+                        <h3 className="font-semibold text-white mb-1">{album.title}</h3>
+                        <p className="text-sm text-gray-400 mb-2">{artist?.name}</p>
+                        <div className="flex gap-2">
+                          <span className="text-xs bg-accent/20 text-accent px-2 py-1 rounded">
+                            {album.year}
+                          </span>
+                          <span className="text-xs bg-warm/20 text-warm px-2 py-1 rounded">
+                            {getFormatLabel(album.format)}
                           </span>
                         </div>
-                      )}
-                    </div>
-                    <div className="p-4">
-                      <h3 className="font-semibold text-white mb-1">{album.title}</h3>
-                      <p className="text-sm text-gray-400 mb-2">{artist?.name}</p>
-                      <div className="flex gap-2">
-                        <span className="text-xs bg-accent/20 text-accent px-2 py-1 rounded">
-                          {album.year}
-                        </span>
-                        <span className="text-xs bg-warm/20 text-warm px-2 py-1 rounded">
-                          {getFormatLabel(album.format)}
-                        </span>
                       </div>
                     </div>
-                  </>
-                ) : (
+                    {/* BACK — Album Details */}
+                    <div className="flip-card-back bg-primary-light border border-white/10">
+                      <div className="p-5 h-full flex flex-col">
+                        <div className="flex items-center justify-between mb-4">
+                          <h3 className="font-bold text-white text-lg leading-tight flex-1 mr-2">{album.title}</h3>
+                          <RotateCcw className="w-4 h-4 text-gray-500 flex-shrink-0" />
+                        </div>
+                        <div className="space-y-3 flex-1">
+                          <div>
+                            <span className="text-xs text-gray-500 uppercase tracking-wider">Artist</span>
+                            <p className="text-white font-medium">{artist?.name}</p>
+                          </div>
+                          <div className="flex gap-6">
+                            <div>
+                              <span className="text-xs text-gray-500 uppercase tracking-wider">Year</span>
+                              <p className="text-white">{album.year}</p>
+                            </div>
+                            <div>
+                              <span className="text-xs text-gray-500 uppercase tracking-wider">Format</span>
+                              <p className="text-white">{getFormatLabel(album.format)}</p>
+                            </div>
+                            {album.personalRating > 0 && (
+                              <div>
+                                <span className="text-xs text-gray-500 uppercase tracking-wider">Rating</span>
+                                <p className="text-warm">{'★'.repeat(album.personalRating)}{'☆'.repeat(5 - album.personalRating)}</p>
+                              </div>
+                            )}
+                          </div>
+                          {album.genre && (
+                            <div>
+                              <span className="text-xs text-gray-500 uppercase tracking-wider">Genre</span>
+                              <p className="text-gray-300">{album.genre}</p>
+                            </div>
+                          )}
+                          {album.label && (
+                            <div>
+                              <span className="text-xs text-gray-500 uppercase tracking-wider">Label</span>
+                              <p className="text-gray-300">{album.label}</p>
+                            </div>
+                          )}
+                          {album.autobiographical > 0 && (
+                            <div>
+                              <span className="text-xs text-gray-500 uppercase tracking-wider">Autobiographical Order</span>
+                              <p className="text-accent font-medium">#{album.autobiographical}</p>
+                            </div>
+                          )}
+                          {album.notes && (
+                            <div>
+                              <span className="text-xs text-gray-500 uppercase tracking-wider">Notes</span>
+                              <p className="text-gray-400 text-sm line-clamp-3">{album.notes}</p>
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-3 pt-3 border-t border-white/10 text-center">
+                          <span className="text-xs text-gray-500">Click to flip back</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              ) : (
+                <div
+                  key={album.id}
+                  className="bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors"
+                >
                   <div className="p-4 flex items-center gap-4">
                     {album.coverUrl ? (
                       <img
@@ -311,11 +406,11 @@ function Collection({ onSelectArtist }) {
                       <span>{getFormatLabel(album.format)}</span>
                     </div>
                   </div>
-                )}
-              </div>
-            );
-          })}
-        </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
       )}
 
       {/* Modal */}
