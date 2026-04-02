@@ -168,35 +168,32 @@ function ArtistDetail({ artistId, onNavigate }) {
                   return (
                     <div
                       key={album.id}
-                      className="relative"
-                      style={{ perspective: '1000px', minHeight: '280px' }}
+                      className="relative h-[280px]"
+                      style={{ perspective: '1000px' }}
                     >
                       <div
+                        className="absolute inset-0"
                         style={{
                           transformStyle: 'preserve-3d',
                           transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
                           transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0)',
-                          position: 'relative',
-                          width: '100%',
-                          height: '100%',
-                          minHeight: '280px',
                         }}
                       >
                         {/* FRONT */}
                         <div
                           onClick={() => handleFlipAlbum(album.id)}
                           className="absolute inset-0 bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors cursor-pointer"
-                          style={{ backfaceVisibility: 'hidden' }}
+                          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
                         >
                           <div className="w-full h-40 bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center relative">
-                            {album.cover_url ? (
-                              <img src={album.cover_url} alt={album.title} className="w-full h-full object-cover" />
+                            {album.coverUrl ? (
+                              <img src={album.coverUrl} alt={album.title} className="w-full h-full object-cover absolute inset-0" />
                             ) : (
-                              <span className="text-white text-sm font-semibold text-center px-4">
+                              <span className="text-white text-sm font-semibold text-center px-4 relative z-10">
                                 {album.title}
                               </span>
                             )}
-                            <div className="absolute bottom-2 right-2 bg-black/60 rounded-full p-1.5">
+                            <div className="absolute bottom-2 right-2 bg-black/60 rounded-full p-1.5 z-10">
                               <RotateCcw className="w-3.5 h-3.5 text-white/70" />
                             </div>
                           </div>
@@ -212,7 +209,7 @@ function ArtistDetail({ artistId, onNavigate }) {
                         {/* BACK — Tracklist */}
                         <div
                           className="absolute inset-0 bg-primary-light border border-accent/30 rounded-lg overflow-hidden"
-                          style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+                          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
                         >
                           <div className="p-4 h-full flex flex-col">
                             <div className="flex items-center justify-between mb-3">

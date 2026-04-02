@@ -17,6 +17,7 @@ function Collection({ onSelectArtist }) {
   const [flippedAlbums, setFlippedAlbums] = useState({});
   const [albumTracks, setAlbumTracks] = useState({});
   const [showTrackModal, setShowTrackModal] = useState(null);
+  const [importAllProgress, setImportAllProgress] = useState(null); // { current, total, currentAlbum }
   const [formData, setFormData] = useState({
     name: '',
     genre: '',
@@ -121,6 +122,59 @@ function Collection({ onSelectArtist }) {
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
 
+  const handleImportAll = async () => {
+    // Find albums that don't have tracks loaded yet
+    const albumsToImport = albums.filter((alb) => {
+      const existing = albumTracks[alb.id];
+      return !existing || existing.length === 0;
+    });
+
+    if (albumsToImport.length === 0) {
+      setImportAllProgress({ current: 0, total: 0, currentAlbum: 'All albums already have tracks!' });
+      setTimeout(() => setImportAllProgress(null), 3000);
+      return;
+    }
+
+    setImportAllProgress({ current: 0, total: albumsToImport.length, currentAlbum: 'Starting...' });
+
+    for (let i = 0; i < albumsToImport.length; i++) {
+      const alb = albumsToImport[i];
+      const artist = artists.find((a) => a.id === alb.artistId);
+      const searchTerm = `${artist?.name || ''} ${alb.title}`;
+      setImportAllProgress({ current: i + 1, total: albumsToImport.length, currentAlbum: alb.title });
+
+      try {
+        // Search Apple Music
+        const searchRes = await get(`/tracks/apple/search?q=${encodeURIComponent(searchTerm)}`);
+        const results = searchRes.data || searchRes || [];
+        if (results.length > 0) {
+          const collectionId = results[0].collection_id;
+          // Get tracks
+          const albumRes = await get(`/tracks/apple/album/${collectionId}`);
+          const data = albumRes.tracks ? albumRes : albumRes.data;
+          if (data && data.tracks && data.tracks.length > 0) {
+            await post('/tracks/bulk', { album_id: alb.id, tracks: data.tracks });
+            setAlbumTracks((prev) => ({ ...prev, [alb.id]: data.tracks }));
+            // Update cover art too
+            if (data.cover_url) {
+              try { await put(`/albums/${alb.id}`, { cover_url: data.cover_url }); } catch (e) { /* non-critical */ }
+            }
+          }
+        }
+      } catch (err) {
+        console.error(`Failed to import tracks for ${alb.title}:`, err);
+      }
+
+      // Small delay to avoid rate limiting
+      await new Promise((r) => setTimeout(r, 500));
+    }
+
+    setImportAllProgress({ current: albumsToImport.length, total: albumsToImport.length, currentAlbum: 'Done!' });
+    // Refresh albums to pick up new cover art
+    fetchData();
+    setTimeout(() => setImportAllProgress(null), 3000);
+  };
+
   const filteredArtists = artists.filter((a) =>
     a.name.toLowerCase().includes(searchQuery.toLowerCase())
   );
@@ -199,15 +253,25 @@ function Collection({ onSelectArtist }) {
         </div>
 
         {tab === 'albums' && (
-          <select
-            value={sortBy}
-            onChange={(e) => setSortBy(e.target.value)}
-            className="px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-white focus:outline-none focus:border-accent transition-colors"
-          >
-            <option value="alphabetical">Alphabetical</option>
-            <option value="year">By Year</option>
-            <option value="autobiographical">Autobiographical</option>
-          </select>
+          <div className="flex gap-2 items-center">
+            <select
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value)}
+              className="px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-white focus:outline-none focus:border-accent transition-colors"
+            >
+              <option value="alphabetical">Alphabetical</option>
+              <option value="year">By Year</option>
+              <option value="autobiographical">Autobiographical</option>
+            </select>
+            <button
+              onClick={handleImportAll}
+              disabled={!!importAllProgress}
+              className="px-4 py-2 bg-gradient-to-r from-pink-500 to-red-500 hover:from-pink-600 hover:to-red-600 disabled:opacity-50 text-white text-sm rounded-lg transition-colors flex items-center gap-2 whitespace-nowrap"
+            >
+              <Music className="w-4 h-4" />
+              Import All
+            </button>
+          </div>
         )}
 
         <div className="flex gap-1">
@@ -233,6 +297,27 @@ function Collection({ onSelectArtist }) {
           </button>
         </div>
       </div>
+
+      {/* Import All progress bar */}
+      {importAllProgress && (
+        <div className="bg-white/5 border border-pink-500/30 rounded-lg p-4">
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm text-white font-medium">
+              Importing tracklists from Apple Music...
+            </span>
+            <span className="text-sm text-gray-400">
+              {importAllProgress.current} / {importAllProgress.total}
+            </span>
+          </div>
+          <div className="w-full bg-white/10 rounded-full h-2 mb-2">
+            <div
+              className="bg-gradient-to-r from-pink-500 to-red-500 h-2 rounded-full transition-all duration-300"
+              style={{ width: importAllProgress.total > 0 ? `${(importAllProgress.current / importAllProgress.total) * 100}%` : '0%' }}
+            />
+          </div>
+          <p className="text-xs text-gray-400 truncate">{importAllProgress.currentAlbum}</p>
+        </div>
+      )}
 
       {/* Content */}
       {loading ? (
@@ -286,35 +371,32 @@ function Collection({ onSelectArtist }) {
             return viewMode === 'grid' ? (
               <div
                 key={album.id}
-                className="relative"
-                style={{ perspective: '1000px', minHeight: '280px' }}
+                className="relative h-[280px]"
+                style={{ perspective: '1000px' }}
               >
                 <div
+                  className="absolute inset-0"
                   style={{
                     transformStyle: 'preserve-3d',
                     transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
                     transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0)',
-                    position: 'relative',
-                    width: '100%',
-                    height: '100%',
-                    minHeight: '280px',
                   }}
                 >
                   {/* FRONT — Album Cover */}
                   <div
                     onClick={() => handleFlipAlbum(album.id)}
                     className="absolute inset-0 bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors cursor-pointer"
-                    style={{ backfaceVisibility: 'hidden' }}
+                    style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
                   >
-                    <div className="w-full h-40 bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center relative">
-                      {album.cover_url ? (
-                        <img src={album.cover_url} alt={album.title} className="w-full h-full object-cover" />
+                    <div className="w-full h-40 bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center relative overflow-hidden">
+                      {album.coverUrl ? (
+                        <img src={album.coverUrl} alt={album.title} className="w-full h-full object-cover absolute inset-0" />
                       ) : (
-                        <span className="text-white text-sm font-semibold text-center px-4">
+                        <span className="text-white text-sm font-semibold text-center px-4 relative z-10">
                           {album.title}
                         </span>
                       )}
-                      <div className="absolute bottom-2 right-2 bg-black/60 rounded-full p-1.5" title="Flip to see tracks">
+                      <div className="absolute bottom-2 right-2 bg-black/60 rounded-full p-1.5 z-10" title="Flip to see tracks">
                         <RotateCcw className="w-3.5 h-3.5 text-white/70" />
                       </div>
                     </div>
@@ -335,7 +417,7 @@ function Collection({ onSelectArtist }) {
                   {/* BACK — Tracklist */}
                   <div
                     className="absolute inset-0 bg-primary-light border border-accent/30 rounded-lg overflow-hidden"
-                    style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+                    style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
                   >
                     <div className="p-4 h-full flex flex-col">
                       {/* Back header */}
@@ -656,6 +738,11 @@ function Collection({ onSelectArtist }) {
           onClose={() => setShowTrackModal(null)}
           onSave={async (albumId, tracks) => {
             setAlbumTracks((prev) => ({ ...prev, [albumId]: tracks }));
+            // Refresh albums to pick up updated cover art
+            try {
+              const albumsRes = await get('/albums');
+              setAlbums(albumsRes.data || []);
+            } catch (e) { /* non-critical */ }
           }}
           formatDuration={formatDuration}
         />
@@ -668,7 +755,7 @@ function Collection({ onSelectArtist }) {
  * TrackModal — Add/manage tracks via manual entry or Spotify lookup
  */
 function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave, formatDuration }) {
-  const [mode, setMode] = useState('list'); // list, manual, spotify
+  const [mode, setMode] = useState('list'); // list, manual, apple
   const [tracks, setTracks] = useState(existingTracks);
   const [spotifyQuery, setSpotifyQuery] = useState('');
   const [spotifyResults, setSpotifyResults] = useState([]);
@@ -687,48 +774,70 @@ function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave,
     }
   }, [artist, album]);
 
-  const handleSpotifySearch = async () => {
+  const handleAppleSearch = async () => {
     if (!spotifyQuery.trim()) return;
     setSpotifyLoading(true);
     setSpotifyError('');
     try {
-      const res = await get(`/tracks/spotify/search?q=${encodeURIComponent(spotifyQuery)}`);
+      const res = await get(`/tracks/apple/search?q=${encodeURIComponent(spotifyQuery)}`);
       setSpotifyResults(res.data || []);
       if ((res.data || []).length === 0) {
         setSpotifyError('No albums found. Try a different search.');
       }
     } catch (err) {
-      const msg = err?.message || '';
-      if (msg.includes('503') || msg.includes('not configured')) {
-        setSpotifyError('Spotify is not configured. Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to your .env file.');
-      } else {
-        setSpotifyError('Search failed. Check your connection.');
-      }
+      setSpotifyError('Search failed. Check your connection.');
     } finally {
       setSpotifyLoading(false);
     }
   };
 
-  const handleImportSpotifyAlbum = async (spotifyId) => {
+  const handleImportAppleAlbum = async (collectionId) => {
     setSpotifyLoading(true);
+    setSpotifyError('');
     try {
-      const res = await get(`/tracks/spotify/album/${spotifyId}`);
-      const data = res.data;
-      if (data && data.tracks) {
-        // Bulk import
+      const res = await get(`/tracks/apple/album/${collectionId}`);
+      // res is the raw object { album_name, artist, cover_url, tracks }
+      const data = res.tracks ? res : res.data;
+      if (data && data.tracks && data.tracks.length > 0) {
         const bulkRes = await post('/tracks/bulk', { album_id: albumId, tracks: data.tracks });
-        const imported = bulkRes.data || data.tracks;
+        const imported = Array.isArray(bulkRes) ? bulkRes : (bulkRes.data || data.tracks);
         setTracks(imported);
         onSave(albumId, imported);
         setMode('list');
 
-        // Update album cover if we got one from Spotify and album doesn't have one
-        if (data.cover_url && !album.cover_url) {
+        // Update album cover with Apple Music artwork
+        if (data.cover_url) {
           try { await put(`/albums/${albumId}`, { cover_url: data.cover_url }); } catch (e) { /* non-critical */ }
         }
+      } else {
+        setSpotifyError('No tracks found for this album.');
       }
     } catch (err) {
+      console.error('Apple Music import error:', err);
       setSpotifyError('Failed to import tracklist.');
+    } finally {
+      setSpotifyLoading(false);
+    }
+  };
+
+  const handleAutoImport = async () => {
+    if (!spotifyQuery.trim()) return;
+    setSpotifyLoading(true);
+    setSpotifyError('');
+    setMode('apple');
+    try {
+      // Search
+      const searchRes = await get(`/tracks/apple/search?q=${encodeURIComponent(spotifyQuery)}`);
+      const results = searchRes.data || searchRes || [];
+      setSpotifyResults(results);
+      if (results.length === 0) {
+        setSpotifyError('No albums found. Try a different search.');
+        return;
+      }
+      // Auto-import the first result
+      await handleImportAppleAlbum(results[0].collection_id);
+    } catch (err) {
+      setSpotifyError('Auto-import failed. Try searching manually.');
     } finally {
       setSpotifyLoading(false);
     }
@@ -793,7 +902,7 @@ function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave,
           {[
             { key: 'list', label: 'Tracks' },
             { key: 'manual', label: 'Add Manual' },
-            { key: 'spotify', label: 'Spotify Lookup' },
+            { key: 'apple', label: 'Apple Music' },
           ].map((m) => (
             <button
               key={m.key}
@@ -815,7 +924,7 @@ function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave,
                 <div className="text-center py-8 text-gray-500">
                   <Music className="w-10 h-10 mx-auto mb-3 opacity-30" />
                   <p>No tracks yet</p>
-                  <p className="text-sm mt-1">Add tracks manually or import from Spotify</p>
+                  <p className="text-sm mt-1">Add tracks manually or import from Apple Music</p>
                 </div>
               ) : (
                 tracks.map((track) => (
@@ -897,21 +1006,33 @@ function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave,
             </div>
           )}
 
-          {mode === 'spotify' && (
+          {mode === 'apple' && (
             <div className="space-y-4">
+              {/* Auto-import button */}
+              {tracks.length === 0 && (
+                <button
+                  onClick={handleAutoImport}
+                  disabled={spotifyLoading}
+                  className="w-full px-4 py-3 bg-gradient-to-r from-pink-500 to-red-500 hover:from-pink-600 hover:to-red-600 disabled:opacity-50 text-white rounded-lg transition-colors flex items-center justify-center gap-2 font-medium"
+                >
+                  {spotifyLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Music className="w-4 h-4" />}
+                  Auto-Import from Apple Music
+                </button>
+              )}
+
               <div className="flex gap-2">
                 <input
                   type="text"
                   value={spotifyQuery}
                   onChange={(e) => setSpotifyQuery(e.target.value)}
-                  onKeyDown={(e) => e.key === 'Enter' && handleSpotifySearch()}
+                  onKeyDown={(e) => e.key === 'Enter' && handleAppleSearch()}
                   placeholder="Search artist + album..."
-                  className="flex-1 px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-green-500"
+                  className="flex-1 px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-pink-500"
                 />
                 <button
-                  onClick={handleSpotifySearch}
+                  onClick={handleAppleSearch}
                   disabled={spotifyLoading}
-                  className="px-4 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-50 text-white rounded transition-colors flex items-center gap-2"
+                  className="px-4 py-2 bg-white/10 hover:bg-white/20 disabled:opacity-50 text-white rounded transition-colors flex items-center gap-2"
                 >
                   {spotifyLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
                   Search
@@ -925,9 +1046,8 @@ function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave,
               <div className="space-y-2">
                 {spotifyResults.map((result) => (
                   <div
-                    key={result.spotify_id}
-                    className="flex items-center gap-3 p-3 bg-white/5 border border-white/10 rounded-lg hover:border-green-500/50 cursor-pointer transition-colors"
-                    onClick={() => handleImportSpotifyAlbum(result.spotify_id)}
+                    key={result.collection_id}
+                    className="flex items-center gap-3 p-3 bg-white/5 border border-white/10 rounded-lg hover:border-pink-500/50 transition-colors"
                   >
                     {result.image && (
                       <img src={result.image} alt={result.name} className="w-12 h-12 rounded object-cover" />
@@ -936,7 +1056,13 @@ function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave,
                       <p className="text-sm font-medium text-white truncate">{result.name}</p>
                       <p className="text-xs text-gray-400">{result.artist} &middot; {result.total_tracks} tracks</p>
                     </div>
-                    <span className="text-xs text-green-500 flex-shrink-0">Import</span>
+                    <button
+                      onClick={() => handleImportAppleAlbum(result.collection_id)}
+                      disabled={spotifyLoading}
+                      className="px-3 py-1.5 bg-gradient-to-r from-pink-500 to-red-500 hover:from-pink-600 hover:to-red-600 disabled:opacity-50 text-white text-xs rounded transition-colors flex-shrink-0"
+                    >
+                      Import
+                    </button>
                   </div>
                 ))}
               </div>
