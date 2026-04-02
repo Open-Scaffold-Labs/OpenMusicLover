@@ -13,7 +13,7 @@
     "build": "cd client && npm install && npm run build",
     "start": "cd server && npm start",
     "install:all": "npm install && cd server && npm install && cd ../client && npm install",
-    "postinstall": "cd server && npm install && cd ../client && npm install"
+    "postinstall": "cd server && npm install && cd ../client && npm install --legacy-peer-deps"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3",
