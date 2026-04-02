@@ -32,7 +32,7 @@ function Concerts() {
       ]);
 
       const sortedConcerts = (concertsRes.data || []).sort(
-        (a, b) => new Date(b.date) - new Date(a.date)
+        (a, b) => new Date(b.concert_date) - new Date(a.concert_date)
       );
 
       setConcerts(sortedConcerts);
@@ -73,17 +73,17 @@ function Concerts() {
     }
   };
 
-  const upcomingConcerts = concerts.filter((c) => new Date(c.date) > new Date());
-  const pastConcerts = concerts.filter((c) => new Date(c.date) <= new Date());
+  const upcomingConcerts = concerts.filter((c) => new Date(c.concert_date) > new Date());
+  const pastConcerts = concerts.filter((c) => new Date(c.concert_date) <= new Date());
 
   const ConcertCard = ({ concert, upcoming = false }) => {
-    const artist = artists.find((a) => a.id === concert.artistId);
+    const artist = artists.find((a) => a.id === (concert.artist_id || concert.artistId));
 
     return (
       <div className="bg-white/5 border border-white/10 rounded-lg p-4 hover:bg-white/10 transition-colors">
         <div className="flex items-start justify-between gap-4 mb-3">
           <div className="flex-1">
-            <h3 className="font-semibold text-white text-lg">{artist?.name}</h3>
+            <h3 className="font-semibold text-white text-lg">{concert.artist_name || artist?.name}</h3>
             {upcoming && (
               <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-1 rounded inline-block mt-1">
                 Upcoming
@@ -108,13 +108,13 @@ function Concerts() {
           </div>
           <div className="flex items-center gap-2 text-gray-300">
             <Calendar className="w-4 h-4 text-accent" />
-            <span>{formatDate(concert.date)}</span>
+            <span>{formatDate(concert.concert_date)}</span>
           </div>
 
-          {concert.companions && concert.companions.length > 0 && (
+          {concert.companions && (
             <div className="flex items-center gap-2 text-gray-300">
               <Users className="w-4 h-4 text-accent" />
-              <span>{concert.companions.join(', ')}</span>
+              <span>{Array.isArray(concert.companions) ? concert.companions.join(', ') : concert.companions}</span>
             </div>
           )}
         </div>
