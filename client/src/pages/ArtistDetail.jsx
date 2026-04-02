@@ -140,11 +140,23 @@ function ArtistDetail({ artistId, onNavigate }) {
                     key={album.id}
                     className="bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors"
                   >
-                    <div className="w-full h-40 bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center">
-                      <span className="text-white text-sm font-semibold text-center px-4">
-                        {album.title}
-                      </span>
-                    </div>                    <div className="p-4">
+                    <div className="w-full h-48 relative overflow-hidden">
+                      {album.coverUrl ? (
+                        <img
+                          src={album.coverUrl}
+                          alt={album.title}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center">
+                          <span className="text-white text-sm font-semibold text-center px-4">
+                            {album.title}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div className="p-4">
                       <h3 className="font-semibold text-white mb-1">{album.title}</h3>
                       <p className="text-sm text-gray-400 mb-3">{album.year}</p>
                       <span className="text-xs bg-warm/20 text-warm px-2 py-1 rounded">

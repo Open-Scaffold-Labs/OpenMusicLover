@@ -10,6 +10,7 @@ import { seedDemoData } from './seeds/demo-data.js';
 import { query } from './db.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { backfillCoverArt } from './utils/cover-art.js';
 
 // Import route modules
 import artistsRouter from './routes/artists.js';
@@ -211,8 +212,10 @@ async function start() {
       console.log(`Server running on port ${PORT} in ${NODE_ENV} mode`);
     });
 
-    // Background seeding (non-blocking)
-    seedDemoData().catch(err => console.error('Error seeding demo data:', err));
+    // Background seeding (non-blocking), then backfill cover art
+    seedDemoData()
+      .then(() => backfillCoverArt(query))
+      .catch(err => console.error('Error seeding demo data:', err));
   } catch (err) {
     console.error('Failed to start server:', err);
     process.exit(1);

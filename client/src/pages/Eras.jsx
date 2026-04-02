@@ -59,7 +59,7 @@ function Eras() {
 
     // Group albums by release year
     albums.forEach((album) => {
-      const year = album.releaseYear || getYearFromDate(album.discoveryDate);
+      const year = album.year || album.releaseYear || getYearFromDate(album.discoveryDate);
       if (year) {
         if (!eraMap.has(year)) {
           eraMap.set(year, { artists: [], albums: [], stories: [], concerts: [] });
@@ -145,7 +145,12 @@ function Eras() {
             </div>
             <div className="space-y-1">
               {era.albums.map((album) => (
-                <div key={album.id} className="text-sm text-gray-300 pl-6">
+                <div key={album.id} className="text-sm text-gray-300 pl-6 flex items-center gap-2">
+                  {album.coverUrl ? (
+                    <img src={album.coverUrl} alt="" className="w-6 h-6 rounded object-cover flex-shrink-0" loading="lazy" />
+                  ) : (
+                    <div className="w-6 h-6 rounded bg-accent/30 flex-shrink-0" />
+                  )}
                   {album.title} • {album.artistName || 'Unknown'}
                 </div>
               ))}

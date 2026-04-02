@@ -261,10 +261,21 @@ function Collection({ onSelectArtist }) {
               >
                 {viewMode === 'grid' ? (
                   <>
-                    <div className="w-full h-40 bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center">
-                      <span className="text-white text-sm font-semibold text-center px-4">
-                        {album.title}
-                      </span>
+                    <div className="w-full h-48 relative overflow-hidden">
+                      {album.coverUrl ? (
+                        <img
+                          src={album.coverUrl}
+                          alt={album.title}
+                          className="w-full h-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div className="w-full h-full bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center">
+                          <span className="text-white text-sm font-semibold text-center px-4">
+                            {album.title}
+                          </span>
+                        </div>
+                      )}
                     </div>
                     <div className="p-4">
                       <h3 className="font-semibold text-white mb-1">{album.title}</h3>
@@ -280,12 +291,22 @@ function Collection({ onSelectArtist }) {
                     </div>
                   </>
                 ) : (
-                  <div className="p-4 flex items-center justify-between">
-                    <div>
-                      <h3 className="font-semibold text-white">{album.title}</h3>
+                  <div className="p-4 flex items-center gap-4">
+                    {album.coverUrl ? (
+                      <img
+                        src={album.coverUrl}
+                        alt={album.title}
+                        className="w-12 h-12 rounded object-cover flex-shrink-0"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded bg-gradient-to-br from-accent to-accent-dark flex-shrink-0" />
+                    )}
+                    <div className="flex-1 min-w-0">
+                      <h3 className="font-semibold text-white truncate">{album.title}</h3>
                       <p className="text-sm text-gray-400">{artist?.name}</p>
                     </div>
-                    <div className="flex gap-2 text-sm text-gray-400">
+                    <div className="flex gap-2 text-sm text-gray-400 flex-shrink-0">
                       <span>{album.year}</span>
                       <span>{getFormatLabel(album.format)}</span>
                     </div>

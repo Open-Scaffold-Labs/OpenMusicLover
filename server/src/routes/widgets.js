@@ -101,7 +101,7 @@ router.get('/', async (req, res) => {
 
       // NEW RELEASES: most recently added albums by the user
       query(
-        `SELECT al.title, al.release_year, a.name as artist_name, al.created_at
+        `SELECT al.title, al.release_year, al.cover_url, a.name as artist_name, al.created_at
          FROM oml_albums al
          JOIN oml_artists a ON a.id = al.artist_id
          WHERE al.user_id = $1
@@ -149,7 +149,7 @@ router.get('/', async (req, res) => {
 
       // VINYL DROPS: recently added albums with vinyl/LP format
       query(
-        `SELECT al.title, a.name as artist_name, al.format
+        `SELECT al.title, al.cover_url, a.name as artist_name, al.format
          FROM oml_albums al
          JOIN oml_artists a ON a.id = al.artist_id
          WHERE al.user_id = $1
@@ -222,6 +222,7 @@ router.get('/', async (req, res) => {
       artist: r.artist_name,
       title: r.title,
       note: r.release_year ? `${r.release_year}` : 'In your collection',
+      coverUrl: r.cover_url || null,
     }));
 
     // Format friendActivity
@@ -256,11 +257,13 @@ router.get('/', async (req, res) => {
     // Format vinylDrop
     let vinylDrop = albumsRes.rows.map(r => ({
       text: `${r.artist_name} — ${r.title} (${r.format || 'vinyl'})`,
+      coverUrl: r.cover_url || null,
     }));
     // Fallback: show recent albums if no vinyl-specific ones
     if (vinylDrop.length === 0) {
       vinylDrop = newReleasesRes.rows.slice(0, 3).map(r => ({
         text: `${r.artist_name} — ${r.title}`,
+        coverUrl: r.cover_url || null,
       }));
     }
 

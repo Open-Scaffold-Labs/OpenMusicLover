@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { logActivity } from '../utils/activity.js';
+import { lookupCoverArt, backfillCoverArt } from '../utils/cover-art.js';
 
 const router = Router();
 
@@ -11,14 +12,20 @@ const router = Router();
  */
 router.get('/', async (req, res) => {
   try {
-    const { artist_id, search } = req.query;
+    const { artist_id, artistId, search } = req.query;
+    const effectiveArtistId = artist_id || artistId;
     let sql = `
       SELECT
-        alb.id, alb.user_id, alb.artist_id, alb.title, alb.cover_url,
-        alb.release_year, alb.format, alb.discogs_id, alb.musicbrainz_id,
-        alb.genre, alb.label, alb.discovery_date, alb.autobiographical_order,
-        alb.personal_rating, alb.notes, alb.created_at, alb.updated_at,
-        art.name as artist_name
+        alb.id, alb.user_id AS "userId", alb.artist_id AS "artistId",
+        alb.title, alb.cover_url AS "coverUrl",
+        alb.release_year AS "year", alb.format,
+        alb.discogs_id, alb.musicbrainz_id,
+        alb.genre, alb.label,
+        alb.discovery_date AS "discoveryDate",
+        alb.autobiographical_order AS "autobiographical",
+        alb.personal_rating AS "personalRating",
+        alb.notes, alb.created_at, alb.updated_at,
+        art.name AS "artistName"
       FROM oml_albums alb
       JOIN oml_artists art ON alb.artist_id = art.id
       WHERE alb.user_id = $1
@@ -26,9 +33,9 @@ router.get('/', async (req, res) => {
     const params = [req.user.id];
     let paramIndex = 2;
 
-    if (artist_id) {
+    if (effectiveArtistId) {
       sql += ` AND alb.artist_id = $${paramIndex}`;
-      params.push(artist_id);
+      params.push(effectiveArtistId);
       paramIndex++;
     }
 
@@ -49,6 +56,39 @@ router.get('/', async (req, res) => {
 });
 
 /**
+ * GET /api/albums/covers/lookup
+ * Look up cover art for an artist + album title
+ * Query: ?artist=&title=
+ */
+router.get('/covers/lookup', async (req, res) => {
+  try {
+    const { artist, title } = req.query;
+    if (!artist || !title) {
+      return res.status(400).json({ error: 'artist and title query params required' });
+    }
+    const coverUrl = await lookupCoverArt(artist, title);
+    res.json({ cover_url: coverUrl });
+  } catch (error) {
+    console.error('Cover lookup error:', error);
+    res.status(500).json({ error: 'Cover lookup failed' });
+  }
+});
+
+/**
+ * POST /api/albums/covers/backfill
+ * Backfill cover art for all albums missing covers
+ */
+router.post('/covers/backfill', async (req, res) => {
+  try {
+    const updated = await backfillCoverArt(query, req.user.id);
+    res.json({ message: `Updated ${updated} album covers` });
+  } catch (error) {
+    console.error('Cover backfill error:', error);
+    res.status(500).json({ error: 'Cover backfill failed' });
+  }
+});
+
+/**
  * GET /api/albums/:id
  * Get single album with artist name and story count
  */
@@ -58,11 +98,16 @@ router.get('/:id', async (req, res) => {
 
     const result = await query(
       `SELECT
-        alb.id, alb.user_id, alb.artist_id, alb.title, alb.cover_url,
-        alb.release_year, alb.format, alb.discogs_id, alb.musicbrainz_id,
-        alb.genre, alb.label, alb.discovery_date, alb.autobiographical_order,
-        alb.personal_rating, alb.notes, alb.created_at, alb.updated_at,
-        art.name as artist_name,
+        alb.id, alb.user_id AS "userId", alb.artist_id AS "artistId",
+        alb.title, alb.cover_url AS "coverUrl",
+        alb.release_year AS "year", alb.format,
+        alb.discogs_id, alb.musicbrainz_id,
+        alb.genre, alb.label,
+        alb.discovery_date AS "discoveryDate",
+        alb.autobiographical_order AS "autobiographical",
+        alb.personal_rating AS "personalRating",
+        alb.notes, alb.created_at, alb.updated_at,
+        art.name AS "artistName",
         (SELECT COUNT(*) FROM oml_stories WHERE user_id = $1 AND album_id = alb.id) as story_count
       FROM oml_albums alb
       JOIN oml_artists art ON alb.artist_id = art.id
@@ -91,9 +136,9 @@ router.post('/', async (req, res) => {
   try {
     const {
       title,
-      artist_id,
-      cover_url,
-      release_year,
+      artist_id, artistId: bodyArtistId,
+      cover_url, coverUrl: bodyCoverUrl,
+      release_year, year,
       format,
       discogs_id,
       musicbrainz_id,
@@ -105,14 +150,18 @@ router.post('/', async (req, res) => {
       notes,
     } = req.body;
 
-    if (!title || !artist_id) {
+    const effectiveArtistId = artist_id || bodyArtistId;
+    const effectiveYear = release_year || year;
+    const effectiveCoverUrl = cover_url || bodyCoverUrl;
+
+    if (!title || !effectiveArtistId) {
       return res.status(400).json({ error: 'title and artist_id are required' });
     }
 
     // Verify artist ownership
     const artistCheck = await query(
       `SELECT id FROM oml_artists WHERE id = $1 AND user_id = $2`,
-      [artist_id, req.user.id]
+      [effectiveArtistId, req.user.id]
     );
 
     if (artistCheck.rows.length === 0) {
@@ -128,10 +177,10 @@ router.post('/', async (req, res) => {
       RETURNING *`,
       [
         req.user.id,
-        artist_id,
+        effectiveArtistId,
         title,
-        cover_url || null,
-        release_year || null,
+        effectiveCoverUrl || null,
+        effectiveYear || null,
         format || null,
         discogs_id || null,
         musicbrainz_id || null,
@@ -147,8 +196,21 @@ router.post('/', async (req, res) => {
     const album = result.rows[0];
     await logActivity(req.user.id, 'albums', album.id, 'create', {
       title,
-      artist_id,
+      artist_id: effectiveArtistId,
     });
+
+    // Auto-fetch cover art if not provided (non-blocking)
+    if (!effectiveCoverUrl) {
+      const artistResult = await query(`SELECT name FROM oml_artists WHERE id = $1`, [effectiveArtistId]);
+      if (artistResult.rows.length > 0) {
+        lookupCoverArt(artistResult.rows[0].name, title).then(async (coverUrl) => {
+          if (coverUrl) {
+            await query(`UPDATE oml_albums SET cover_url = $1, updated_at = NOW() WHERE id = $2`, [coverUrl, album.id]);
+            console.log(`Auto-fetched cover art for: ${title}`);
+          }
+        }).catch(() => {});
+      }
+    }
 
     res.status(201).json(album);
   } catch (error) {
