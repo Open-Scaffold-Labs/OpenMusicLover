@@ -1,0 +1,155 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import dotenv from 'dotenv';
+import bcrypt from 'bcryptjs';
+import { authMiddleware, generateToken } from '../server/src/middleware/auth.js';
+import { initDb } from '../server/src/db-init.js';
+import { seedUsers } from '../server/src/seeds/users.js';
+import { seedDemoData } from '../server/src/seeds/demo-data.js';
+import { query } from '../server/src/db.js';
+
+// Import route modules
+import artistsRouter from '../server/src/routes/artists.js';
+import albumsRouter from '../server/src/routes/albums.js';
+import storiesRouter from '../server/src/routes/stories.js';
+import concertsRouter from '../server/src/routes/concerts.js';
+import artifactsRouter from '../server/src/routes/artifacts.js';
+import connectionsRouter from '../server/src/routes/connections.js';
+import activityRouter from '../server/src/routes/activity.js';
+import ticketsRouter from '../server/src/routes/tickets.js';
+import tracksRouter from '../server/src/routes/tracks.js';
+import widgetsRouter from '../server/src/routes/widgets.js';
+import notificationsRouter from '../server/src/routes/notifications.js';
+import profileRouter from '../server/src/routes/profile.js';
+
+dotenv.config();
+
+const app = express();
+app.set('trust proxy', 1);
+
+// Security middleware
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+      fontSrc: ["'self'", 'https://fonts.gstatic.com', 'data:'],
+      imgSrc: ["'self'", 'data:', 'https:'],
+      scriptSrc: ["'self'"],
+    },
+  },
+}));
+
+app.use(cors({
+  origin: true,
+  credentials: true,
+  methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+}));
+
+app.use(express.json({ limit: '10mb' }));
+
+// Initialize database (runs once per cold start)
+let dbReady = null;
+function ensureDb() {
+  if (!dbReady) {
+    dbReady = (async () => {
+      await initDb();
+      await seedUsers();
+      await seedDemoData().catch(e => console.error('Seed error:', e));
+      console.log('DB initialized');
+    })();
+  }
+  return dbReady;
+}
+
+// Middleware to ensure DB is ready
+app.use(async (req, res, next) => {
+  try {
+    await ensureDb();
+    next();
+  } catch (error) {
+    console.error('DB init error:', error);
+    dbReady = null;
+    res.status(500).json({ error: 'Database initialization failed' });
+  }
+});
+
+// Health check
+app.get('/api/health', (req, res) => {
+  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+});
+
+// Auth routes (no middleware)
+app.post('/api/auth/login', async (req, res) => {
+  try {
+    const { username, password } = req.body;
+    if (!username || !password) {
+      return res.status(400).json({ error: 'Username and password required' });
+    }
+    const result = await query(
+      'SELECT id, username, password, role, name FROM oml_users WHERE username = $1',
+      [username]
+    );
+    if (result.rows.length === 0) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    const user = result.rows[0];
+    const passwordMatch = await bcrypt.compare(password, user.password);
+    if (!passwordMatch) {
+      return res.status(401).json({ error: 'Invalid credentials' });
+    }
+    const token = generateToken(user);
+    res.json({
+      token,
+      user: { id: user.id, username: user.username, role: user.role, name: user.name },
+    });
+  } catch (err) {
+    console.error('Login error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+app.get('/api/auth/me', authMiddleware, async (req, res) => {
+  try {
+    const result = await query(
+      'SELECT id, username, name, email, role, avatar_url, bio, favorite_genres, created_at FROM oml_users WHERE id = $1',
+      [req.user.id]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+    res.json(result.rows[0]);
+  } catch (err) {
+    console.error('Get user error:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Mount protected resource routes
+app.use('/api/artists', authMiddleware, artistsRouter);
+app.use('/api/albums', authMiddleware, albumsRouter);
+app.use('/api/stories', authMiddleware, storiesRouter);
+app.use('/api/concerts', authMiddleware, concertsRouter);
+app.use('/api/artifacts', authMiddleware, artifactsRouter);
+app.use('/api/connections', authMiddleware, connectionsRouter);
+app.use('/api/activity', authMiddleware, activityRouter);
+app.use('/api/tickets', authMiddleware, ticketsRouter);
+app.use('/api/tracks', authMiddleware, tracksRouter);
+app.use('/api/widgets', authMiddleware, widgetsRouter);
+app.use('/api/notifications', authMiddleware, notificationsRouter);
+app.use('/api/profile', authMiddleware, profileRouter);
+
+// 404 handler
+app.use((req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+// Error handler
+app.use((err, req, res, next) => {
+  console.error('Unhandled error:', err);
+  res.status(500).json({ error: 'Internal server error' });
+});
+
+export default app;
