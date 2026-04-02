@@ -77,7 +77,7 @@ app.use(helmet({
 
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || 'http://localhost:5176,http://localhost:3008').split(',');
 app.use(cors({
-  origin: allowedOrigins,
+  origin: NODE_ENV === 'production' ? true : allowedOrigins,
   credentials: true,
 }));
 
