@@ -955,8 +955,10 @@ export async function seedDemoData() {
     if (parseInt(existingListings.rows[0].count) === 0) {
       console.log('Seeding Open Ticket exchange data...');
 
-      const adminId2 = adminResult.rows.length > 0 ? adminResult.rows[0].id : null;
-      const demoId2 = demoResult.rows.length > 0 ? demoResult.rows[0].id : null;
+      const adminRes = await query('SELECT id FROM oml_users WHERE username = $1', ['admin']);
+      const demoRes = await query('SELECT id FROM oml_users WHERE username = $1', ['demo']);
+      const adminId2 = adminRes.rows.length > 0 ? adminRes.rows[0].id : null;
+      const demoId2 = demoRes.rows.length > 0 ? demoRes.rows[0].id : null;
 
       // Seed ticket listings — upcoming shows, face value only
       const ticketListings = [];
