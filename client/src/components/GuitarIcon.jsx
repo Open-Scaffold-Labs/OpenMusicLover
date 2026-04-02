@@ -2,11 +2,11 @@ import React from 'react';
 
 /**
  * Animated guitar icon with vibrating strings
+ * Uses CSS transform animations (widely supported) instead of d: path()
  * Props: size (default 24), className
  */
 function GuitarIcon({ size = 24, className = '' }) {
   const s = size;
-  const scale = s / 24;
 
   return (
     <svg
@@ -21,30 +21,30 @@ function GuitarIcon({ size = 24, className = '' }) {
       className={className}
     >
       <style>{`
-        @keyframes vibrate1 {
-          0%, 100% { d: path("M 8 7 Q 8 12, 8 17"); }
-          25% { d: path("M 8 7 Q 7.2 12, 8 17"); }
-          75% { d: path("M 8 7 Q 8.8 12, 8 17"); }
+        @keyframes strum1 {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(-0.8px); }
+          75% { transform: translateX(0.8px); }
         }
-        @keyframes vibrate2 {
-          0%, 100% { d: path("M 10 6.5 Q 10 12, 10 17.5"); }
-          33% { d: path("M 10 6.5 Q 9.3 12, 10 17.5"); }
-          66% { d: path("M 10 6.5 Q 10.7 12, 10 17.5"); }
+        @keyframes strum2 {
+          0%, 100% { transform: translateX(0); }
+          33% { transform: translateX(-0.7px); }
+          66% { transform: translateX(0.7px); }
         }
-        @keyframes vibrate3 {
-          0%, 100% { d: path("M 12 6.5 Q 12 12, 12 17.5"); }
-          25% { d: path("M 12 6.5 Q 12.7 12, 12 17.5"); }
-          75% { d: path("M 12 6.5 Q 11.3 12, 12 17.5"); }
+        @keyframes strum3 {
+          0%, 100% { transform: translateX(0); }
+          25% { transform: translateX(0.7px); }
+          75% { transform: translateX(-0.7px); }
         }
-        @keyframes vibrate4 {
-          0%, 100% { d: path("M 14 7 Q 14 12, 14 17"); }
-          33% { d: path("M 14 7 Q 14.6 12, 14 17"); }
-          66% { d: path("M 14 7 Q 13.4 12, 14 17"); }
+        @keyframes strum4 {
+          0%, 100% { transform: translateX(0); }
+          33% { transform: translateX(0.6px); }
+          66% { transform: translateX(-0.6px); }
         }
-        .guitar-string-1 { animation: vibrate1 0.15s ease-in-out infinite; }
-        .guitar-string-2 { animation: vibrate2 0.12s ease-in-out infinite; }
-        .guitar-string-3 { animation: vibrate3 0.1s ease-in-out infinite; }
-        .guitar-string-4 { animation: vibrate4 0.13s ease-in-out infinite; }
+        .gs1 { animation: strum1 0.15s ease-in-out infinite; }
+        .gs2 { animation: strum2 0.12s ease-in-out infinite; }
+        .gs3 { animation: strum3 0.10s ease-in-out infinite; }
+        .gs4 { animation: strum4 0.13s ease-in-out infinite; }
       `}</style>
 
       {/* Guitar body - acoustic shape */}
@@ -58,11 +58,11 @@ function GuitarIcon({ size = 24, className = '' }) {
       {/* Bridge */}
       <line x1="8" y1="17.5" x2="14" y2="17.5" strokeWidth="1" opacity="0.5" />
 
-      {/* Animated strings */}
-      <path className="guitar-string-1" d="M 8 7 Q 8 12, 8 17" strokeWidth="0.5" opacity="0.7" />
-      <path className="guitar-string-2" d="M 10 6.5 Q 10 12, 10 17.5" strokeWidth="0.5" opacity="0.7" />
-      <path className="guitar-string-3" d="M 12 6.5 Q 12 12, 12 17.5" strokeWidth="0.5" opacity="0.7" />
-      <path className="guitar-string-4" d="M 14 7 Q 14 12, 14 17" strokeWidth="0.5" opacity="0.7" />
+      {/* Animated strings - using line elements with transform animation */}
+      <line className="gs1" x1="8" y1="7" x2="8" y2="17" strokeWidth="0.5" opacity="0.7" />
+      <line className="gs2" x1="10" y1="6.5" x2="10" y2="17.5" strokeWidth="0.5" opacity="0.7" />
+      <line className="gs3" x1="12" y1="6.5" x2="12" y2="17.5" strokeWidth="0.5" opacity="0.7" />
+      <line className="gs4" x1="14" y1="7" x2="14" y2="17" strokeWidth="0.5" opacity="0.7" />
 
       {/* Tuning pegs */}
       <circle cx="9.5" cy="1.5" r="0.4" fill="currentColor" />

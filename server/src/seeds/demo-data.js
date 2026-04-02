@@ -893,6 +893,59 @@ export async function seedDemoData() {
   } // end if (!artistsAlreadySeeded)
 
     // ============================================================
+    // CONCERT CATCH-UP — Seed generated concerts if missing
+    // This runs even when artists already exist (e.g. after DB was
+    // seeded before the concert generator was added)
+    // ============================================================
+    const existingConcerts = await query(
+      'SELECT COUNT(*) as count FROM oml_concerts WHERE user_id = $1',
+      [joeId]
+    );
+    const concertCount = parseInt(existingConcerts.rows[0].count);
+
+    if (concertCount < 100) {
+      console.log(`Only ${concertCount} concerts found — running concert generator catch-up...`);
+
+      // Build artistMap from existing artists in the DB
+      const existingArtistRows = await query(
+        'SELECT id, name FROM oml_artists WHERE user_id = $1',
+        [joeId]
+      );
+      const catchUpArtistMap = {};
+      for (const row of existingArtistRows.rows) {
+        catchUpArtistMap[row.name] = row.id;
+      }
+
+      const { generateConcerts } = await import('./concert-generator.js');
+      const generatedConcerts = generateConcerts(catchUpArtistMap);
+
+      console.log(`Seeding ${generatedConcerts.length} generated concerts (catch-up)...`);
+      const BATCH_SIZE = 50;
+      for (let i = 0; i < generatedConcerts.length; i += BATCH_SIZE) {
+        const batch = generatedConcerts.slice(i, i + BATCH_SIZE);
+        const values = [];
+        const params = [];
+        for (const concert of batch) {
+          const artistId = catchUpArtistMap[concert.artist] || null;
+          const offset = params.length;
+          values.push(`($${offset+1}, $${offset+2}, $${offset+3}, $${offset+4}, $${offset+5}, $${offset+6}, $${offset+7}, $${offset+8})`);
+          params.push(joeId, artistId, concert.venue, concert.city, concert.state, concert.concert_date, concert.rating, concert.companions);
+        }
+        if (values.length > 0) {
+          await query(
+            `INSERT INTO oml_concerts (user_id, artist_id, venue, city, state, concert_date, rating, companions)
+             VALUES ${values.join(', ')}`,
+            params
+          );
+          console.log(`  Seeded ${Math.min(i + BATCH_SIZE, generatedConcerts.length)}/${generatedConcerts.length} concerts (catch-up)`);
+        }
+      }
+      console.log(`✓ Concert catch-up complete: ${generatedConcerts.length} concerts added`);
+    } else {
+      console.log(`${concertCount} concerts already exist — skipping concert catch-up`);
+    }
+
+    // ============================================================
     // OPEN TICKET — Seed the Equitable Distribution Engine
     // ============================================================
     const existingListings = await query(

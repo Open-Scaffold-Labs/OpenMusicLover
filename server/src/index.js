@@ -214,8 +214,14 @@ async function start() {
 
     // Background seeding (non-blocking), then backfill cover art
     seedDemoData()
-      .then(() => backfillCoverArt(query))
-      .catch(err => console.error('Error seeding demo data:', err));
+      .then(() => {
+        console.log('Seed complete — starting cover art backfill...');
+        return backfillCoverArt(query);
+      })
+      .then((count) => {
+        console.log(`Cover art backfill finished (${count || 0} updated)`);
+      })
+      .catch(err => console.error('Error in seed/backfill pipeline:', err));
   } catch (err) {
     console.error('Failed to start server:', err);
     process.exit(1);

@@ -92,7 +92,7 @@ export async function backfillCoverArt(queryFn, userId = null) {
       params.push(userId);
     }
 
-    sql += ` LIMIT 50`;
+    sql += ` LIMIT 100`;
 
     const result = await queryFn(sql, params);
 
