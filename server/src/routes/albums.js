@@ -17,7 +17,7 @@ router.get('/', async (req, res) => {
     let sql = `
       SELECT
         alb.id, alb.user_id AS "userId", alb.artist_id AS "artistId",
-        alb.title, alb.cover_url AS "coverUrl",
+        alb.title, alb.cover_url AS "coverUrl", alb.back_cover_url AS "backCoverUrl",
         alb.release_year AS "year", alb.format,
         alb.discogs_id, alb.musicbrainz_id,
         alb.genre, alb.label,
@@ -99,7 +99,7 @@ router.get('/:id', async (req, res) => {
     const result = await query(
       `SELECT
         alb.id, alb.user_id AS "userId", alb.artist_id AS "artistId",
-        alb.title, alb.cover_url AS "coverUrl",
+        alb.title, alb.cover_url AS "coverUrl", alb.back_cover_url AS "backCoverUrl",
         alb.release_year AS "year", alb.format,
         alb.discogs_id, alb.musicbrainz_id,
         alb.genre, alb.label,

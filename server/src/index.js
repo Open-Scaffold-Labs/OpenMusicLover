@@ -10,7 +10,7 @@ import { seedDemoData } from './seeds/demo-data.js';
 import { query } from './db.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { backfillCoverArt } from './utils/cover-art.js';
+import { backfillCoverArt, backfillBackCovers } from './utils/cover-art.js';
 
 // Import route modules
 import artistsRouter from './routes/artists.js';
@@ -219,7 +219,12 @@ async function start() {
         return backfillCoverArt(query);
       })
       .then((count) => {
-        console.log(`Cover art backfill finished (${count || 0} updated)`);
+        console.log(`Front cover backfill finished (${count || 0} updated)`);
+        console.log('Starting back cover backfill...');
+        return backfillBackCovers(query);
+      })
+      .then((count) => {
+        console.log(`Back cover backfill finished (${count || 0} updated)`);
       })
       .catch(err => console.error('Error in seed/backfill pipeline:', err));
   } catch (err) {

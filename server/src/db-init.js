@@ -46,6 +46,7 @@ export async function initDb() {
         artist_id INT REFERENCES oml_artists(id) ON DELETE CASCADE,
         title VARCHAR(500) NOT NULL,
         cover_url TEXT,
+        back_cover_url TEXT,
         release_year INT,
         format VARCHAR(50),
         discogs_id VARCHAR(100),
@@ -249,6 +250,11 @@ export async function initDb() {
         created_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
+
+    // Migrations — add columns that may not exist on older databases
+    await query(`
+      ALTER TABLE oml_albums ADD COLUMN IF NOT EXISTS back_cover_url TEXT
+    `).catch(() => {});
 
     console.log('Database tables initialized successfully');
   } catch (err) {

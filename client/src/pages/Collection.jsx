@@ -321,63 +321,69 @@ function Collection({ onSelectArtist }) {
                         </div>
                       </div>
                     </div>
-                    {/* BACK — Album Details */}
-                    <div className="flip-card-back bg-primary-light border border-white/10">
-                      <div className="p-5 h-full flex flex-col">
-                        <div className="flex items-center justify-between mb-4">
-                          <h3 className="font-bold text-white text-lg leading-tight flex-1 mr-2">{album.title}</h3>
-                          <RotateCcw className="w-4 h-4 text-gray-500 flex-shrink-0" />
-                        </div>
-                        <div className="space-y-3 flex-1">
-                          <div>
-                            <span className="text-xs text-gray-500 uppercase tracking-wider">Artist</span>
-                            <p className="text-white font-medium">{artist?.name}</p>
+                    {/* BACK — Back cover image or details fallback */}
+                    <div className="flip-card-back border border-white/10">
+                      {album.backCoverUrl ? (
+                        <div className="w-full h-full relative">
+                          <img
+                            src={album.backCoverUrl}
+                            alt={`${album.title} — back cover`}
+                            className="w-full h-full object-cover rounded-lg"
+                            loading="lazy"
+                          />
+                          <div className="absolute top-2 right-2 bg-black/50 backdrop-blur-sm rounded-full p-1.5">
+                            <RotateCcw className="w-3.5 h-3.5 text-white/70" />
                           </div>
-                          <div className="flex gap-6">
+                          <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/80 to-transparent p-3 rounded-b-lg">
+                            <p className="text-white text-sm font-semibold">{album.title}</p>
+                            <p className="text-gray-300 text-xs">{artist?.name} · {album.year} · {getFormatLabel(album.format)}</p>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="bg-primary-light h-full p-5 flex flex-col">
+                          <div className="flex items-center justify-between mb-4">
+                            <h3 className="font-bold text-white text-lg leading-tight flex-1 mr-2">{album.title}</h3>
+                            <RotateCcw className="w-4 h-4 text-gray-500 flex-shrink-0" />
+                          </div>
+                          <div className="space-y-3 flex-1">
                             <div>
-                              <span className="text-xs text-gray-500 uppercase tracking-wider">Year</span>
-                              <p className="text-white">{album.year}</p>
+                              <span className="text-xs text-gray-500 uppercase tracking-wider">Artist</span>
+                              <p className="text-white font-medium">{artist?.name}</p>
                             </div>
-                            <div>
-                              <span className="text-xs text-gray-500 uppercase tracking-wider">Format</span>
-                              <p className="text-white">{getFormatLabel(album.format)}</p>
-                            </div>
-                            {album.personalRating > 0 && (
+                            <div className="flex gap-6">
                               <div>
-                                <span className="text-xs text-gray-500 uppercase tracking-wider">Rating</span>
-                                <p className="text-warm">{'★'.repeat(album.personalRating)}{'☆'.repeat(5 - album.personalRating)}</p>
+                                <span className="text-xs text-gray-500 uppercase tracking-wider">Year</span>
+                                <p className="text-white">{album.year}</p>
+                              </div>
+                              <div>
+                                <span className="text-xs text-gray-500 uppercase tracking-wider">Format</span>
+                                <p className="text-white">{getFormatLabel(album.format)}</p>
+                              </div>
+                              {album.personalRating > 0 && (
+                                <div>
+                                  <span className="text-xs text-gray-500 uppercase tracking-wider">Rating</span>
+                                  <p className="text-warm">{'★'.repeat(album.personalRating)}{'☆'.repeat(5 - album.personalRating)}</p>
+                                </div>
+                              )}
+                            </div>
+                            {album.genre && (
+                              <div>
+                                <span className="text-xs text-gray-500 uppercase tracking-wider">Genre</span>
+                                <p className="text-gray-300">{album.genre}</p>
+                              </div>
+                            )}
+                            {album.label && (
+                              <div>
+                                <span className="text-xs text-gray-500 uppercase tracking-wider">Label</span>
+                                <p className="text-gray-300">{album.label}</p>
                               </div>
                             )}
                           </div>
-                          {album.genre && (
-                            <div>
-                              <span className="text-xs text-gray-500 uppercase tracking-wider">Genre</span>
-                              <p className="text-gray-300">{album.genre}</p>
-                            </div>
-                          )}
-                          {album.label && (
-                            <div>
-                              <span className="text-xs text-gray-500 uppercase tracking-wider">Label</span>
-                              <p className="text-gray-300">{album.label}</p>
-                            </div>
-                          )}
-                          {album.autobiographical > 0 && (
-                            <div>
-                              <span className="text-xs text-gray-500 uppercase tracking-wider">Autobiographical Order</span>
-                              <p className="text-accent font-medium">#{album.autobiographical}</p>
-                            </div>
-                          )}
-                          {album.notes && (
-                            <div>
-                              <span className="text-xs text-gray-500 uppercase tracking-wider">Notes</span>
-                              <p className="text-gray-400 text-sm line-clamp-3">{album.notes}</p>
-                            </div>
-                          )}
+                          <div className="mt-3 pt-3 border-t border-white/10 text-center">
+                            <span className="text-xs text-gray-500">No back cover available</span>
+                          </div>
                         </div>
-                        <div className="mt-3 pt-3 border-t border-white/10 text-center">
-                          <span className="text-xs text-gray-500">Click to flip back</span>
-                        </div>
-                      </div>
+                      )}
                     </div>
                   </div>
                 </div>

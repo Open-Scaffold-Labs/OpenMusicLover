@@ -1,15 +1,15 @@
 /**
- * Album Cover Art Lookup via iTunes Search API
- * Free, no API key required, returns high-quality artwork URLs
+ * Album Cover Art Lookup
+ * - Front covers: iTunes Search API (free, no key)
+ * - Back covers: MusicBrainz + Cover Art Archive (free, no key)
  */
 
 const ITUNES_SEARCH_URL = 'https://itunes.apple.com/search';
+const MUSICBRAINZ_URL = 'https://musicbrainz.org/ws/2';
+const COVERART_URL = 'https://coverartarchive.org';
 
 /**
- * Look up album cover art from iTunes
- * @param {string} artistName - Artist name
- * @param {string} albumTitle - Album title
- * @returns {string|null} - High-res cover URL or null
+ * Look up album front cover art from iTunes
  */
 export async function lookupCoverArt(artistName, albumTitle) {
   try {
@@ -31,7 +31,6 @@ export async function lookupCoverArt(artistName, albumTitle) {
 
     if (!data.results || data.results.length === 0) return null;
 
-    // Try to find an exact or close match
     const normalizedAlbum = albumTitle.toLowerCase().replace(/[^a-z0-9]/g, '');
     const normalizedArtist = artistName.toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -41,27 +40,22 @@ export async function lookupCoverArt(artistName, albumTitle) {
       const resultAlbum = (result.collectionName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
       const resultArtist = (result.artistName || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 
-      // Exact album title match with matching artist
       if (resultAlbum === normalizedAlbum && resultArtist.includes(normalizedArtist)) {
         bestMatch = result;
         break;
       }
 
-      // Partial match - album title contains our search
       if (resultAlbum.includes(normalizedAlbum) && resultArtist.includes(normalizedArtist)) {
         bestMatch = result;
       }
     }
 
-    // Fall back to first result if no close match
     if (!bestMatch) {
       bestMatch = data.results[0];
     }
 
-    // Get the artwork URL and upscale to 600x600
     let artworkUrl = bestMatch.artworkUrl100;
     if (artworkUrl) {
-      // iTunes provides 100x100 by default; swap to 600x600 for high quality
       artworkUrl = artworkUrl.replace('100x100bb', '600x600bb');
     }
 
@@ -73,9 +67,87 @@ export async function lookupCoverArt(artistName, albumTitle) {
 }
 
 /**
- * Batch lookup and update cover art for albums missing covers
- * @param {Function} queryFn - Database query function
- * @param {number|null} userId - Optional user ID filter
+ * Look up album back cover from MusicBrainz + Cover Art Archive
+ * Steps:
+ *   1. Search MusicBrainz for the release
+ *   2. Check Cover Art Archive for a "back" image
+ */
+export async function lookupBackCover(artistName, albumTitle) {
+  try {
+    // Step 1: Search MusicBrainz for the release
+    const searchQuery = `release:"${albumTitle}" AND artist:"${artistName}"`;
+    const mbParams = new URLSearchParams({
+      query: searchQuery,
+      fmt: 'json',
+      limit: '5',
+    });
+
+    const mbResponse = await fetch(`${MUSICBRAINZ_URL}/release/?${mbParams}`, {
+      headers: {
+        'User-Agent': 'OpenMusicLover/1.0 (https://openmusiclover.com)',
+        'Accept': 'application/json',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!mbResponse.ok) return null;
+
+    const mbData = await mbResponse.json();
+    const releases = mbData.releases || [];
+
+    if (releases.length === 0) return null;
+
+    // Try to find the best matching release
+    const normalizedAlbum = albumTitle.toLowerCase().replace(/[^a-z0-9]/g, '');
+    let bestRelease = null;
+
+    for (const release of releases) {
+      const releaseTitle = (release.title || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (releaseTitle === normalizedAlbum) {
+        bestRelease = release;
+        break;
+      }
+    }
+
+    if (!bestRelease) {
+      bestRelease = releases[0];
+    }
+
+    // Step 2: Check Cover Art Archive for images
+    const caaResponse = await fetch(`${COVERART_URL}/release/${bestRelease.id}`, {
+      headers: {
+        'Accept': 'application/json',
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+
+    if (!caaResponse.ok) return null;
+
+    const caaData = await caaResponse.json();
+    const images = caaData.images || [];
+
+    // Look for a "back" image
+    const backImage = images.find((img) =>
+      img.types && img.types.includes('Back')
+    );
+
+    if (backImage) {
+      // Prefer the large thumbnail (500px) or fall back to full image
+      return backImage.thumbnails?.large || backImage.thumbnails?.['500'] || backImage.image || null;
+    }
+
+    return null;
+  } catch (error) {
+    // Cover Art Archive returns 404 for releases with no images — not an error
+    if (error.message && !error.message.includes('404')) {
+      console.error(`Back cover lookup failed for "${artistName} - ${albumTitle}":`, error.message);
+    }
+    return null;
+  }
+}
+
+/**
+ * Batch lookup and update front cover art for albums missing covers
  */
 export async function backfillCoverArt(queryFn, userId = null) {
   try {
@@ -97,11 +169,11 @@ export async function backfillCoverArt(queryFn, userId = null) {
     const result = await queryFn(sql, params);
 
     if (result.rows.length === 0) {
-      console.log('No albums need cover art backfill');
+      console.log('No albums need front cover art backfill');
       return 0;
     }
 
-    console.log(`Backfilling cover art for ${result.rows.length} albums...`);
+    console.log(`Backfilling front cover art for ${result.rows.length} albums...`);
     let updated = 0;
 
     for (const album of result.rows) {
@@ -118,14 +190,69 @@ export async function backfillCoverArt(queryFn, userId = null) {
         console.log(`  ✗ ${album.artist_name} - ${album.title} (not found)`);
       }
 
-      // Small delay to be respectful to the API
       await new Promise((resolve) => setTimeout(resolve, 200));
     }
 
-    console.log(`Cover art backfill complete: ${updated}/${result.rows.length} updated`);
+    console.log(`Front cover backfill complete: ${updated}/${result.rows.length} updated`);
     return updated;
   } catch (error) {
-    console.error('Cover art backfill error:', error);
+    console.error('Front cover backfill error:', error);
+    return 0;
+  }
+}
+
+/**
+ * Batch lookup and update back cover art for albums missing back covers
+ */
+export async function backfillBackCovers(queryFn, userId = null) {
+  try {
+    let sql = `
+      SELECT alb.id, alb.title, art.name as artist_name
+      FROM oml_albums alb
+      JOIN oml_artists art ON alb.artist_id = art.id
+      WHERE alb.back_cover_url IS NULL
+    `;
+    const params = [];
+
+    if (userId) {
+      sql += ` AND alb.user_id = $1`;
+      params.push(userId);
+    }
+
+    sql += ` LIMIT 100`;
+
+    const result = await queryFn(sql, params);
+
+    if (result.rows.length === 0) {
+      console.log('No albums need back cover backfill');
+      return 0;
+    }
+
+    console.log(`Backfilling back covers for ${result.rows.length} albums...`);
+    let updated = 0;
+
+    for (const album of result.rows) {
+      const backUrl = await lookupBackCover(album.artist_name, album.title);
+
+      if (backUrl) {
+        await queryFn(
+          `UPDATE oml_albums SET back_cover_url = $1, updated_at = NOW() WHERE id = $2`,
+          [backUrl, album.id]
+        );
+        updated++;
+        console.log(`  ✓ back: ${album.artist_name} - ${album.title}`);
+      } else {
+        console.log(`  ✗ back: ${album.artist_name} - ${album.title} (not found)`);
+      }
+
+      // MusicBrainz requires 1 request per second
+      await new Promise((resolve) => setTimeout(resolve, 1100));
+    }
+
+    console.log(`Back cover backfill complete: ${updated}/${result.rows.length} updated`);
+    return updated;
+  } catch (error) {
+    console.error('Back cover backfill error:', error);
     return 0;
   }
 }
