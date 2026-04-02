@@ -175,6 +175,7 @@ function Profile({ user }) {
                   onChange={(e) => updatePref('connectionRequests', e.target.checked)}
                   className="w-5 h-5"
                 />
+              </div>
               <div className="flex items-center justify-between">
                 <div>
                   <label className="block text-sm font-medium text-gray-300">
