@@ -937,4 +937,60 @@ function extractEventsFromText(text, venue, sourceUrl) {
   });
 }
 
+// ─── POST /api/catalog/cleanup — remove junk events from bad scraping ───
+router.post('/cleanup', async (req, res) => {
+  try {
+    // Junk indicators: artist_name contains web-scraping artifacts
+    // These are page fragments, not real artist names
+    const junkPatterns = [
+      'Buy Tickets',
+      'View Event',
+      'Seating Chart',
+      'Venue FAQs',
+      'Onsale Soon',
+      'Venues Asbury',
+      'First Name Last',
+      'Get Concert Alerts',
+      'Subscribe Download',
+      'ABOUT THE GREEK',
+      'Zip Code Choose',
+      'More Info View Calendar',
+      'Venue Partner Benefits',
+      'THIS WEEKEND',
+    ];
+
+    // Also remove events where artist_name has no image AND looks like garbage
+    // (too many words, contains navigation text, etc.)
+    const result = await query(`
+      DELETE FROM oml_events
+      WHERE image_url IS NULL
+        AND (
+          -- Contains obvious web scraping fragments
+          ${junkPatterns.map((_, i) => `artist_name ILIKE $${i + 1}`).join(' OR ')}
+          -- Or artist_name is suspiciously long (>60 chars = likely page fragment)
+          OR LENGTH(artist_name) > 60
+          -- Or contains day abbreviations typical of calendar scraping
+          OR artist_name ~ '(Mon|Tue|Wed|Thu|Fri|Sat|Sun) .{15,}'
+          -- Or contains 'PM ET' or 'AM ET' (time fragments)
+          OR artist_name ILIKE '%PM ET%'
+          OR artist_name ILIKE '%AM ET%'
+        )
+    `, junkPatterns.map(p => `%${p}%`));
+
+    // Also clean up any associated sections for deleted events
+    await query(`
+      DELETE FROM oml_event_sections
+      WHERE event_id NOT IN (SELECT id FROM oml_events)
+    `);
+
+    res.json({
+      deleted: result.rowCount,
+      message: `Removed ${result.rowCount} junk events from bad web scraping`,
+    });
+  } catch (err) {
+    console.error('Cleanup error:', err);
+    res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;
