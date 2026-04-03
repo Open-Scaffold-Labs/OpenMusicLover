@@ -24,6 +24,8 @@ import notificationsRouter from '../server/src/routes/notifications.js';
 import profileRouter from '../server/src/routes/profile.js';
 import eventsRouter from '../server/src/routes/events.js';
 import venuesRouter from '../server/src/routes/venues.js';
+import promotersRouter from '../server/src/routes/promoters.js';
+import agentsRouter from '../server/src/routes/agents.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 
 dotenv.config();
@@ -118,13 +120,13 @@ app.post('/api/auth/login', async (req, res) => {
 app.get('/api/auth/me', authMiddleware, async (req, res) => {
   try {
     const result = await query(
-      'SELECT id, username, name, email, role, avatar_url, bio, favorite_genres, created_at FROM oml_users WHERE id = $1',
+      'SELECT id, username, name, email, role, avatar_url AS "avatarUrl", bio, favorite_genres AS "favoriteGenres", created_at AS "createdAt" FROM oml_users WHERE id = $1',
       [req.user.id]
     );
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
-    res.json({ user: result.rows[0] });
+    res.json(result.rows[0]);
   } catch (err) {
     console.error('Get user error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -146,6 +148,8 @@ app.use('/api/notifications', authMiddleware, notificationsRouter);
 app.use('/api/profile', authMiddleware, profileRouter);
 app.use('/api/events', authMiddleware, eventsRouter);
 app.use('/api/venues', authMiddleware, venuesRouter);
+app.use('/api/promoters', authMiddleware, promotersRouter);
+app.use('/api/agents', authMiddleware, agentsRouter);
 
 // 404 handler
 app.use((req, res) => {
