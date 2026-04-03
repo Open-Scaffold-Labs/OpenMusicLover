@@ -621,8 +621,9 @@ function extractEventsFromText(text, venue, sourceUrl) {
 
       // Strip leading tour/event prefixes
       cleanName = cleanName
-        .replace(/^(?:Tour|Light Tour|Victory Garden Tour|SURFILMUSIC Tour|Anniversary Tour)\s+/i, '')
+        .replace(/^(?:Tour|Light Tour|Victory Garden Tour|Anniversary Tour)\s+/i, '')
         .replace(/^(?:An Evening (?:With|At))\s+/i, '')
+        .replace(/^(?:Surprise)\s+/i, '')
         .trim();
 
       // Separate co-headliners: split on "with", keep headliner, store opener
@@ -642,18 +643,17 @@ function extractEventsFromText(text, venue, sourceUrl) {
         }
       }
 
-      // If name is still too long (>40 chars), likely concatenated lineup — take first artist
-      if (cleanName.length > 40) {
+      // If name is still too long (>35 chars), likely concatenated lineup — take first artist
+      if (cleanName.length > 35) {
         // Try to split on common delimiters
         const splits = cleanName.split(/\s+(?:and|&|feat\.?|ft\.?|,)\s+/i);
         if (splits.length > 1) {
-          // First part is headliner, rest are openers
           if (!opener) opener = splits.slice(1).join(', ').trim();
           cleanName = splits[0].trim();
         } else {
-          // Take first 3 words as the headliner
+          // Take first 2-3 words (typical artist name length)
           const words = cleanName.split(/\s+/);
-          cleanName = words.slice(0, 3).join(' ');
+          cleanName = words.slice(0, Math.min(3, words.length)).join(' ');
         }
       }
 
@@ -666,7 +666,10 @@ function extractEventsFromText(text, venue, sourceUrl) {
 
       // Skip generic/noisy extractions
       if (cleanName.length <= 3) continue;
-      if (/^(over on|info|newsletter|seating|full live|constellation|presents|parx casino|KEND)/i.test(cleanName)) continue;
+      if (/^(over on|info|newsletter|seating|full live|constellation|presents|parx casino|KEND|anniversary tour|the bowery|SURFILMUSIC|san francisco)/i.test(cleanName)) continue;
+      // Skip city/state names that made it through
+      const cityNames = ['san francisco', 'new york', 'los angeles', 'brooklyn', 'berkeley', 'morrison', 'chicago', 'boston', 'seattle', 'portland', 'austin', 'nashville', 'denver'];
+      if (cityNames.includes(cleanName.toLowerCase())) continue;
 
       events.push({
         artist_name: cleanName,
