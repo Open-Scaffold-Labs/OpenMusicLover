@@ -79,6 +79,7 @@ function Tickets() {
   const [myOrders, setMyOrders] = useState([]);
   const [lastOrder, setLastOrder] = useState(null);
   const [paymentForm, setPaymentForm] = useState({ name: '', card: '', expiry: '', zip: '' });
+  const [purchaseLoading, setPurchaseLoading] = useState(false);
   const [waitlistStatus, setWaitlistStatus] = useState(null); // { on_waitlist, position, total_waiting }
   const [waitlistLoading, setWaitlistLoading] = useState(false);
   const [resaleModal, setResaleModal] = useState(null); // order being listed for resale
@@ -147,6 +148,41 @@ function Tickets() {
       }
     };
     fetchEvents();
+  }, []);
+
+  // Handle Stripe checkout return (success/cancelled)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const checkoutStatus = params.get('checkout');
+    const orderId = params.get('order');
+    if (checkoutStatus === 'success' && orderId) {
+      // Poll for order confirmation (webhook may take a moment)
+      let attempts = 0;
+      const pollOrder = async () => {
+        try {
+          const res = await get(`/payments/order/${orderId}`);
+          const data = res.data || res;
+          if (data.order?.status === 'confirmed' || attempts >= 10) {
+            setLastOrder(data);
+            setCheckoutStep('confirmation');
+            // Clean URL
+            window.history.replaceState({}, '', window.location.pathname);
+            // Refresh orders
+            const ordersRes = await get('/events/orders/mine');
+            setMyOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.data || []);
+          } else {
+            attempts++;
+            setTimeout(pollOrder, 1500);
+          }
+        } catch (err) {
+          console.error('Error polling order:', err);
+        }
+      };
+      pollOrder();
+    } else if (checkoutStatus === 'cancelled') {
+      // Clean URL, show message
+      window.history.replaceState({}, '', window.location.pathname);
+    }
   }, []);
 
   // Search filtering — debounced catalog search, fallback to local filter
@@ -244,13 +280,25 @@ function Tickets() {
 
   const handleConfirmPurchase = async () => {
     try {
-      const res = await post(`/events/${selectedEvent.id}/purchase`, {
+      setPurchaseLoading(true);
+      const res = await post('/payments/create-checkout', {
+        event_id: selectedEvent.id,
         event_section_id: selectedSection.id,
         quantity: ticketQty,
       });
-      const orderData = res.data || res;
+      const data = res.data || res;
+
+      if (data.mode === 'stripe' && data.checkout_url) {
+        // Redirect to Stripe Checkout
+        window.location.href = data.checkout_url;
+        return;
+      }
+
+      // Demo mode — instant confirmation
+      const orderData = data;
       setLastOrder(orderData);
       setCheckoutStep('confirmation');
+      setPurchaseLoading(false);
       // Refresh orders
       const ordersRes = await get('/events/orders/mine');
       setMyOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.data || []);
@@ -355,6 +403,7 @@ function Tickets() {
       }
     } catch (err) {
       console.error('Purchase error:', err);
+      setPurchaseLoading(false);
       alert(err.message || 'Purchase failed. Please try again.');
     }
   };
@@ -465,6 +514,19 @@ function Tickets() {
       alert('Ticket transfer initiated! Your friend will be notified.');
     } catch (err) {
       alert(err.message || 'Could not transfer ticket');
+    }
+  };
+
+  const handleRefund = async (order) => {
+    if (!confirm(`Request refund for ${order.artist_name || order.event_title}? ($${parseFloat(order.total).toFixed(2)})`)) return;
+    try {
+      await post(`/payments/refund/${order.id}`);
+      alert('Refund processed! Funds will be returned within 5-10 business days.');
+      // Refresh orders
+      const ordersRes = await get('/events/orders/mine');
+      setMyOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.data || []);
+    } catch (err) {
+      alert(err.message || 'Could not process refund. Refunds must be requested at least 48 hours before the event.');
     }
   };
 
@@ -1158,34 +1220,39 @@ function Tickets() {
             </div>
           </div>
 
-          {/* Payment Form */}
-          <div className="bg-white/5 border border-white/10 rounded-xl p-5 space-y-4">
+          {/* Secure Payment */}
+          <div className="bg-white/5 border border-white/10 rounded-xl p-5 space-y-3">
             <h3 className="font-semibold text-white flex items-center gap-2">
-              <CreditCard className="w-5 h-5 text-accent" />
-              Payment Information
+              <ShieldCheck className="w-5 h-5 text-green-400" />
+              Secure Checkout
             </h3>
-            <input type="text" placeholder="Name on card" value={paymentForm.name}
-              onChange={e => setPaymentForm(p => ({...p, name: e.target.value}))}
-              className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent" />
-            <input type="text" placeholder="Card number" value={paymentForm.card}
-              onChange={e => setPaymentForm(p => ({...p, card: e.target.value}))}
-              className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent" />
-            <div className="grid grid-cols-2 gap-3">
-              <input type="text" placeholder="MM/YY" value={paymentForm.expiry}
-                onChange={e => setPaymentForm(p => ({...p, expiry: e.target.value}))}
-                className="bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent" />
-              <input type="text" placeholder="Billing ZIP" value={paymentForm.zip}
-                onChange={e => setPaymentForm(p => ({...p, zip: e.target.value}))}
-                className="bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent" />
+            <p className="text-sm text-gray-400">
+              You'll be redirected to our secure payment processor to complete your purchase.
+              Your card details never touch our servers.
+            </p>
+            <div className="flex items-center gap-3 text-xs text-gray-500">
+              <span className="flex items-center gap-1"><ShieldCheck className="w-3 h-3 text-green-400" /> PCI Compliant</span>
+              <span className="flex items-center gap-1"><ShieldCheck className="w-3 h-3 text-green-400" /> 256-bit Encryption</span>
+              <span className="flex items-center gap-1"><ShieldCheck className="w-3 h-3 text-green-400" /> Stripe Secured</span>
             </div>
           </div>
 
           <button
             onClick={handleConfirmPurchase}
-            className="w-full py-4 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 text-lg"
+            disabled={purchaseLoading}
+            className="w-full py-4 bg-green-600 hover:bg-green-500 disabled:bg-green-800 disabled:cursor-wait text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 text-lg"
           >
-            <CreditCard className="w-5 h-5" />
-            Complete Purchase — ${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}
+            {purchaseLoading ? (
+              <>
+                <div className="w-5 h-5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                Processing...
+              </>
+            ) : (
+              <>
+                <CreditCard className="w-5 h-5" />
+                Pay ${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)} — Get Tickets
+              </>
+            )}
           </button>
           <div className="flex items-center justify-center gap-2 mt-2">
             <ShieldCheck className="w-4 h-4 text-green-400" />
@@ -1426,6 +1493,23 @@ function Tickets() {
                         <UserPlus className="w-3.5 h-3.5" />
                         Transfer to Friend
                       </button>
+                      {(() => {
+                        const eventDate = safeDate(order.event_date);
+                        if (!eventDate) return null;
+                        const hoursUntil = (eventDate - new Date()) / (1000 * 60 * 60);
+                        if (hoursUntil >= 48) {
+                          return (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); handleRefund(order); }}
+                              className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg text-xs font-medium hover:bg-red-500/20 transition-colors"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                              Refund
+                            </button>
+                          );
+                        }
+                        return null;
+                      })()}
                     </div>
                   </div>
                   <div className="flex-shrink-0 self-center">

@@ -398,9 +398,15 @@ export async function initDb() {
         total DECIMAL(10,2) NOT NULL,
         confirmation_code VARCHAR(20) UNIQUE NOT NULL,
         status VARCHAR(20) DEFAULT 'confirmed',
+        stripe_payment_id VARCHAR(300),
+        stripe_session_id VARCHAR(300),
         created_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
+
+    // Migration: add stripe columns to existing orders table
+    await query(`ALTER TABLE oml_orders ADD COLUMN IF NOT EXISTS stripe_payment_id VARCHAR(300)`).catch(() => {});
+    await query(`ALTER TABLE oml_orders ADD COLUMN IF NOT EXISTS stripe_session_id VARCHAR(300)`).catch(() => {});
 
     // ─── Promoters: book artists into venues, handle marketing & risk ───
     await query(`

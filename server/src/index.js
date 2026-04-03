@@ -33,6 +33,7 @@ import settingsRouter from './routes/settings.js';
 import spotifyRouter from './routes/spotify.js';
 import feedRouter from './routes/feed.js';
 import catalogRouter from './routes/catalog.js';
+import paymentsRouter, { handleStripeWebhook } from './routes/payments.js';
 import { seedVenuesAndEvents } from './seeds/venues-events.js';
 import { seedUSVenues } from './seeds/us-venues.js';
 
@@ -93,6 +94,9 @@ app.use(cors({
   origin: NODE_ENV === 'production' ? true : allowedOrigins,
   credentials: true,
 }));
+
+// Stripe webhook needs raw body — mount BEFORE JSON parser
+app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), handleStripeWebhook);
 
 app.use(express.json({ limit: '10mb' }));
 
@@ -199,6 +203,7 @@ app.use('/api/settings', authMiddleware, settingsRouter);
 app.use('/api/spotify', authMiddleware, spotifyRouter);
 app.use('/api/feed', authMiddleware, feedRouter);
 app.use('/api/catalog', authMiddleware, catalogRouter);
+app.use('/api/payments', authMiddleware, paymentsRouter);
 
 // Production SPA fallback
 if (NODE_ENV === 'production') {
