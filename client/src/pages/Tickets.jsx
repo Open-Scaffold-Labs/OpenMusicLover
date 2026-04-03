@@ -46,6 +46,7 @@ import {
 import { get, post, put, del } from '../utils/api';
 import { formatDate, safeDate } from '../utils/formatters';
 import CoverImage from '../components/CoverImage';
+import QRTicket from '../components/QRTicket';
 
 // ============================================================
 // TICKETS PAGE — Stub Scanning, Scrapbook, Social Exchange
@@ -84,6 +85,7 @@ function Tickets() {
   const [waitlistLoading, setWaitlistLoading] = useState(false);
   const [resaleModal, setResaleModal] = useState(null); // order being listed for resale
   const [transferModal, setTransferModal] = useState(null); // order being transferred
+  const [viewTicketOrder, setViewTicketOrder] = useState(null); // full ticket card modal
   const [connections, setConnections] = useState([]);
   const searchTimeoutRef = useRef(null);
 
@@ -1352,17 +1354,21 @@ function Tickets() {
                 <p className="text-accent font-mono font-medium">{lastOrder.order?.confirmation_code}</p>
               </div>
             </div>
-            {/* QR Code */}
-            <div className="flex items-center justify-center py-4 border-t border-white/10">
-              <div className="bg-white rounded-lg p-3">
-                <div className="grid grid-cols-8 gap-0.5 w-24 h-24">
-                  {Array.from({length: 64}, (_, i) => (
-                    <div key={i} className={`w-full aspect-square ${Math.random() > 0.5 ? 'bg-black' : 'bg-white'}`} />
-                  ))}
-                </div>
-              </div>
+            {/* Real QR Code Ticket */}
+            <div className="mt-4">
+              <QRTicket order={{
+                ...lastOrder.order,
+                artist_name: lastOrder.event?.artist_name,
+                event_title: lastOrder.event?.title,
+                event_date: lastOrder.event?.event_date,
+                start_time: lastOrder.event?.start_time,
+                doors_time: lastOrder.event?.doors_time,
+                venue_name: lastOrder.event?.venue_name,
+                venue_city: lastOrder.event?.venue_city,
+                venue_state: lastOrder.event?.venue_state,
+                section_name: lastOrder.event?.section_name,
+              }} />
             </div>
-            <p className="text-center text-xs text-gray-500">Show this QR code at the door</p>
           </div>
 
           <div className="flex gap-3">
@@ -1508,14 +1514,9 @@ function Tickets() {
                       })()}
                     </div>
                   </div>
-                  <div className="flex-shrink-0 self-center">
-                    <div className="bg-white rounded p-1.5">
-                      <div className="grid grid-cols-6 gap-px w-12 h-12">
-                        {Array.from({length: 36}, (_, i) => (
-                          <div key={i} className={`${Math.random() > 0.5 ? 'bg-black' : 'bg-white'}`} />
-                        ))}
-                      </div>
-                    </div>
+                  <div className="flex-shrink-0 self-center cursor-pointer" onClick={(e) => { e.stopPropagation(); setViewTicketOrder(order); }}>
+                    <QRTicket order={order} compact={true} />
+                    <p className="text-[10px] text-accent text-center mt-1">View</p>
                   </div>
                 </div>
               ))}
@@ -1530,6 +1531,21 @@ function Tickets() {
               </div>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Full Ticket Card Modal */}
+      {viewTicketOrder && (
+        <div className="fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4" onClick={() => setViewTicketOrder(null)}>
+          <div className="relative" onClick={(e) => e.stopPropagation()}>
+            <button
+              onClick={() => setViewTicketOrder(null)}
+              className="absolute -top-10 right-0 text-gray-400 hover:text-white"
+            >
+              <X className="w-6 h-6" />
+            </button>
+            <QRTicket order={viewTicketOrder} />
+          </div>
         </div>
       )}
 
