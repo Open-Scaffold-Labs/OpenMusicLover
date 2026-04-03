@@ -450,6 +450,20 @@ export async function initDb() {
       )
     `);
 
+    // ─── Notifications: in-app notification system ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_notifications (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        type VARCHAR(50) NOT NULL DEFAULT 'info',
+        title VARCHAR(500),
+        message TEXT,
+        link VARCHAR(500),
+        is_read BOOLEAN DEFAULT false,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
     // ─── Migrations: add columns that may be missing on existing DBs ───
     await query(`
       ALTER TABLE oml_albums ADD COLUMN IF NOT EXISTS back_cover_url TEXT
