@@ -40,7 +40,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { get, post, put, del } from '../utils/api';
-import { formatDate } from '../utils/formatters';
+import { formatDate, safeDate } from '../utils/formatters';
 import CoverImage from '../components/CoverImage';
 
 // ============================================================
@@ -418,7 +418,7 @@ function Tickets() {
                       {evt.event_date && (
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5" />
-                          {new Date(evt.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                          {safeDate(evt.event_date)?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
                         </span>
                       )}
                       {evt.start_time && (
@@ -468,7 +468,7 @@ function Tickets() {
                 {selectedEvent.event_date && (
                   <p className="flex items-center gap-2 text-gray-300">
                     <Calendar className="w-4 h-4 text-accent" />
-                    {new Date(selectedEvent.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                    {safeDate(selectedEvent.event_date)?.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
                     {selectedEvent.start_time && ` at ${new Date('2000-01-01T' + selectedEvent.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`}
                   </p>
                 )}
@@ -630,7 +630,7 @@ function Tickets() {
               <div>
                 <h3 className="font-bold text-white">{selectedEvent.artist_name || selectedEvent.title}</h3>
                 <p className="text-sm text-gray-400">
-                  {selectedEvent.event_date && new Date(selectedEvent.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                  {selectedEvent.event_date && safeDate(selectedEvent.event_date)?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
                   {selectedEvent.start_time && ` · ${new Date('2000-01-01T' + selectedEvent.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`}
                 </p>
                 <p className="text-sm text-gray-400">{selectedEvent.venue_name}</p>
@@ -707,7 +707,7 @@ function Tickets() {
             <div className="grid grid-cols-2 gap-3 text-sm mb-4">
               <div>
                 <p className="text-gray-500 text-xs">DATE</p>
-                <p className="text-white font-medium">{lastOrder.event?.event_date && new Date(lastOrder.event.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</p>
+                <p className="text-white font-medium">{lastOrder.event?.event_date && safeDate(lastOrder.event.event_date)?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</p>
               </div>
               <div>
                 <p className="text-gray-500 text-xs">TIME</p>
@@ -789,7 +789,7 @@ function Tickets() {
                     <div className="flex items-center gap-4 mt-2 text-sm text-gray-400">
                       <span className="flex items-center gap-1">
                         <Calendar className="w-3.5 h-3.5" />
-                        {order.event_date && new Date(order.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                        {order.event_date && safeDate(order.event_date)?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
                       </span>
                       {order.start_time && (
                         <span className="flex items-center gap-1">

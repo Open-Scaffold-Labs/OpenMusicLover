@@ -7,6 +7,21 @@ import {
   Box,
 } from 'lucide-react';
 
+/** Safely parse a date string that may be ISO timestamp or date-only */
+export const safeDate = (dateString) => {
+  if (!dateString) return null;
+  try {
+    // If it's already an ISO timestamp, use directly
+    const d = new Date(dateString);
+    if (!isNaN(d.getTime())) return d;
+    // If it's a date-only string, add noon to avoid timezone shift
+    const d2 = new Date(dateString + 'T12:00:00');
+    return isNaN(d2.getTime()) ? null : d2;
+  } catch {
+    return null;
+  }
+};
+
 export const formatDate = (dateString) => {
   if (!dateString) return '';
   try {

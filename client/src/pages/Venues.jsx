@@ -5,7 +5,7 @@ import {
   Music, Building2, TreePine, LayoutGrid,
 } from 'lucide-react';
 import { get } from '../utils/api';
-import { formatDate } from '../utils/formatters';
+import { formatDate, safeDate } from '../utils/formatters';
 import SeatMap from '../components/SeatMap';
 import CoverImage from '../components/CoverImage';
 
@@ -198,7 +198,7 @@ function Venues({ onNavigate }) {
                         <div className="flex items-center gap-3 text-xs text-gray-400 mt-0.5">
                           <span className="flex items-center gap-1">
                             <Calendar className="w-3 h-3" />
-                            {new Date(ev.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                            {safeDate(ev.event_date)?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
                           </span>
                           {ev.start_time && (
                             <span className="flex items-center gap-1">

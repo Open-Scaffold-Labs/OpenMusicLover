@@ -239,7 +239,7 @@ function Dashboard({ user, onNavigate }) {
                       </div>
                     </div>
                     <div className="flex items-center justify-between mt-1">
-                      <p className="text-accent text-xs">{evt.event_date ? new Date(evt.event_date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'TBA'}</p>
+                      <p className="text-accent text-xs">{evt.event_date ? (() => { try { const d = new Date(evt.event_date); return isNaN(d.getTime()) ? 'TBA' : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); } catch { return 'TBA'; } })() : 'TBA'}</p>
                       {evt.min_price != null && <p className="text-gray-500 text-xs">from ${Math.round(parseFloat(evt.min_price))}</p>}
                     </div>
                   </button>
