@@ -47,6 +47,7 @@ import { get, post, put, del } from '../utils/api';
 import { formatDate, safeDate } from '../utils/formatters';
 import CoverImage from '../components/CoverImage';
 import QRTicket from '../components/QRTicket';
+import SeatGrid from '../components/SeatGrid';
 
 // ============================================================
 // TICKETS PAGE — Stub Scanning, Scrapbook, Social Exchange
@@ -87,6 +88,9 @@ function Tickets() {
   const [transferModal, setTransferModal] = useState(null); // order being transferred
   const [viewTicketOrder, setViewTicketOrder] = useState(null); // full ticket card modal
   const [connections, setConnections] = useState([]);
+  const [seatSelectMode, setSeatSelectMode] = useState(false); // true when picking individual seats
+  const [selectedSeatIds, setSelectedSeatIds] = useState([]); // seat IDs from SeatGrid
+  const [selectedSeatLabels, setSelectedSeatLabels] = useState([]); // "Row A, Seat 5" labels
   const searchTimeoutRef = useRef(null);
 
   // Load concerts and any existing ticket data
@@ -268,22 +272,68 @@ function Tickets() {
       setTicketQty(2);
       setLastOrder(null);
       setWaitlistStatus(null);
+      setSeatSelectMode(false);
+      setSelectedSeatIds([]);
+      setSelectedSeatLabels([]);
     }
   };
 
   const handleStartCheckout = () => {
     if (!selectedSection) return;
+    // If in seat-select mode, selected seats replace ticketQty
+    if (seatSelectMode && selectedSeatIds.length > 0) {
+      setTicketQty(selectedSeatIds.length);
+    }
     setCheckoutStep('review');
+  };
+
+  // When a seated section is chosen, attempt to generate seats and enter seat-select mode
+  const handleSelectSection = async (section) => {
+    setSelectedSection(section);
+    setSelectedSeatIds([]);
+    setSelectedSeatLabels([]);
+    setSeatSelectMode(false);
+
+    // If section is seated, try to generate seats and switch to seat-select mode
+    if (section.section_type === 'seated') {
+      try {
+        // Ensure seats are generated for this event's venue
+        await post(`/seats/generate-for-event/${selectedEvent.id}`);
+      } catch (e) {
+        // If it fails (e.g. no auth for admin-only), just continue — seats may already exist
+        console.log('Seat generation skipped or already done');
+      }
+      setSeatSelectMode(true);
+    }
+  };
+
+  // Callback from SeatGrid when user confirms seat selection
+  const handleSeatConfirm = ({ seat_ids, seatLabels, quantity }) => {
+    setSelectedSeatIds(seat_ids);
+    setSelectedSeatLabels(seatLabels);
+    setTicketQty(quantity);
+    setSeatSelectMode(false); // hide seat grid, show pricing summary
   };
 
   const handleConfirmPurchase = async () => {
     try {
       setPurchaseLoading(true);
-      const res = await post('/payments/create-checkout', {
-        event_id: selectedEvent.id,
-        event_section_id: selectedSection.id,
-        quantity: ticketQty,
-      });
+
+      // Use seat-based purchase if individual seats were selected
+      let res;
+      if (selectedSeatIds.length > 0) {
+        res = await post('/seats/purchase', {
+          event_id: selectedEvent.id,
+          event_section_id: selectedSection.id,
+          seat_ids: selectedSeatIds,
+        });
+      } else {
+        res = await post('/payments/create-checkout', {
+          event_id: selectedEvent.id,
+          event_section_id: selectedSection.id,
+          quantity: ticketQty,
+        });
+      }
       const data = res.data || res;
 
       if (data.mode === 'stripe' && data.checkout_url) {
@@ -923,7 +973,7 @@ function Tickets() {
                 return (
                   <button
                     key={section.id}
-                    onClick={() => !isSoldOut && setSelectedSection(section)}
+                    onClick={() => !isSoldOut && handleSelectSection(section)}
                     disabled={isSoldOut}
                     className={`p-4 rounded-xl border-2 text-left transition-all ${
                       isSoldOut ? 'border-white/5 bg-white/3 opacity-50 cursor-not-allowed'
@@ -962,27 +1012,65 @@ function Tickets() {
             </div>
           </div>
 
-          {/* Quantity + Buy */}
-          {selectedSection && (
+          {/* Seat Grid for seated sections */}
+          {selectedSection && seatSelectMode && (
+            <div className="bg-primary-light border border-white/10 rounded-xl p-5">
+              <SeatGrid
+                eventId={selectedEvent.id}
+                venueSectionId={selectedSection.venue_section_id || selectedSection.id}
+                sectionName={selectedSection.section_name}
+                sectionColor={selectedSection.section_color || '#3B82F6'}
+                maxSeats={Math.min(selectedSection.max_per_order || 4, 6)}
+                onConfirm={handleSeatConfirm}
+                onBack={() => { setSelectedSection(null); setSeatSelectMode(false); }}
+              />
+            </div>
+          )}
+
+          {/* Quantity + Buy (shown after seat selection or for non-seated sections) */}
+          {selectedSection && !seatSelectMode && (
             <div className="bg-primary-light border border-white/10 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h4 className="font-semibold text-white">{selectedSection.section_name}</h4>
                   <p className="text-sm text-gray-400">${parseFloat(selectedSection.price).toFixed(0)} per ticket</p>
                 </div>
-                <div className="flex items-center gap-3">
-                  <label className="text-sm text-gray-400">Qty:</label>
-                  <select
-                    value={ticketQty}
-                    onChange={(e) => setTicketQty(Number(e.target.value))}
-                    className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white"
-                  >
-                    {[1,2,3,4].filter(n => n <= Math.min(selectedSection.available, selectedSection.max_per_order || 4)).map(n => (
-                      <option key={n} value={n}>{n}</option>
-                    ))}
-                  </select>
-                </div>
+                {selectedSeatIds.length > 0 ? (
+                  <div className="text-right">
+                    <p className="text-sm text-accent font-medium">{ticketQty} seat{ticketQty !== 1 ? 's' : ''} selected</p>
+                    <button
+                      onClick={() => { setSeatSelectMode(true); setSelectedSeatIds([]); setSelectedSeatLabels([]); }}
+                      className="text-xs text-gray-400 hover:text-accent underline"
+                    >
+                      Change seats
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <label className="text-sm text-gray-400">Qty:</label>
+                    <select
+                      value={ticketQty}
+                      onChange={(e) => setTicketQty(Number(e.target.value))}
+                      className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white"
+                    >
+                      {[1,2,3,4].filter(n => n <= Math.min(selectedSection.available, selectedSection.max_per_order || 4)).map(n => (
+                        <option key={n} value={n}>{n}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
+
+              {/* Show selected seat labels */}
+              {selectedSeatLabels.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-4">
+                  {selectedSeatLabels.map((label, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-full text-xs font-medium text-white bg-accent/60">
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              )}
 
               <div className="border-t border-white/10 pt-3 space-y-2 text-sm">
                 {/* OML Transparent Pricing */}
@@ -1195,6 +1283,15 @@ function Tickets() {
                 <span>{selectedSection.section_name} × {ticketQty}</span>
                 <span>${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}</span>
               </div>
+              {selectedSeatLabels.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 py-1">
+                  {selectedSeatLabels.map((label, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-full text-xs font-medium text-white bg-accent/50">
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="flex justify-between text-green-400 text-xs">
                 <span>Service fees</span>
                 <span>Included</span>
@@ -1354,6 +1451,19 @@ function Tickets() {
                 <p className="text-accent font-mono font-medium">{lastOrder.order?.confirmation_code}</p>
               </div>
             </div>
+            {/* Seat labels from seat-based purchase */}
+            {lastOrder.seats && lastOrder.seats.length > 0 && (
+              <div className="mb-4">
+                <p className="text-gray-500 text-xs mb-1.5">YOUR SEATS</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {lastOrder.seats.map((label, i) => (
+                    <span key={i} className="px-2 py-0.5 rounded-full text-xs font-medium text-white bg-accent/60">
+                      {label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
             {/* Real QR Code Ticket */}
             <div className="mt-4">
               <QRTicket order={{

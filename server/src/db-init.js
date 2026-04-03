@@ -408,6 +408,35 @@ export async function initDb() {
     await query(`ALTER TABLE oml_orders ADD COLUMN IF NOT EXISTS stripe_payment_id VARCHAR(300)`).catch(() => {});
     await query(`ALTER TABLE oml_orders ADD COLUMN IF NOT EXISTS stripe_session_id VARCHAR(300)`).catch(() => {});
 
+    // ─── Individual Seats: per-seat tracking within venue sections ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_seats (
+        id SERIAL PRIMARY KEY,
+        venue_section_id INT REFERENCES oml_venue_sections(id) ON DELETE CASCADE,
+        row_label VARCHAR(10) NOT NULL,
+        seat_number INT NOT NULL,
+        seat_type VARCHAR(20) DEFAULT 'standard',
+        is_accessible BOOLEAN DEFAULT false,
+        is_aisle BOOLEAN DEFAULT false,
+        x_offset REAL DEFAULT 0,
+        y_offset REAL DEFAULT 0,
+        UNIQUE(venue_section_id, row_label, seat_number)
+      )
+    `);
+
+    // ─── Seat Assignments: link purchased tickets to specific seats ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_seat_assignments (
+        id SERIAL PRIMARY KEY,
+        order_id INT REFERENCES oml_orders(id) ON DELETE CASCADE,
+        event_id INT REFERENCES oml_events(id) ON DELETE CASCADE,
+        seat_id INT REFERENCES oml_seats(id) ON DELETE CASCADE,
+        status VARCHAR(20) DEFAULT 'confirmed',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(event_id, seat_id)
+      )
+    `);
+
     // ─── Promoters: book artists into venues, handle marketing & risk ───
     await query(`
       CREATE TABLE IF NOT EXISTS oml_promoters (

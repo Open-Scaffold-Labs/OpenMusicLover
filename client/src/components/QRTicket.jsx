@@ -1,15 +1,30 @@
 import React, { useState, useEffect, useRef } from 'react';
 import QRCode from 'qrcode';
 import { Calendar, Clock, MapPin, Armchair, ShieldCheck } from 'lucide-react';
+import { get } from '../utils/api';
 
 const VERIFICATION_BASE = 'https://open-music-lover.vercel.app/api/payments/ticket';
 
 function QRTicket({ order, compact = false }) {
   const canvasRef = useRef(null);
   const [qrDataUrl, setQrDataUrl] = useState(null);
+  const [seatAssignments, setSeatAssignments] = useState([]);
 
   const confirmationCode = order.confirmation_code || order.confirmationCode;
+  const orderId = order.id || order.order_id;
   const verificationUrl = `${VERIFICATION_BASE}/${confirmationCode}`;
+
+  // Fetch seat assignments if order has an ID
+  useEffect(() => {
+    if (!orderId || compact) return;
+    get(`/seats/my-seats/${orderId}`)
+      .then(data => {
+        if (Array.isArray(data) && data.length > 0) {
+          setSeatAssignments(data);
+        }
+      })
+      .catch(() => {}); // silently ignore — order may not have seat assignments
+  }, [orderId, compact]);
 
   useEffect(() => {
     if (!confirmationCode) return;
@@ -115,6 +130,21 @@ function QRTicket({ order, compact = false }) {
             <p className="text-accent font-mono font-bold">{confirmationCode}</p>
           </div>
         </div>
+
+        {/* Seat assignments */}
+        {seatAssignments.length > 0 && (
+          <div className="mt-3 pt-3 border-t border-white/10">
+            <p className="text-gray-500 text-xs uppercase tracking-wider mb-1.5">Your Seats</p>
+            <div className="flex flex-wrap gap-1.5">
+              {seatAssignments.map((s, i) => (
+                <span key={i} className="px-2 py-0.5 rounded-full text-xs font-medium text-white bg-accent/60 flex items-center gap-1">
+                  {s.accessible && <Armchair className="w-3 h-3" />}
+                  {s.label}
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* QR Code */}
