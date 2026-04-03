@@ -179,7 +179,8 @@ function Tickets() {
   const handleSelectEvent = async (evt) => {
     // Load full event detail with sections
     try {
-      const detail = await get(`/events/${evt.id}`);
+      const res = await get(`/events/${evt.id}`);
+      const detail = res.data || res;
       setSelectedEvent(detail);
       setSelectedSection(null);
       setCheckoutStep(null);
@@ -201,7 +202,8 @@ function Tickets() {
         event_section_id: selectedSection.id,
         quantity: ticketQty,
       });
-      setLastOrder(res);
+      const orderData = res.data || res;
+      setLastOrder(orderData);
       setCheckoutStep('confirmation');
       // Refresh orders
       const ordersRes = await get('/events/orders/mine');
