@@ -6,11 +6,15 @@ const router = Router();
 
 /**
  * GET /api/artists
- * List all artists for user, with optional search filter
+ * List all artists for user, with optional search filter and pagination
+ * Query params: ?search= ?limit=50 ?offset=0
  */
 router.get('/', async (req, res) => {
   try {
-    const { search } = req.query;
+    const { search, limit = 50, offset = 0 } = req.query;
+    const parsedLimit = Math.min(parseInt(limit) || 50, 1000);
+    const parsedOffset = Math.max(parseInt(offset) || 0, 0);
+
     let sql = `
       SELECT
         id, user_id AS "userId", name, image_url AS "imageUrl",
@@ -22,16 +26,26 @@ router.get('/', async (req, res) => {
       WHERE user_id = $1
     `;
     const params = [req.user.id];
+    let paramIndex = 2;
 
     if (search) {
-      sql += ` AND (name ILIKE $2 OR genres::text ILIKE $2)`;
+      sql += ` AND (name ILIKE $${paramIndex} OR genres::text ILIKE $${paramIndex})`;
       params.push(`%${search}%`);
+      paramIndex++;
     }
 
-    sql += ` ORDER BY sort_order ASC, name ASC`;
+    sql += ` ORDER BY sort_order ASC, name ASC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    params.push(parsedLimit, parsedOffset);
 
     const result = await query(sql, params);
-    res.json(result.rows);
+    res.json({
+      data: result.rows,
+      pagination: {
+        limit: parsedLimit,
+        offset: parsedOffset,
+        count: result.rows.length
+      }
+    });
   } catch (error) {
     console.error('Error fetching artists:', error);
     res.status(500).json({ error: 'Failed to fetch artists' });

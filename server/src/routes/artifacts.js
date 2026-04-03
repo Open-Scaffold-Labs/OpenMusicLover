@@ -16,12 +16,14 @@ const VALID_TYPES = [
 
 /**
  * GET /api/artifacts
- * List artifacts with optional filters
- * Support filters: ?story_id= ?artist_id= ?album_id= ?type=
+ * List artifacts with optional filters and pagination
+ * Support filters: ?story_id= ?artist_id= ?album_id= ?type= ?limit=50 ?offset=0
  */
 router.get('/', async (req, res) => {
   try {
-    const { story_id, artist_id, album_id, type } = req.query;
+    const { story_id, artist_id, album_id, type, limit = 50, offset = 0 } = req.query;
+    const parsedLimit = Math.min(parseInt(limit) || 50, 1000);
+    const parsedOffset = Math.max(parseInt(offset) || 0, 0);
 
     let sql = `
       SELECT
@@ -62,10 +64,18 @@ router.get('/', async (req, res) => {
       paramIndex++;
     }
 
-    sql += ` ORDER BY created_at DESC`;
+    sql += ` ORDER BY created_at DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    params.push(parsedLimit, parsedOffset);
 
     const result = await query(sql, params);
-    res.json(result.rows);
+    res.json({
+      data: result.rows,
+      pagination: {
+        limit: parsedLimit,
+        offset: parsedOffset,
+        count: result.rows.length
+      }
+    });
   } catch (error) {
     console.error('Error fetching artifacts:', error);
     res.status(500).json({ error: 'Failed to fetch artifacts' });

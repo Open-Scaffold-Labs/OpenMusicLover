@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { logActivity } from '../utils/activity.js';
+import { encrypt, decrypt } from '../utils/crypto.js';
 
 const router = Router();
 
@@ -72,18 +73,19 @@ router.get('/callback', async (req, res) => {
       [req.user.id]
     );
 
-    // Store encrypted tokens (in production, encrypt these)
+    // Store tokens encrypted at rest
+    const tokenData = JSON.stringify({
+      access_token: tokens.access_token,
+      refresh_token: tokens.refresh_token,
+      expires_at: Date.now() + (tokens.expires_in * 1000),
+      scope: tokens.scope,
+    });
     await query(
       `UPDATE oml_user_settings SET
         spotify_tokens = $1,
         updated_at = NOW()
       WHERE user_id = $2`,
-      [JSON.stringify({
-        access_token: tokens.access_token,
-        refresh_token: tokens.refresh_token,
-        expires_at: Date.now() + (tokens.expires_in * 1000),
-        scope: tokens.scope,
-      }), req.user.id]
+      [encrypt(tokenData), req.user.id]
     );
 
     await logActivity(req.user.id, 'spotify', null, 'connect', 'Connected Spotify account');
@@ -108,8 +110,18 @@ async function getSpotifyToken(userId) {
     return null;
   }
 
-  let tokens = result.rows[0].spotify_tokens;
-  if (typeof tokens === 'string') tokens = JSON.parse(tokens);
+  let raw = result.rows[0].spotify_tokens;
+  let tokens;
+  // Support both encrypted (string with colons) and legacy plaintext JSON
+  if (typeof raw === 'string' && raw.includes(':') && !raw.startsWith('{')) {
+    const decrypted = decrypt(raw);
+    if (!decrypted) return null;
+    tokens = JSON.parse(decrypted);
+  } else if (typeof raw === 'string') {
+    tokens = JSON.parse(raw);
+  } else {
+    tokens = raw;
+  }
 
   // Refresh if expired (with 60s buffer)
   if (Date.now() > (tokens.expires_at - 60000)) {
@@ -136,7 +148,7 @@ async function getSpotifyToken(userId) {
 
     await query(
       'UPDATE oml_user_settings SET spotify_tokens = $1, updated_at = NOW() WHERE user_id = $2',
-      [JSON.stringify(tokens), userId]
+      [encrypt(JSON.stringify(tokens)), userId]
     );
   }
 

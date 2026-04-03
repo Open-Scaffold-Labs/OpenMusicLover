@@ -90,12 +90,14 @@ function Login({ onLoginSuccess }) {
             </button>
           </form>
 
-          {/* Demo Credentials Hint */}
-          <div className="mt-6 p-3 bg-accent/10 border border-accent/30 rounded">
-            <p className="text-xs text-amber-200">
-              <span className="font-semibold">Demo credentials:</span> username: <code className="bg-black/30 px-1 rounded">joe</code>, password: <code className="bg-black/30 px-1 rounded">music2024</code>
-            </p>
-          </div>
+          {/* Demo Credentials Hint — only in development */}
+          {import.meta.env.DEV && (
+            <div className="mt-6 p-3 bg-accent/10 border border-accent/30 rounded">
+              <p className="text-xs text-amber-200">
+                <span className="font-semibold">Demo credentials:</span> username: <code className="bg-black/30 px-1 rounded">joe</code>, password: <code className="bg-black/30 px-1 rounded">music2024</code>
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Footer */}

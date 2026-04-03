@@ -6,13 +6,15 @@ const router = Router();
 
 /**
  * GET /api/concerts
- * List concerts with artist name joined
- * Support filters: ?artist_id=
+ * List concerts with artist name joined and pagination
+ * Support filters: ?artist_id= ?limit=50 ?offset=0
  */
 router.get('/', async (req, res) => {
   try {
-    const { artist_id, artistId } = req.query;
+    const { artist_id, artistId, limit = 50, offset = 0 } = req.query;
     const effectiveArtistId = artist_id || artistId;
+    const parsedLimit = Math.min(parseInt(limit) || 50, 1000);
+    const parsedOffset = Math.max(parseInt(offset) || 0, 0);
 
     let sql = `
       SELECT
@@ -34,10 +36,18 @@ router.get('/', async (req, res) => {
       paramIndex++;
     }
 
-    sql += ` ORDER BY c.concert_date DESC NULLS LAST`;
+    sql += ` ORDER BY c.concert_date DESC NULLS LAST LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    params.push(parsedLimit, parsedOffset);
 
     const result = await query(sql, params);
-    res.json(result.rows);
+    res.json({
+      data: result.rows,
+      pagination: {
+        limit: parsedLimit,
+        offset: parsedOffset,
+        count: result.rows.length
+      }
+    });
   } catch (error) {
     console.error('Error fetching concerts:', error);
     res.status(500).json({ error: 'Failed to fetch concerts' });

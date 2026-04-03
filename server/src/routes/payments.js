@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { query } from '../db.js';
+import pool from '../db.js';
 
 const router = Router();
 
@@ -69,8 +70,9 @@ router.post('/create-checkout', async (req, res) => {
     const priceEach = parseFloat(section.price);
     const omlFee = Math.min(Math.round(priceEach * 0.07 * 100) / 100, 15.00);
 
-    // Generate confirmation code
-    const confirmationCode = 'OML-' + Math.random().toString(36).substring(2, 8).toUpperCase();
+    // Generate cryptographically secure confirmation code
+    const { randomBytes } = await import('crypto');
+    const confirmationCode = 'OML-' + randomBytes(4).toString('hex').toUpperCase();
 
     // Create PENDING order
     const orderRes = await query(
@@ -233,38 +235,50 @@ export async function handleStripeWebhook(req, res) {
         const order = orderRes.rows[0];
 
         if (order.status !== 'confirmed') {
-          // Confirm order
-          await query(
-            "UPDATE oml_orders SET status = 'confirmed', stripe_payment_id = $1 WHERE id = $2",
-            [session.payment_intent, orderId]
-          );
+          // Use a transaction for the multi-step confirmation
+          const client = await pool.connect();
+          try {
+            await client.query('BEGIN');
 
-          // Decrease availability
-          await query(
-            'UPDATE oml_event_sections SET available = available - $1 WHERE id = $2',
-            [order.quantity, order.event_section_id]
-          );
+            // Confirm order
+            await client.query(
+              "UPDATE oml_orders SET status = 'confirmed', stripe_payment_id = $1 WHERE id = $2",
+              [session.payment_intent, orderId]
+            );
 
-          // Check sold out
-          const availCheck = await query(
-            'SELECT SUM(available) AS remaining FROM oml_event_sections WHERE event_id = $1',
-            [order.event_id]
-          );
-          if (parseInt(availCheck.rows[0]?.remaining || 0) === 0) {
-            await query('UPDATE oml_events SET is_sold_out = true WHERE id = $1', [order.event_id]);
+            // Decrease availability
+            await client.query(
+              'UPDATE oml_event_sections SET available = available - $1 WHERE id = $2',
+              [order.quantity, order.event_section_id]
+            );
+
+            // Check sold out
+            const availCheck = await client.query(
+              'SELECT SUM(available) AS remaining FROM oml_event_sections WHERE event_id = $1',
+              [order.event_id]
+            );
+            if (parseInt(availCheck.rows[0]?.remaining || 0) === 0) {
+              await client.query('UPDATE oml_events SET is_sold_out = true WHERE id = $1', [order.event_id]);
+            }
+
+            // Update daily limits
+            const today = new Date().toISOString().split('T')[0];
+            await client.query(
+              `INSERT INTO oml_purchase_limits (user_id, event_date, tickets_purchased_today, last_purchase_at)
+               VALUES ($1, $2, $3, NOW())
+               ON CONFLICT (user_id, event_date)
+               DO UPDATE SET tickets_purchased_today = oml_purchase_limits.tickets_purchased_today + $3, last_purchase_at = NOW()`,
+              [order.user_id, today, order.quantity]
+            );
+
+            await client.query('COMMIT');
+            console.log(`Payment confirmed for order ${orderId}, confirmation: ${order.confirmation_code}`);
+          } catch (txErr) {
+            await client.query('ROLLBACK');
+            throw txErr;
+          } finally {
+            client.release();
           }
-
-          // Update daily limits
-          const today = new Date().toISOString().split('T')[0];
-          await query(
-            `INSERT INTO oml_purchase_limits (user_id, event_date, tickets_purchased_today, last_purchase_at)
-             VALUES ($1, $2, $3, NOW())
-             ON CONFLICT (user_id, event_date)
-             DO UPDATE SET tickets_purchased_today = oml_purchase_limits.tickets_purchased_today + $3, last_purchase_at = NOW()`,
-            [order.user_id, today, order.quantity]
-          );
-
-          console.log(`Payment confirmed for order ${orderId}, confirmation: ${order.confirmation_code}`);
         }
       } catch (err) {
         console.error('Webhook processing error:', err);

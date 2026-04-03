@@ -54,8 +54,14 @@ app.use(helmet({
   },
 }));
 
+const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'https://open-music-lover.vercel.app,http://localhost:5176,http://localhost:3008').split(',');
 app.use(cors({
-  origin: true,
+  origin: function (origin, callback) {
+    // Allow requests with no origin (mobile apps, curl, server-to-server)
+    if (!origin) return callback(null, true);
+    if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
+    callback(new Error('Not allowed by CORS'));
+  },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
@@ -66,13 +72,36 @@ app.post('/api/payments/webhook', express.raw({ type: 'application/json' }), han
 
 app.use(express.json({ limit: '10mb' }));
 
+// In-memory rate limiting (per cold-start instance)
+const rateBuckets = new Map();
+function checkRateLimit(key, maxRequests, windowMs) {
+  const now = Date.now();
+  const bucket = rateBuckets.get(key) || [];
+  const recent = bucket.filter(t => now - t < windowMs);
+  if (recent.length >= maxRequests) return false;
+  recent.push(now);
+  rateBuckets.set(key, recent);
+  return true;
+}
+
+// Apply rate limit before all /api routes
+app.use('/api/', (req, res, next) => {
+  const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.ip || 'unknown';
+  if (!checkRateLimit(clientIp, 200, 60 * 1000)) {
+    return res.status(429).json({ error: 'Rate limit exceeded' });
+  }
+  next();
+});
+
 // Initialize database (runs once per cold start)
 let dbReady = null;
 function ensureDb() {
   if (!dbReady) {
     dbReady = (async () => {
       await initDb();
-      await seedUsers();
+      if (process.env.SEED_ON_INIT !== 'false') {
+        await seedUsers();
+      }
       await seedDemoData().catch(e => console.error('Seed error:', e));
       await seedVenuesAndEvents().catch(e => console.error('Venue seed error:', e));
       await seedUSVenues().catch(e => console.error('US venue seed error:', e));

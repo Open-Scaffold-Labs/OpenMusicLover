@@ -122,7 +122,7 @@ router.put('/:id', async (req, res) => {
 // DELETE /api/agents/:id
 router.delete('/:id', async (req, res) => {
   try {
-    const result = await query(`DELETE FROM oml_agents WHERE id = $1 RETURNING contact_name`, [req.params.id]);
+    const result = await query(`DELETE FROM oml_agents WHERE id = $1 AND user_id = $2 RETURNING contact_name`, [req.params.id, req.user.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Agent not found' });
     await logActivity(req.user.id, 'agent', req.params.id, 'deleted', `Deleted agent: ${result.rows[0].contact_name}`);
     res.json({ message: 'Agent deleted' });

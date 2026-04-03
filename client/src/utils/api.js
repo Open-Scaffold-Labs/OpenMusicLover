@@ -7,7 +7,7 @@ export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
 
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
-const request = async (method, endpoint, data = null) => {
+const request = async (method, endpoint, data = null, signal = null) => {
   const url = `${API_BASE}${endpoint}`;
   const token = getToken();
 
@@ -17,6 +17,8 @@ const request = async (method, endpoint, data = null) => {
       'Content-Type': 'application/json',
     },
   };
+
+  if (signal) config.signal = signal;
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -53,12 +55,16 @@ const request = async (method, endpoint, data = null) => {
     }
     return json;
   } catch (error) {
-    console.error(`API Error [${method} ${endpoint}]:`, error);
+    if (process.env.NODE_ENV !== 'production') {
+      console.error(`API Error [${method} ${endpoint}]:`, error);
+    }
+    // Dispatch global event for toast notifications
+    window.dispatchEvent(new CustomEvent('api-error', { detail: { message: error.message, endpoint } }));
     throw error;
   }
 };
 
-export const get = (endpoint) => request('GET', endpoint);
+export const get = (endpoint, signal) => request('GET', endpoint, null, signal);
 export const post = (endpoint, data) => request('POST', endpoint, data);
 export const put = (endpoint, data) => request('PUT', endpoint, data);
 export const patch = (endpoint, data) => request('PATCH', endpoint, data);

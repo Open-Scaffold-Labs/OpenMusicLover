@@ -14,8 +14,9 @@ const { Pool } = pg;
 const dbUrl = process.env.DATABASE_URL || '';
 const urlRequiresSsl = dbUrl.includes('sslmode=require');
 
+const NODE_ENV = process.env.NODE_ENV || 'development';
 const sslConfig = urlRequiresSsl
-  ? { rejectUnauthorized: false }
+  ? { rejectUnauthorized: NODE_ENV === 'production' }
   : false;
 
 const pool = new Pool({

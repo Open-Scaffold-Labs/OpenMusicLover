@@ -123,7 +123,7 @@ router.put('/:id', async (req, res) => {
 // DELETE /api/promoters/:id
 router.delete('/:id', async (req, res) => {
   try {
-    const result = await query(`DELETE FROM oml_promoters WHERE id = $1 RETURNING company_name`, [req.params.id]);
+    const result = await query(`DELETE FROM oml_promoters WHERE id = $1 AND user_id = $2 RETURNING company_name`, [req.params.id, req.user.id]);
     if (result.rows.length === 0) return res.status(404).json({ error: 'Promoter not found' });
     await logActivity(req.user.id, 'promoter', req.params.id, 'deleted', `Deleted promoter: ${result.rows[0].company_name}`);
     res.json({ message: 'Promoter deleted' });

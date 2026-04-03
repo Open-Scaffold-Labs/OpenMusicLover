@@ -30,8 +30,10 @@ function Artists({ onNavigate }) {
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     setOffset(0);
-    fetchArtists(0);
+    fetchArtists(0, controller.signal);
+    return () => controller.abort();
   }, [searchQuery, selectedGenre, selectedLetter, sortBy]);
 
   const fetchGenres = async () => {
@@ -44,7 +46,7 @@ function Artists({ onNavigate }) {
     }
   };
 
-  const fetchArtists = async (newOffset) => {
+  const fetchArtists = async (newOffset, signal) => {
     try {
       setLoading(true);
       const params = new URLSearchParams();
@@ -55,7 +57,7 @@ function Artists({ onNavigate }) {
       params.append('limit', limit);
       params.append('offset', newOffset);
 
-      const res = await get(`/api/artist-catalog?${params.toString()}`);
+      const res = await get(`/api/artist-catalog?${params.toString()}`, signal);
       const data = res.data || res || [];
 
       if (newOffset === 0) {

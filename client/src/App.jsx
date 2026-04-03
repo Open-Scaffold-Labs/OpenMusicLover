@@ -1,5 +1,7 @@
 import React, { useState, useEffect, Suspense, lazy } from 'react';
 import Layout from './components/Layout';
+import ErrorBoundary from './components/ErrorBoundary';
+import { ToastProvider } from './components/Toast';
 import Login from './pages/Login';
 import SetupWizard from './pages/SetupWizard';
 import { get, clearToken, getToken } from './utils/api';
@@ -126,26 +128,30 @@ function App() {
   }
 
   return (
-    <Layout currentPage={currentPage} onNavigate={handleNavigateTo} user={user} onLogout={handleLogout}>
-      <Suspense fallback={<LoadingFallback />}>
-        {currentPage === 'dashboard' && <Dashboard user={user} onNavigate={handleNavigateTo} />}
-        {currentPage === 'collection' && <Collection onSelectArtist={handleNavigateTo} />}
-        {currentPage === 'artists' && <Artists onNavigate={handleNavigateTo} />}
-        {currentPage === 'artistDetail' && <ArtistDetail artistId={selectedArtistId} onNavigate={handleNavigateTo} />}
-        {currentPage === 'catalogArtist' && <ArtistDetail catalogArtistId={selectedCatalogArtistId} onNavigate={handleNavigateTo} />}
-        {currentPage === 'stories' && <Stories />}
-        {currentPage === 'concerts' && <Concerts />}
-        {currentPage === 'tickets' && <Tickets />}
-        {currentPage === 'connections' && <Connections />}
-        {currentPage === 'eras' && <Eras />}
-        {currentPage === 'discover' && <Discover />}
-        {currentPage === 'gear' && <Gear />}
-        {currentPage === 'genreTimeline' && <GenreTimeline />}
-        {currentPage === 'venues' && <Venues onNavigate={handleNavigateTo} />}
-        {currentPage === 'feed' && <Feed />}
-        {currentPage === 'profile' && <Profile user={user} />}
-      </Suspense>
-    </Layout>
+    <ErrorBoundary>
+      <ToastProvider>
+      <Layout currentPage={currentPage} onNavigate={handleNavigateTo} user={user} onLogout={handleLogout}>
+        <Suspense fallback={<LoadingFallback />}>
+          {currentPage === 'dashboard' && <Dashboard user={user} onNavigate={handleNavigateTo} />}
+          {currentPage === 'collection' && <Collection onSelectArtist={handleNavigateTo} />}
+          {currentPage === 'artists' && <Artists onNavigate={handleNavigateTo} />}
+          {currentPage === 'artistDetail' && <ArtistDetail artistId={selectedArtistId} onNavigate={handleNavigateTo} />}
+          {currentPage === 'catalogArtist' && <ArtistDetail catalogArtistId={selectedCatalogArtistId} onNavigate={handleNavigateTo} />}
+          {currentPage === 'stories' && <Stories />}
+          {currentPage === 'concerts' && <Concerts />}
+          {currentPage === 'tickets' && <Tickets />}
+          {currentPage === 'connections' && <Connections />}
+          {currentPage === 'eras' && <Eras />}
+          {currentPage === 'discover' && <Discover />}
+          {currentPage === 'gear' && <Gear />}
+          {currentPage === 'genreTimeline' && <GenreTimeline />}
+          {currentPage === 'venues' && <Venues onNavigate={handleNavigateTo} />}
+          {currentPage === 'feed' && <Feed />}
+          {currentPage === 'profile' && <Profile user={user} />}
+        </Suspense>
+      </Layout>
+      </ToastProvider>
+    </ErrorBoundary>
   );
 }
 

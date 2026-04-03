@@ -236,7 +236,9 @@ app.use((err, req, res, next) => {
 async function start() {
   try {
     await initDb();
-    await seedUsers();
+    if (process.env.SEED_ON_INIT !== 'false') {
+      await seedUsers();
+    }
 
     app.listen(PORT, () => {
       console.log(`Server running on port ${PORT} in ${NODE_ENV} mode`);

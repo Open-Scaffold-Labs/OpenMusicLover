@@ -1,5 +1,12 @@
 import jwt from 'jsonwebtoken';
 
+// Fail fast if JWT_SECRET is missing — never fall back to a hardcoded key
+const JWT_SECRET = process.env.JWT_SECRET;
+if (!JWT_SECRET) {
+  console.error('FATAL: JWT_SECRET environment variable is not set. Server cannot start securely.');
+  process.exit(1);
+}
+
 export function authMiddleware(req, res, next) {
   const authHeader = req.headers.authorization;
 
@@ -10,7 +17,7 @@ export function authMiddleware(req, res, next) {
   const token = authHeader.slice(7);
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET || 'dev-secret-key');
+    const decoded = jwt.verify(token, JWT_SECRET);
     req.user = decoded;
     next();
   } catch (err) {
@@ -25,7 +32,7 @@ export function generateToken(user) {
       username: user.username,
       role: user.role,
     },
-    process.env.JWT_SECRET || 'dev-secret-key',
+    JWT_SECRET,
     { expiresIn: '24h' }
   );
 }

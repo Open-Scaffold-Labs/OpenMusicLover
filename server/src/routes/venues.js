@@ -3,10 +3,14 @@ import { query } from '../db.js';
 
 const router = Router();
 
-// GET /api/venues — list all venues with section counts
+// GET /api/venues — list all venues with section counts and pagination
+// Query params: ?city= ?state= ?venue_type= ?search= ?limit=50 ?offset=0
 router.get('/', async (req, res) => {
   try {
-    const { city, state, venue_type, search } = req.query;
+    const { city, state, venue_type, search, limit = 50, offset = 0 } = req.query;
+    const parsedLimit = Math.min(parseInt(limit) || 50, 1000);
+    const parsedOffset = Math.max(parseInt(offset) || 0, 0);
+
     let sql = `
       SELECT v.*,
         COUNT(vs.id) AS section_count,
@@ -26,10 +30,18 @@ router.get('/', async (req, res) => {
     }
 
     if (conditions.length > 0) sql += ` WHERE ${conditions.join(' AND ')}`;
-    sql += ` GROUP BY v.id ORDER BY v.name ASC`;
+    sql += ` GROUP BY v.id ORDER BY v.name ASC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    params.push(parsedLimit, parsedOffset);
 
     const result = await query(sql, params);
-    res.json(result.rows);
+    res.json({
+      data: result.rows,
+      pagination: {
+        limit: parsedLimit,
+        offset: parsedOffset,
+        count: result.rows.length
+      }
+    });
   } catch (err) {
     console.error('Error listing venues:', err);
     res.status(500).json({ error: 'Internal server error' });

@@ -60,8 +60,11 @@ router.put('/password', async (req, res) => {
       return res.status(400).json({ error: 'Current password and new password are required' });
     }
 
-    if (new_password.length < 6) {
-      return res.status(400).json({ error: 'New password must be at least 6 characters' });
+    if (new_password.length < 10) {
+      return res.status(400).json({ error: 'New password must be at least 10 characters' });
+    }
+    if (!/[A-Z]/.test(new_password) || !/[a-z]/.test(new_password) || !/[0-9]/.test(new_password)) {
+      return res.status(400).json({ error: 'Password must contain uppercase, lowercase, and a number' });
     }
 
     // Fetch current hash

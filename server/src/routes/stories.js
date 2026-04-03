@@ -15,14 +15,16 @@ const VALID_CATEGORIES = [
 
 /**
  * GET /api/stories
- * List stories with artist and album names joined
- * Support filters: ?category= ?artist_id= ?album_id= ?search=
+ * List stories with artist and album names joined and pagination
+ * Support filters: ?category= ?artist_id= ?album_id= ?search= ?limit=50 ?offset=0
  */
 router.get('/', async (req, res) => {
   try {
-    const { category, artist_id, artistId, album_id, albumId, search } = req.query;
+    const { category, artist_id, artistId, album_id, albumId, search, limit = 50, offset = 0 } = req.query;
     const effectiveArtistId = artist_id || artistId;
     const effectiveAlbumId = album_id || albumId;
+    const parsedLimit = Math.min(parseInt(limit) || 50, 1000);
+    const parsedOffset = Math.max(parseInt(offset) || 0, 0);
 
     let sql = `
       SELECT
@@ -70,10 +72,18 @@ router.get('/', async (req, res) => {
       paramIndex++;
     }
 
-    sql += ` ORDER BY s.created_at DESC`;
+    sql += ` ORDER BY s.created_at DESC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    params.push(parsedLimit, parsedOffset);
 
     const result = await query(sql, params);
-    res.json(result.rows);
+    res.json({
+      data: result.rows,
+      pagination: {
+        limit: parsedLimit,
+        offset: parsedOffset,
+        count: result.rows.length
+      }
+    });
   } catch (error) {
     console.error('Error fetching stories:', error);
     res.status(500).json({ error: 'Failed to fetch stories' });

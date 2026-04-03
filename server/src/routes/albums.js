@@ -7,13 +7,16 @@ const router = Router();
 
 /**
  * GET /api/albums
- * List albums with artist name joined
- * Support filters: ?artist_id= ?search=
+ * List albums with artist name joined and pagination
+ * Support filters: ?artist_id= ?search= ?limit=50 ?offset=0
  */
 router.get('/', async (req, res) => {
   try {
-    const { artist_id, artistId, search } = req.query;
+    const { artist_id, artistId, search, limit = 50, offset = 0 } = req.query;
     const effectiveArtistId = artist_id || artistId;
+    const parsedLimit = Math.min(parseInt(limit) || 50, 1000);
+    const parsedOffset = Math.max(parseInt(offset) || 0, 0);
+
     let sql = `
       SELECT
         alb.id, alb.user_id AS "userId", alb.artist_id AS "artistId",
@@ -45,10 +48,18 @@ router.get('/', async (req, res) => {
       paramIndex++;
     }
 
-    sql += ` ORDER BY alb.autobiographical_order ASC, alb.title ASC`;
+    sql += ` ORDER BY alb.autobiographical_order ASC, alb.title ASC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    params.push(parsedLimit, parsedOffset);
 
     const result = await query(sql, params);
-    res.json(result.rows);
+    res.json({
+      data: result.rows,
+      pagination: {
+        limit: parsedLimit,
+        offset: parsedOffset,
+        count: result.rows.length
+      }
+    });
   } catch (error) {
     console.error('Error fetching albums:', error);
     res.status(500).json({ error: 'Failed to fetch albums' });
