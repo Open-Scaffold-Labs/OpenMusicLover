@@ -390,9 +390,11 @@ router.post('/crawl-itunes', async (req, res) => {
       'funk': [1207, 'Funk'],
     };
 
-    // Which genres to crawl
+    // Which genres to crawl — 'any' means no genre filter (broader search)
     const genresToCrawl = genre === 'all'
       ? Object.keys(itunesGenres)
+      : genre === 'any'
+      ? ['any']
       : [genre.toLowerCase()];
 
     // Letter prefixes for diverse search results
@@ -408,8 +410,9 @@ router.post('/crawl-itunes', async (req, res) => {
     const genreResults = {};
 
     for (const g of genresToCrawl) {
-      const genreInfo = itunesGenres[g];
-      if (!genreInfo) {
+      const isAny = g === 'any';
+      const genreInfo = isAny ? [null, null] : itunesGenres[g];
+      if (!genreInfo && !isAny) {
         errors.push(`Unknown genre: ${g}`);
         continue;
       }
@@ -421,8 +424,9 @@ router.post('/crawl-itunes', async (req, res) => {
 
       for (const letter of searchLetters) {
         try {
-          // Search iTunes for artists in this genre starting with this letter
-          const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(letter)}&entity=musicArtist&genreId=${genreId}&limit=${limit_per_search}`;
+          // Search iTunes for artists starting with this letter (optionally filtered by genre)
+          const genreParam = genreId ? `&genreId=${genreId}` : '';
+          const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(letter)}&entity=musicArtist${genreParam}&limit=${limit_per_search}`;
           const itunesRes = await fetch(searchUrl);
 
           if (!itunesRes.ok) {
