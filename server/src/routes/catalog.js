@@ -552,14 +552,63 @@ function extractEventsFromText(text, venue, sourceUrl) {
     }
 
     // Extract potential artist name — usually the most prominent text near the date
-    // Look for capitalized words/phrases that aren't common venue page words
-    const skipWords = new Set(['tickets', 'buy', 'more', 'info', 'details', 'doors', 'show', 'sold', 'out', 'ages', 'all', 'the', 'at', 'on', 'in', 'pm', 'am', 'general', 'admission', 'vip', 'reserved', 'seating', 'standing', 'room', 'presented', 'by']);
+    // Expanded noise filter for venue website navigation, ticketing, and sports teams
+    const skipWords = new Set([
+      'tickets', 'buy', 'more', 'info', 'details', 'doors', 'show', 'sold', 'out',
+      'ages', 'all', 'the', 'at', 'on', 'in', 'pm', 'am', 'et', 'pt', 'ct',
+      'general', 'admission', 'vip', 'reserved', 'seating', 'standing', 'room',
+      'presented', 'by', 'view', 'event', 'events', 'calendar', 'schedule',
+      'venue', 'venues', 'directions', 'parking', 'faq', 'faqs', 'about',
+      'contact', 'home', 'menu', 'search', 'login', 'sign', 'up', 'subscribe',
+      'newsletter', 'footer', 'header', 'navigation', 'copyright', 'terms',
+      'privacy', 'policy', 'cookie', 'cookies', 'accept', 'close', 'share',
+      'facebook', 'twitter', 'instagram', 'youtube', 'spotify',
+      'onsale', 'soon', 'presale', 'access', 'member', 'members', 'club',
+      'section', 'sections', 'chart', 'map', 'maps', 'seating',
+      'box', 'office', 'will', 'call', 'mobile', 'transfer',
+      'new', 'york', 'los', 'angeles', 'san', 'francisco', 'chicago',
+      'entrances', 'entrance', 'exit', 'gate', 'gates', 'partner', 'partners',
+      'benefits', 'lost', 'found', 'food', 'drink', 'drinks', 'bar',
+      'other', 'our', 'this', 'weekend', 'tonight', 'tomorrow',
+      'asbury', 'lanes', 'brooklyn', 'steel', 'brown', 'terminal',
+      'rangers', 'knicks', 'nets', 'yankees', 'mets', 'giants', 'jets',
+    ]);
+    const skipPhrases = [
+      'view event details', 'buy tickets', 'onsale soon', 'seating chart',
+      'venue faqs', 'our other', 'this weekend', 'new york',
+      'event details', 'ticket info', 'more info',
+    ];
 
-    // Find runs of capitalized words
-    const artistCandidates = context.match(/[A-Z][A-Za-z&']+(?:\s+[A-Z][A-Za-z&']+)*/g) || [];
+    // Find runs of capitalized words (potential artist names)
+    const artistCandidates = context.match(/[A-Z][A-Za-z&']+(?:\s+[A-Za-z&']+)*/g) || [];
     const bestArtist = artistCandidates
-      .filter(c => c.length > 3 && !skipWords.has(c.toLowerCase()) && !/^(January|February|March|April|May|June|July|August|September|October|November|December|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/i.test(c))
-      .sort((a, b) => b.length - a.length)[0];
+      .map(c => c.trim())
+      .filter(c => {
+        const lower = c.toLowerCase();
+        // Skip if too short
+        if (c.length <= 4) return false;
+        // Skip day/month names
+        if (/^(January|February|March|April|May|June|July|August|September|October|November|December|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)/i.test(c)) return false;
+        // Skip if ALL words are in skip list
+        const words = lower.split(/\s+/);
+        if (words.every(w => skipWords.has(w))) return false;
+        // Skip known venue navigation phrases
+        if (skipPhrases.some(p => lower.includes(p))) return false;
+        // Skip if it looks like a time or price
+        if (/^\d|pm\s*et|am\s*et|\$\d/i.test(c)) return false;
+        // Skip if more than 60% of words are skip words (likely nav text)
+        const skipCount = words.filter(w => skipWords.has(w)).length;
+        if (words.length > 2 && skipCount / words.length > 0.5) return false;
+        return true;
+      })
+      // Prefer 2-4 word names (typical band/artist name length)
+      .sort((a, b) => {
+        const aWords = a.split(/\s+/).length;
+        const bWords = b.split(/\s+/).length;
+        const aScore = (aWords >= 2 && aWords <= 4) ? 100 : 50;
+        const bScore = (bWords >= 2 && bWords <= 4) ? 100 : 50;
+        return (bScore - aScore) || (b.length - a.length);
+      })[0];
 
     if (bestArtist) {
       events.push({
