@@ -134,6 +134,8 @@ function Discover({ onNavigate }) {
   const [spotifyLoading, setSpotifyLoading] = useState(false);
   const [spotifyImporting, setSpotifyImporting] = useState(false);
   const [spotifyImportResult, setSpotifyImportResult] = useState(null);
+  const [tasteProfile, setTasteProfile] = useState(null);
+  const [tasteBuildLoading, setTasteBuildLoading] = useState(false);
 
   const searchMusicBrainz = useCallback(async () => {
     if (!mbQuery.trim()) return;
@@ -249,8 +251,29 @@ function Discover({ onNavigate }) {
     }
   };
 
+  const fetchTasteProfile = useCallback(async () => {
+    try {
+      const res = await get('/spotify/taste-profile');
+      const data = res.data || res;
+      if (data.profile) setTasteProfile(data.profile);
+    } catch { /* no profile yet */ }
+  }, []);
+
+  const buildTasteProfile = async () => {
+    setTasteBuildLoading(true);
+    try {
+      const res = await post('/spotify/build-taste-profile', {});
+      const data = res.data || res;
+      setTasteProfile(data);
+    } catch (e) {
+      console.error('Failed to build taste profile:', e);
+    } finally {
+      setTasteBuildLoading(false);
+    }
+  };
+
   // Check Spotify status on mount
-  useState(() => { checkSpotifyStatus(); });
+  useState(() => { checkSpotifyStatus(); fetchTasteProfile(); });
 
   // Shows: fetch personalized + trending events
   const fetchForYou = useCallback(async () => {
@@ -390,6 +413,47 @@ function Discover({ onNavigate }) {
             ))}
           </div>
 
+          {/* Taste DNA Card */}
+          {tasteProfile && tasteProfile.genre_dna && (
+            <div className="bg-gradient-to-r from-accent/10 to-emerald-500/10 border border-accent/20 rounded-xl p-5">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="text-sm font-semibold text-white flex items-center gap-2">
+                  <Activity className="w-4 h-4 text-accent" />
+                  Your Taste DNA
+                  {tasteProfile.stats?.mainstream_score != null && (
+                    <span className="text-xs text-gray-400 font-normal">
+                      {tasteProfile.stats.mainstream_score < 40 ? 'Deep cuts lover' : tasteProfile.stats.mainstream_score < 60 ? 'Balanced explorer' : 'Mainstream leaning'}
+                    </span>
+                  )}
+                </h3>
+                <button
+                  onClick={buildTasteProfile}
+                  disabled={tasteBuildLoading}
+                  className="text-xs text-accent hover:text-white transition-colors flex items-center gap-1"
+                >
+                  {tasteBuildLoading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Zap className="w-3 h-3" />}
+                  Refresh
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {tasteProfile.genre_dna.slice(0, 12).map((g, i) => (
+                  <span
+                    key={g.genre}
+                    className="px-2.5 py-1 rounded-full text-xs font-medium"
+                    style={{
+                      backgroundColor: `rgba(59, 130, 246, ${Math.max(0.08, 0.3 - i * 0.02)})`,
+                      color: i < 3 ? '#60a5fa' : i < 7 ? '#93c5fd' : '#9ca3af',
+                      borderWidth: 1,
+                      borderColor: i < 3 ? 'rgba(96, 165, 250, 0.3)' : 'rgba(255,255,255,0.05)',
+                    }}
+                  >
+                    {g.genre}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+
           {showsLoading ? (
             <div className="flex items-center justify-center py-16">
               <Loader2 className="w-8 h-8 text-accent animate-spin" />
@@ -443,11 +507,13 @@ function Discover({ onNavigate }) {
                               <div className={`flex-shrink-0 px-2 py-1 rounded text-xs font-medium ${
                                 event.match_type === 'collection'
                                   ? 'bg-green-500/20 text-green-400 border border-green-500/30'
+                                  : event.match_type === 'spotify'
+                                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
                                   : event.match_type === 'genre'
                                   ? 'bg-accent/20 text-accent border border-accent/30'
                                   : 'bg-white/10 text-gray-400'
                               }`}>
-                                {event.match_type === 'collection' ? 'Your Artist' : event.match_type === 'genre' ? 'Genre Match' : 'Discover'}
+                                {event.match_type === 'collection' ? 'Your Artist' : event.match_type === 'spotify' ? 'Spotify Match' : event.match_type === 'genre' ? 'Genre Match' : 'Discover'}
                               </div>
                             </div>
 

@@ -77,9 +77,36 @@ router.get('/for-you', async (req, res) => {
         }
       }
     }
+
+    // Supplement with Spotify taste profile if available
+    let tasteArtists = new Set();
+    try {
+      const tpRes = await query(
+        'SELECT taste_profile FROM oml_user_settings WHERE user_id = $1',
+        [userId]
+      );
+      if (tpRes.rows.length && tpRes.rows[0].taste_profile) {
+        let tp = tpRes.rows[0].taste_profile;
+        if (typeof tp === 'string') tp = JSON.parse(tp);
+        // Merge Spotify genre DNA into genre counts (weighted lower than collection)
+        if (tp.genre_dna) {
+          for (const { genre, weight } of tp.genre_dna) {
+            const key = genre.toLowerCase().trim();
+            if (key) genreCounts[key] = (genreCounts[key] || 0) + weight * 0.5;
+          }
+        }
+        // Track Spotify top artists for additional matching
+        if (tp.top_artists) {
+          for (const a of tp.top_artists) {
+            tasteArtists.add(a.name.toLowerCase());
+          }
+        }
+      }
+    } catch { /* taste profile is optional */ }
+
     const topGenres = Object.entries(genreCounts)
       .sort((a, b) => b[1] - a[1])
-      .slice(0, 15)
+      .slice(0, 20)
       .map(([g]) => g);
 
     // 2. Fetch upcoming events with venue info
@@ -139,6 +166,13 @@ router.get('/for-you', async (req, res) => {
         reasons.push('In your collection');
       }
 
+      // Tier 1.5: Spotify taste match (not in collection but in Spotify top artists)
+      if (!collectionNames.has(artistLower) && tasteArtists.has(artistLower)) {
+        score += 70;
+        matchType = 'spotify';
+        reasons.push('In your Spotify rotation');
+      }
+
       // Tier 2: Genre overlap with user profile
       const eventGenres = catalogGenres[artistLower];
       if (eventGenres && topGenres.length > 0) {
@@ -189,6 +223,7 @@ router.get('/for-you', async (req, res) => {
         top_genres: topGenres.slice(0, 8),
         match_counts: {
           collection: results.filter(e => e.match_type === 'collection').length,
+          spotify: results.filter(e => e.match_type === 'spotify').length,
           genre: results.filter(e => e.match_type === 'genre').length,
           discovery: results.filter(e => e.match_type === 'discovery').length,
         },

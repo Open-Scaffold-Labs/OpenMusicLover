@@ -330,4 +330,163 @@ router.post('/import-top-artists', async (req, res) => {
   }
 });
 
+/**
+ * POST /api/spotify/build-taste-profile
+ * Pull all Spotify data (3 time ranges of top artists + recently played)
+ * and compute a weighted taste profile: genre DNA, top artists, energy levels
+ */
+router.post('/build-taste-profile', async (req, res) => {
+  try {
+    const token = await getSpotifyToken(req.user.id);
+    if (!token) return res.status(401).json({ error: 'Spotify not connected' });
+
+    const headers = { Authorization: `Bearer ${token}` };
+
+    // Fetch top artists across all 3 time ranges in parallel
+    const [longRes, medRes, shortRes, recentRes] = await Promise.all([
+      fetch('https://api.spotify.com/v1/me/top/artists?time_range=long_term&limit=50', { headers }),
+      fetch('https://api.spotify.com/v1/me/top/artists?time_range=medium_term&limit=50', { headers }),
+      fetch('https://api.spotify.com/v1/me/top/artists?time_range=short_term&limit=50', { headers }),
+      fetch('https://api.spotify.com/v1/me/player/recently-played?limit=50', { headers }),
+    ]);
+
+    const [longData, medData, shortData, recentData] = await Promise.all([
+      longRes.ok ? longRes.json() : { items: [] },
+      medRes.ok ? medRes.json() : { items: [] },
+      shortRes.ok ? shortRes.json() : { items: [] },
+      recentRes.ok ? recentRes.json() : { items: [] },
+    ]);
+
+    // Weight: long_term=1x, medium_term=2x, short_term=3x (recent taste matters more)
+    const genreWeights = {};
+    const artistScores = {};
+    const popularities = [];
+
+    function processArtists(artists, weight) {
+      for (let i = 0; i < artists.length; i++) {
+        const a = artists[i];
+        const positionWeight = weight * (1 - i * 0.01); // top of list = slightly more
+
+        // Artist scoring
+        const key = a.name.toLowerCase();
+        artistScores[key] = (artistScores[key] || 0) + positionWeight;
+        if (!artistScores[key + '__img']) {
+          artistScores[key + '__img'] = a.images?.[0]?.url || null;
+          artistScores[key + '__name'] = a.name;
+          artistScores[key + '__id'] = a.id;
+        }
+
+        // Genre scoring
+        for (const g of (a.genres || [])) {
+          genreWeights[g] = (genreWeights[g] || 0) + positionWeight;
+        }
+
+        if (a.popularity) popularities.push(a.popularity);
+      }
+    }
+
+    processArtists(longData.items || [], 1);
+    processArtists(medData.items || [], 2);
+    processArtists(shortData.items || [], 3);
+
+    // Extract recently played artist names for recency signal
+    const recentArtists = {};
+    for (const item of (recentData.items || [])) {
+      const name = item.track?.artists?.[0]?.name;
+      if (name) recentArtists[name.toLowerCase()] = (recentArtists[name.toLowerCase()] || 0) + 1;
+    }
+
+    // Build sorted genre DNA
+    const genreDna = Object.entries(genreWeights)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 30)
+      .map(([genre, weight]) => ({ genre, weight: Math.round(weight * 100) / 100 }));
+
+    // Build top artists list
+    const topArtists = Object.entries(artistScores)
+      .filter(([k]) => !k.includes('__'))
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 40)
+      .map(([key, score]) => ({
+        name: artistScores[key + '__name'] || key,
+        spotify_id: artistScores[key + '__id'] || null,
+        image_url: artistScores[key + '__img'] || null,
+        score: Math.round(score * 100) / 100,
+        recently_played: recentArtists[key] || 0,
+      }));
+
+    // Compute taste stats
+    const avgPopularity = popularities.length > 0
+      ? Math.round(popularities.reduce((a, b) => a + b, 0) / popularities.length)
+      : null;
+
+    const tasteProfile = {
+      genre_dna: genreDna,
+      top_artists: topArtists,
+      recent_artists: Object.entries(recentArtists)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 20)
+        .map(([name, plays]) => ({ name, plays })),
+      stats: {
+        total_genres: genreDna.length,
+        total_artists_tracked: topArtists.length,
+        avg_popularity: avgPopularity,
+        mainstream_score: avgPopularity, // 0-100, higher = more mainstream
+        data_sources: {
+          long_term: (longData.items || []).length,
+          medium_term: (medData.items || []).length,
+          short_term: (shortData.items || []).length,
+          recently_played: (recentData.items || []).length,
+        },
+      },
+      built_at: new Date().toISOString(),
+    };
+
+    // Persist to user settings
+    await query(
+      `INSERT INTO oml_user_settings (user_id) VALUES ($1) ON CONFLICT (user_id) DO NOTHING`,
+      [req.user.id]
+    );
+    await query(
+      `UPDATE oml_user_settings SET taste_profile = $1, taste_profile_updated_at = NOW(), updated_at = NOW() WHERE user_id = $2`,
+      [JSON.stringify(tasteProfile), req.user.id]
+    );
+
+    await logActivity(req.user.id, 'spotify', null, 'taste_profile', `Built taste profile: ${genreDna.length} genres, ${topArtists.length} artists`);
+
+    res.json(tasteProfile);
+  } catch (error) {
+    console.error('Build taste profile error:', error);
+    res.status(500).json({ error: 'Failed to build taste profile' });
+  }
+});
+
+/**
+ * GET /api/spotify/taste-profile
+ * Return stored taste profile for the current user
+ */
+router.get('/taste-profile', async (req, res) => {
+  try {
+    const result = await query(
+      'SELECT taste_profile, taste_profile_updated_at FROM oml_user_settings WHERE user_id = $1',
+      [req.user.id]
+    );
+
+    if (!result.rows.length || !result.rows[0].taste_profile) {
+      return res.json({ profile: null, message: 'No taste profile yet. Connect Spotify and build one.' });
+    }
+
+    let profile = result.rows[0].taste_profile;
+    if (typeof profile === 'string') profile = JSON.parse(profile);
+
+    res.json({
+      profile,
+      updated_at: result.rows[0].taste_profile_updated_at,
+    });
+  } catch (error) {
+    console.error('Get taste profile error:', error);
+    res.status(500).json({ error: 'Failed to get taste profile' });
+  }
+});
+
 export default router;

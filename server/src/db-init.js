@@ -560,6 +560,14 @@ export async function initDb() {
     `).catch(() => {});
 
     await query(`
+      ALTER TABLE oml_user_settings ADD COLUMN IF NOT EXISTS taste_profile JSONB DEFAULT '{}'
+    `).catch(() => {});
+
+    await query(`
+      ALTER TABLE oml_user_settings ADD COLUMN IF NOT EXISTS taste_profile_updated_at TIMESTAMPTZ
+    `).catch(() => {});
+
+    await query(`
       ALTER TABLE oml_albums ADD COLUMN IF NOT EXISTS back_cover_url TEXT
     `).catch(() => {});
 
