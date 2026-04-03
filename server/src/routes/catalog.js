@@ -387,6 +387,32 @@ router.post('/backfill-images', async (req, res) => {
   }
 });
 
+// ─── POST /api/catalog/update-artist-images — Set image for events by artist name ───
+router.post('/update-artist-images', async (req, res) => {
+  try {
+    const { updates } = req.body; // [{ artist_name, image_url }]
+    if (!updates || !Array.isArray(updates)) {
+      return res.status(400).json({ error: 'updates array required: [{ artist_name, image_url }]' });
+    }
+    let total = 0;
+    const results = [];
+    for (const { artist_name, image_url } of updates) {
+      if (!artist_name || !image_url) continue;
+      const upd = await query(
+        `UPDATE oml_events SET image_url = $1, updated_at = NOW()
+         WHERE artist_name = $2 AND (image_url IS NULL OR image_url = '')`,
+        [image_url, artist_name]
+      );
+      total += upd.rowCount;
+      results.push({ artist_name, events_updated: upd.rowCount });
+    }
+    res.json({ message: `Updated ${total} events`, total, results });
+  } catch (err) {
+    console.error('Error updating artist images:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // ─── POST /api/catalog/backfill-sections — Bulk-add GA sections to events missing them ───
 // Creates General Admission event_sections with realistic pricing for all
 // catalog events that have a venue but no sections yet. This makes them purchasable.
