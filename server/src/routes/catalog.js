@@ -611,46 +611,75 @@ function extractEventsFromText(text, venue, sourceUrl) {
       })[0];
 
     if (bestArtist) {
-      // Post-process: strip trailing day names, truncate concatenated lineups
+      // Post-process: strip trailing day names (full and abbreviated), months, venue fragments
       let cleanName = bestArtist
-        .replace(/\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/i, '')
-        .replace(/\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s*$/i, '')
-        .replace(/\s+Termin(al)?$/i, '')
+        .replace(/\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun)\b.*$/i, '')
+        .replace(/\s+(January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b.*$/i, '')
+        .replace(/\s+Termin(al)?\b.*$/i, '')
+        .replace(/\s+Presents?\b.*$/i, '')
         .trim();
 
-      // Skip if artist name matches the venue name
-      if (venue?.name && cleanName.toLowerCase() === venue.name.toLowerCase()) {
-        continue;
+      // Strip leading tour/event prefixes
+      cleanName = cleanName
+        .replace(/^(?:Tour|Light Tour|Victory Garden Tour|SURFILMUSIC Tour|Anniversary Tour)\s+/i, '')
+        .replace(/^(?:An Evening (?:With|At))\s+/i, '')
+        .trim();
+
+      // Separate co-headliners: split on "with", keep headliner, store opener
+      let opener = null;
+      const withSplit = cleanName.split(/\s+(?:with|w\/)\s+/i);
+      if (withSplit.length > 1) {
+        cleanName = withSplit[0].trim();
+        opener = withSplit.slice(1).join(', ').trim();
       }
 
-      // If name is too long (>50 chars), it's likely a concatenated lineup — take first artist
-      if (cleanName.length > 50) {
-        // Try to split on common delimiters
-        const splits = cleanName.split(/\s+(?:with|and|&|feat\.?|ft\.?|w\/|,)\s+/i);
-        if (splits.length > 1) {
-          cleanName = splits[0].trim();
-        } else {
-          // Take first 3-4 words as the headliner
-          const words = cleanName.split(/\s+/);
-          cleanName = words.slice(0, 4).join(' ');
+      // Skip if artist name matches the venue name (or is contained in it)
+      if (venue?.name) {
+        const venueLower = venue.name.toLowerCase();
+        const artistLower = cleanName.toLowerCase();
+        if (artistLower === venueLower || venueLower.includes(artistLower) || artistLower.includes(venueLower)) {
+          continue;
         }
       }
 
+      // If name is still too long (>40 chars), likely concatenated lineup — take first artist
+      if (cleanName.length > 40) {
+        // Try to split on common delimiters
+        const splits = cleanName.split(/\s+(?:and|&|feat\.?|ft\.?|,)\s+/i);
+        if (splits.length > 1) {
+          // First part is headliner, rest are openers
+          if (!opener) opener = splits.slice(1).join(', ').trim();
+          cleanName = splits[0].trim();
+        } else {
+          // Take first 3 words as the headliner
+          const words = cleanName.split(/\s+/);
+          cleanName = words.slice(0, 3).join(' ');
+        }
+      }
+
+      // Final cleanup — strip any remaining trailing noise
+      cleanName = cleanName
+        .replace(/\s+[A-Z]$/, '')  // Single trailing capital letter
+        .replace(/\s+\d+$/, '')     // Trailing numbers
+        .replace(/\s+Bay\s+wit.*$/i, '') // Partial words
+        .trim();
+
       // Skip generic/noisy extractions
       if (cleanName.length <= 3) continue;
-      if (/^(over on|info|newsletter|seating|full live|constellation|presents)/i.test(cleanName)) continue;
+      if (/^(over on|info|newsletter|seating|full live|constellation|presents|parx casino|KEND)/i.test(cleanName)) continue;
 
       events.push({
         artist_name: cleanName,
-        title: `${cleanName} live`,
+        title: `${cleanName}${opener ? ` with ${opener}` : ''} live`,
         event_date: dm.date,
         start_time: startTime,
+        opener: opener || null,
         venue_name: venue?.name || null,
         city: venue?.city || null,
         state: venue?.state || null,
         source: 'venue_calendar',
         source_url: sourceUrl,
-        confidence: 0.6, // Pattern-matched, not AI-verified
+        confidence: 0.65,
       });
     }
   }
