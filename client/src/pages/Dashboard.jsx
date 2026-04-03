@@ -217,7 +217,7 @@ function Dashboard({ user, onNavigate }) {
         </div>
         <div className="hidden md:flex items-center gap-2 bg-white/5 border border-white/10 rounded-lg px-4 py-2">
           <GuitarIcon size={18} className="text-accent" />
-          <span className="text-xs text-gray-400 italic">Your music collection is a memoir</span>
+          <span className="text-xs text-gray-400 italic">Open Music Lover</span>
         </div>
       </div>
 

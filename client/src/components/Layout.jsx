@@ -238,6 +238,44 @@ function HeaderWidget({ type, widgetData }) {
   );
 }
 
+const TAGLINES = [
+  'Your music collection is a memoir',
+  'Every album tells a chapter of your life',
+  'The soundtrack to who you are',
+  'Face value. Fair access. Real fans.',
+  'Music is the autobiography you write with your ears',
+  'Where every ticket tells a story',
+  'Built by music lovers, for music lovers',
+  'The songs you keep define the life you lead',
+];
+
+function RollingTagline() {
+  const [index, setIndex] = useState(0);
+  const [fade, setFade] = useState(true);
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setFade(false);
+      setTimeout(() => {
+        setIndex(prev => (prev + 1) % TAGLINES.length);
+        setFade(true);
+      }, 600);
+    }, 6000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <div className="px-6 py-1.5 border-t border-white/5 overflow-hidden">
+      <p
+        className="text-center text-xs italic transition-opacity duration-500"
+        style={{ color: 'rgba(148, 163, 184, 0.6)', opacity: fade ? 1 : 0 }}
+      >
+        {TAGLINES[index]}
+      </p>
+    </div>
+  );
+}
+
 function Layout({ currentPage, onNavigate, user, onLogout, children }) {
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [widgetKey, setWidgetKey] = useState(0);
@@ -394,6 +432,9 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
               <NotificationBell onNavigate={onNavigate} />
             </div>
           </div>
+
+          {/* Rolling tagline */}
+          <RollingTagline />
 
           {/* Widget ticker row */}
           <div key={widgetKey} className="px-6 py-2 border-t border-white/5 flex items-center gap-6 overflow-hidden">
