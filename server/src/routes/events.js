@@ -190,6 +190,125 @@ router.post('/', async (req, res) => {
   }
 });
 
+// GET /api/events/:id/pricing — transparent price breakdown for an event
+router.get('/:id/pricing', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const sectionsRes = await query(
+      `SELECT es.*, vs.name AS section_name, vs.section_type, vs.capacity AS section_capacity
+       FROM oml_event_sections es
+       JOIN oml_venue_sections vs ON vs.id = es.venue_section_id
+       WHERE es.event_id = $1 AND es.status = 'available'
+       ORDER BY es.price ASC`,
+      [id]
+    );
+
+    const breakdown = sectionsRes.rows.map(s => {
+      const price = parseFloat(s.price);
+      const omlFee = Math.min(Math.round(price * 0.07 * 100) / 100, 15.00);
+      const tmComparison = Math.round(price * 1.28 * 100) / 100;
+      return {
+        section_id: s.id,
+        section_name: s.section_name,
+        section_type: s.section_type,
+        listed_price: price,
+        oml_service_fee: omlFee,
+        artist_venue_receives: Math.round((price - omlFee) * 100) / 100,
+        ticketmaster_would_charge: tmComparison,
+        you_save: Math.round((tmComparison - price) * 100) / 100,
+        available: s.available,
+      };
+    });
+
+    res.json({
+      event_id: parseInt(id),
+      fee_philosophy: "What you see is what you pay. Our 7% service fee is already included in the listed price. No hidden fees. No surprises.",
+      breakdown,
+    });
+  } catch (err) {
+    console.error('Error getting pricing:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// POST /api/events/:id/waitlist — join waitlist for sold-out show
+router.post('/:id/waitlist', async (req, res) => {
+  try {
+    const eventId = req.params.id;
+    const userId = req.user.id;
+    const { event_section_id, quantity } = req.body;
+
+    // Check if already on waitlist
+    const existing = await query(
+      'SELECT id FROM oml_waitlist WHERE user_id = $1 AND event_id = $2 AND status = $3',
+      [userId, eventId, 'waiting']
+    );
+    if (existing.rows.length > 0) {
+      return res.status(400).json({ error: 'Already on waitlist for this event' });
+    }
+
+    // Get position
+    const posRes = await query(
+      'SELECT COALESCE(MAX(position), 0) + 1 AS next_pos FROM oml_waitlist WHERE event_id = $1',
+      [eventId]
+    );
+    const position = posRes.rows[0].next_pos;
+
+    const result = await query(
+      `INSERT INTO oml_waitlist (user_id, event_id, event_section_id, quantity, position)
+       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
+      [userId, eventId, event_section_id || null, quantity || 2, position]
+    );
+
+    res.status(201).json({ ...result.rows[0], message: `You're #${position} on the waitlist` });
+  } catch (err) {
+    console.error('Error joining waitlist:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// GET /api/events/:id/waitlist — check waitlist status
+router.get('/:id/waitlist', async (req, res) => {
+  try {
+    const eventId = req.params.id;
+    const userId = req.user.id;
+
+    const myPos = await query(
+      "SELECT * FROM oml_waitlist WHERE user_id = $1 AND event_id = $2 AND status IN ('waiting', 'offered')",
+      [userId, eventId]
+    );
+
+    const totalWaiting = await query(
+      "SELECT COUNT(*) as count FROM oml_waitlist WHERE event_id = $1 AND status = 'waiting'",
+      [eventId]
+    );
+
+    res.json({
+      on_waitlist: myPos.rows.length > 0,
+      my_position: myPos.rows[0]?.position || null,
+      my_status: myPos.rows[0]?.status || null,
+      total_waiting: parseInt(totalWaiting.rows[0].count),
+    });
+  } catch (err) {
+    console.error('Error checking waitlist:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// DELETE /api/events/:id/waitlist — leave waitlist
+router.delete('/:id/waitlist', async (req, res) => {
+  try {
+    await query(
+      "UPDATE oml_waitlist SET status = 'cancelled' WHERE user_id = $1 AND event_id = $2 AND status = 'waiting'",
+      [req.user.id, req.params.id]
+    );
+    res.json({ message: 'Removed from waitlist' });
+  } catch (err) {
+    console.error('Error leaving waitlist:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // POST /api/events/:id/purchase — buy tickets
 router.post('/:id/purchase', async (req, res) => {
   try {
@@ -228,8 +347,12 @@ router.post('/:id/purchase', async (req, res) => {
     const confirmationCode = 'OML-' + Math.random().toString(36).substring(2, 8).toUpperCase();
 
     const priceEach = parseFloat(section.price);
-    const feesEach = parseFloat(section.fees) || Math.round(priceEach * 0.10 * 100) / 100;
-    const total = (priceEach + feesEach) * quantity;
+    // OML transparent fee model: 7% service fee, capped at $15, INCLUDED in listed price
+    const omlServiceFee = Math.min(Math.round(priceEach * 0.07 * 100) / 100, 15.00);
+    const feesEach = 0; // No additional fees — fee is included in face value
+    const artistVenueShare = Math.round((priceEach - omlServiceFee) * 100) / 100;
+    const ticketmasterComparison = Math.round(priceEach * 1.28 * 100) / 100;
+    const total = priceEach * quantity; // All-in price, no surprise fees
 
     // Create order
     const orderRes = await query(
@@ -265,6 +388,18 @@ router.post('/:id/purchase', async (req, res) => {
         venue_city: section.venue_city,
         venue_state: section.venue_state,
         section_name: section.section_name,
+      },
+      price_breakdown: {
+        face_value: priceEach,
+        oml_service_fee: omlServiceFee,
+        venue_fee: 0,
+        processing_fee: 0,
+        total_per_ticket: priceEach,
+        artist_venue_share: artistVenueShare,
+        ticketmaster_comparison: ticketmasterComparison,
+        you_saved: Math.round((ticketmasterComparison - priceEach) * quantity * 100) / 100,
+        quantity: quantity,
+        total: total,
       },
     });
   } catch (err) {

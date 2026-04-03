@@ -265,7 +265,7 @@ function Tickets() {
             <TicketCheck className="w-8 h-8 text-accent" />
             Tickets
           </h2>
-          <p className="text-gray-400 mt-1">Your concert stubs, ticket exchange, and live music scrapbook</p>
+          <p className="text-gray-400 mt-1">Face value tickets. No hidden fees. No scalpers. Your music, your way.</p>
         </div>
         <div className="flex gap-3">
           <button
@@ -347,12 +347,12 @@ function Tickets() {
           </div>
 
           {/* Callout */}
-          <div className="bg-accent/10 border border-accent/20 rounded-lg p-3 flex items-center gap-3">
-            <Zap className="w-5 h-5 text-accent flex-shrink-0" />
+          <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-3 flex items-center gap-3">
+            <Check className="w-5 h-5 text-green-400 flex-shrink-0" />
             <p className="text-sm text-gray-300">
               {showMode === 'recommended' && forYouEvents.length > 0
-                ? 'Showing events from artists in your collection. Face value only — no markups, no scalpers.'
-                : 'Browse all upcoming events. Face value only — no markups, no scalpers.'
+                ? <><span className="text-green-400 font-medium">Personalized for you.</span> Shows from artists in your collection. What you see is what you pay — no hidden fees, no dynamic pricing.</>
+                : <><span className="text-green-400 font-medium">All-in pricing.</span> Every price includes all fees. No surprises at checkout. Save ~28% vs Ticketmaster.</>
               }
             </p>
           </div>
@@ -530,9 +530,7 @@ function Tickets() {
                       </div>
                       <div className="text-right">
                         <span className="text-xl font-bold text-accent">${parseFloat(section.price).toFixed(0)}</span>
-                        {parseFloat(section.fees) > 0 && (
-                          <p className="text-xs text-gray-500">+${parseFloat(section.fees).toFixed(0)} fee</p>
-                        )}
+                        <p className="text-xs text-green-400">all-in, no hidden fees</p>
                       </div>
                     </div>
                     {!isSoldOut && (
@@ -573,18 +571,58 @@ function Tickets() {
                 </div>
               </div>
 
-              <div className="border-t border-white/10 pt-3 space-y-1 text-sm">
+              <div className="border-t border-white/10 pt-3 space-y-2 text-sm">
+                {/* OML Transparent Pricing */}
                 <div className="flex justify-between text-gray-400">
                   <span>{ticketQty} × ${parseFloat(selectedSection.price).toFixed(0)}</span>
                   <span>${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}</span>
                 </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>Service fees</span>
-                  <span>${(parseFloat(selectedSection.fees || selectedSection.price * 0.10) * ticketQty).toFixed(0)}</span>
+                <div className="flex justify-between text-green-400 text-xs">
+                  <span>Hidden fees</span>
+                  <span>$0</span>
                 </div>
                 <div className="flex justify-between text-white font-bold text-lg pt-2 border-t border-white/10">
                   <span>Total</span>
-                  <span>${((parseFloat(selectedSection.price) + parseFloat(selectedSection.fees || selectedSection.price * 0.10)) * ticketQty).toFixed(0)}</span>
+                  <span>${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}</span>
+                </div>
+
+                {/* Where Your Money Goes */}
+                <div className="mt-3 pt-3 border-t border-white/10">
+                  <p className="text-xs text-gray-500 uppercase tracking-wider mb-2">Where your money goes</p>
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Artist & Venue</span>
+                      <span className="text-white">${(parseFloat(selectedSection.price) * 0.93 * ticketQty).toFixed(0)} <span className="text-gray-500">(93%)</span></span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">OML Service</span>
+                      <span className="text-white">${Math.min(parseFloat(selectedSection.price) * 0.07, 15).toFixed(0) * ticketQty} <span className="text-gray-500">(7%, max $15)</span></span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Processing fee</span>
+                      <span className="text-green-400">$0</span>
+                    </div>
+                    <div className="flex justify-between text-xs">
+                      <span className="text-gray-400">Facility fee</span>
+                      <span className="text-green-400">$0</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Ticketmaster Comparison */}
+                <div className="mt-3 pt-3 border-t border-dashed border-warm/30 bg-warm/5 -mx-5 px-5 py-3 rounded-b-xl">
+                  <div className="flex items-center gap-2 mb-2">
+                    <DollarSign className="w-4 h-4 text-warm" />
+                    <span className="text-xs font-semibold text-warm uppercase tracking-wider">You're saving money</span>
+                  </div>
+                  <div className="flex justify-between text-sm">
+                    <span className="text-gray-400">This would cost on Ticketmaster</span>
+                    <span className="text-gray-400 line-through">${Math.round(parseFloat(selectedSection.price) * 1.28 * ticketQty)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-bold mt-1">
+                    <span className="text-warm">You save with OML</span>
+                    <span className="text-warm">${Math.round(parseFloat(selectedSection.price) * 0.28 * ticketQty)}</span>
+                  </div>
                 </div>
               </div>
 
@@ -593,9 +631,11 @@ function Tickets() {
                 className="w-full mt-4 py-3 bg-accent hover:bg-accent/80 text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 text-lg"
               >
                 <ShoppingCart className="w-5 h-5" />
-                Get Tickets
+                Get Tickets — ${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}
               </button>
-              <p className="text-center text-xs text-gray-500 mt-2">Face value only. No markups. Equitable distribution.</p>
+              <p className="text-center text-xs text-green-400 mt-2 flex items-center justify-center gap-1">
+                <Check className="w-3 h-3" /> All-in price. No hidden fees. No dynamic pricing. Face value only.
+              </p>
             </div>
           )}
 
@@ -642,13 +682,25 @@ function Tickets() {
                 <span>{selectedSection.section_name} × {ticketQty}</span>
                 <span>${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}</span>
               </div>
-              <div className="flex justify-between text-gray-400">
+              <div className="flex justify-between text-green-400 text-xs">
                 <span>Service fees</span>
-                <span>${(parseFloat(selectedSection.fees || selectedSection.price * 0.10) * ticketQty).toFixed(0)}</span>
+                <span>Included</span>
+              </div>
+              <div className="flex justify-between text-green-400 text-xs">
+                <span>Facility fees</span>
+                <span>$0</span>
+              </div>
+              <div className="flex justify-between text-green-400 text-xs">
+                <span>Order processing</span>
+                <span>$0</span>
               </div>
               <div className="flex justify-between text-white font-bold text-lg pt-2 border-t border-white/10">
                 <span>Total</span>
-                <span>${((parseFloat(selectedSection.price) + parseFloat(selectedSection.fees || selectedSection.price * 0.10)) * ticketQty).toFixed(0)}</span>
+                <span>${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}</span>
+              </div>
+              <div className="bg-warm/5 border border-warm/20 rounded-lg p-3 mt-2">
+                <p className="text-xs text-warm font-semibold">Saving ${Math.round(parseFloat(selectedSection.price) * 0.28 * ticketQty)} vs Ticketmaster</p>
+                <p className="text-xs text-gray-500 mt-0.5">Their price: ~$<span className="line-through">{Math.round(parseFloat(selectedSection.price) * 1.28 * ticketQty)}</span> (with ~28% in hidden fees)</p>
               </div>
             </div>
           </div>
@@ -680,9 +732,9 @@ function Tickets() {
             className="w-full py-4 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 text-lg"
           >
             <CreditCard className="w-5 h-5" />
-            Complete Purchase — ${((parseFloat(selectedSection.price) + parseFloat(selectedSection.fees || selectedSection.price * 0.10)) * ticketQty).toFixed(0)}
+            Complete Purchase — ${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}
           </button>
-          <p className="text-center text-xs text-gray-500">Your payment is secured. Tickets will be delivered as mobile e-tickets.</p>
+          <p className="text-center text-xs text-gray-500 mt-1">Your tickets. Face value. No surprises.</p>
         </div>
       )}
 
@@ -694,6 +746,12 @@ function Tickets() {
           </div>
           <h2 className="text-3xl font-bold text-white">You're Going!</h2>
           <p className="text-gray-400">Your tickets have been confirmed</p>
+          <div className="inline-flex items-center gap-2 bg-warm/10 border border-warm/20 rounded-full px-4 py-2">
+            <DollarSign className="w-4 h-4 text-warm" />
+            <span className="text-sm text-warm font-medium">
+              You saved ${lastOrder?.price_breakdown ? lastOrder.price_breakdown.you_saved.toFixed(0) : Math.round((lastOrder?.order?.total || 0) * 0.28)} vs Ticketmaster
+            </span>
+          </div>
 
           <div className="bg-gradient-to-br from-accent/10 to-secondary/10 border border-accent/20 rounded-2xl p-6 text-left relative overflow-hidden">
             <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-full -translate-y-8 translate-x-8" />

@@ -226,6 +226,22 @@ export async function initDb() {
         UNIQUE(user_id, event_date)
       )
     `);
+    // ─── Waitlist: users waiting for sold-out events ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_waitlist (
+        id SERIAL PRIMARY KEY,
+        user_id INTEGER REFERENCES oml_users(id),
+        event_id INTEGER REFERENCES oml_events(id),
+        event_section_id INTEGER REFERENCES oml_event_sections(id),
+        quantity INTEGER DEFAULT 2 CHECK (quantity >= 1 AND quantity <= 4),
+        status VARCHAR(20) DEFAULT 'waiting' CHECK (status IN ('waiting', 'offered', 'purchased', 'expired', 'cancelled')),
+        position INTEGER,
+        notified_at TIMESTAMP,
+        expires_at TIMESTAMP,
+        created_at TIMESTAMP DEFAULT NOW(),
+        UNIQUE(user_id, event_id)
+      )
+    `);
     // ─── Tracks: Song-level data for albums ───
     await query(`
       CREATE TABLE IF NOT EXISTS oml_tracks (
