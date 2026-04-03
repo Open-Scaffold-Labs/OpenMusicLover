@@ -61,7 +61,7 @@ function generateSlug(name) {
 // ════════════════════════════════════════════════════════════════
 
 // ─── GET /api/artist-catalog/genres/list — List genre taxonomy ───
-router.get('/genres/list', async (req, res) => {
+router.get('/genres', async (req, res) => {
   try {
     const topResult = await query(`
       SELECT
@@ -153,7 +153,7 @@ router.post('/enrich-batch', async (req, res) => {
 
     const result = await query(`
       SELECT id, name FROM oml_catalog_artists
-      WHERE enrichment_status = 'pending'
+      WHERE enrichment_status IN ('pending', 'partial')
       ORDER BY created_at ASC
       LIMIT $1
     `, [limit]);
@@ -281,10 +281,10 @@ router.post('/sounddna', async (req, res) => {
 
     const candidatesResult = await query(`
       SELECT
-        ca.id, ca.name, ca.image_url AS "imageUrl",
-        ca.genre_tags AS "genreTags",
-        ca.primary_genre AS "primaryGenre",
-        ca.collector_count AS "collectorCount"
+        ca.id, ca.name, ca.image_url,
+        ca.genre_tags,
+        ca.primary_genre,
+        ca.collector_count
       FROM oml_catalog_artists ca
       WHERE ca.id != ALL($1::int[])
     `, [inputIds]);
@@ -292,13 +292,13 @@ router.post('/sounddna', async (req, res) => {
     const scored = [];
 
     for (const candidate of candidatesResult.rows) {
-      if (!candidate.genreTags) continue;
+      if (!candidate.genre_tags) continue;
 
-      const sharedTags = candidate.genreTags.filter(tag =>
+      const shared = candidate.genre_tags.filter(tag =>
         allGenreTags.has(tag)
       );
 
-      if (sharedTags.length < 2) continue;
+      if (shared.length < 2) continue;
 
       const simResult = await query(`
         SELECT AVG(similarity_score) as avg_score FROM oml_similar_artists
@@ -307,16 +307,16 @@ router.post('/sounddna', async (req, res) => {
 
       const simScore = simResult.rows[0]?.avg_score || 0;
 
-      let score = (sharedTags.length * 2) + simScore;
-      if (candidate.collectorCount > 10) {
+      let score = (shared.length * 2) + simScore;
+      if (candidate.collector_count > 10) {
         score += 0.5;
       }
 
       scored.push({
         ...candidate,
-        sharedTags,
+        shared_tags: shared,
         score,
-        reason: `Shares your love of ${sharedTags.slice(0, 2).join(', ')}`,
+        reason: `Shares your love of ${shared.slice(0, 2).join(', ')}`,
       });
     }
 
@@ -325,7 +325,7 @@ router.post('/sounddna', async (req, res) => {
       .slice(0, limit)
       .map(({ score, ...rest }) => rest);
 
-    res.json({ recommendations, sharedTags: Array.from(allGenreTags) });
+    res.json({ recommendations, shared_tags: Array.from(allGenreTags) });
   } catch (error) {
     console.error('Error in SoundDNA:', error);
     res.status(500).json({ error: 'Failed to generate recommendations' });
@@ -351,10 +351,10 @@ router.get('/sounddna/quick/:artistId', async (req, res) => {
 
     const similarResult = await query(`
       SELECT
-        sa.id, sa.name, sa.image_url AS "imageUrl",
-        sa.primary_genre AS "primaryGenre",
-        sa.genre_tags AS "genreTags",
-        s.similarity_score AS "similarityScore"
+        sa.id, sa.name, sa.image_url,
+        sa.primary_genre,
+        sa.genre_tags,
+        s.similarity_score
       FROM oml_similar_artists s
       JOIN oml_catalog_artists sa ON sa.id = s.similar_artist_id
       WHERE s.artist_id = $1
@@ -363,12 +363,12 @@ router.get('/sounddna/quick/:artistId', async (req, res) => {
     `, [artistId]);
 
     const recommendations = similarResult.rows.map(rec => {
-      const sharedTags = (rec.genreTags || []).filter(tag => genreTags.includes(tag));
+      const shared = (rec.genre_tags || []).filter(tag => genreTags.includes(tag));
       return {
         ...rec,
-        sharedTags,
-        reason: sharedTags.length > 0
-          ? `Shares your love of ${sharedTags.slice(0, 2).join(', ')}`
+        shared_tags: shared,
+        reason: shared.length > 0
+          ? `Shares your love of ${shared.slice(0, 2).join(', ')}`
           : 'Similar artist',
       };
     });
@@ -389,14 +389,12 @@ router.get('/', async (req, res) => {
 
     let sql = `
       SELECT
-        ca.id, ca.name, ca.slug, ca.image_url AS "imageUrl",
-        ca.primary_genre AS "primaryGenre", ca.secondary_genre AS "secondaryGenre",
-        ca.genre_tags AS "genreTags",
-        ca.collector_count AS "collectorCount",
-        ca.story_count AS "storyCount",
-        ca.concert_count AS "concertCount",
-        ca.avg_rating AS "avgRating",
-        ca.created_at AS "createdAt", ca.updated_at AS "updatedAt"
+        ca.id, ca.name, ca.slug, ca.image_url,
+        ca.bio, ca.primary_genre, ca.secondary_genre,
+        ca.genre_tags, ca.origin_city, ca.origin_country, ca.years_active,
+        ca.collector_count, ca.story_count, ca.concert_count,
+        ca.avg_rating, ca.enrichment_status,
+        ca.created_at, ca.updated_at
       FROM oml_catalog_artists ca
       WHERE 1=1
     `;
@@ -437,12 +435,7 @@ router.get('/', async (req, res) => {
 
     const result = await query(sql, params);
 
-    res.json({
-      artists: result.rows,
-      limit: parseInt(limit),
-      offset: parseInt(offset),
-      count: result.rows.length,
-    });
+    res.json({ data: result.rows });
   } catch (error) {
     console.error('Error browsing artist catalog:', error);
     res.status(500).json({ error: 'Failed to browse catalog' });
@@ -473,7 +466,7 @@ router.get('/:idOrSlug', async (req, res) => {
     const artist = result.rows[0];
 
     const genresResult = await query(`
-      SELECT g.id, g.name, g.slug, ag.is_primary AS "isPrimary"
+      SELECT g.id, g.name, g.slug, ag.is_primary
       FROM oml_artist_genres ag
       JOIN oml_genres g ON g.id = ag.genre_id
       WHERE ag.catalog_artist_id = $1
@@ -482,9 +475,8 @@ router.get('/:idOrSlug', async (req, res) => {
 
     const similarResult = await query(`
       SELECT
-        sa.id, sa.name, sa.image_url AS "imageUrl",
-        sa.primary_genre AS "primaryGenre",
-        s.similarity_score AS "similarityScore", s.source
+        sa.id, sa.name, sa.image_url, sa.primary_genre,
+        s.similarity_score, s.source
       FROM oml_similar_artists s
       JOIN oml_catalog_artists sa ON sa.id = s.similar_artist_id
       WHERE s.artist_id = $1
@@ -494,9 +486,9 @@ router.get('/:idOrSlug', async (req, res) => {
 
     const eventsResult = await query(`
       SELECT
-        e.id, e.title, e.artist_name AS "artistName",
-        e.event_date AS "eventDate", e.start_time AS "startTime",
-        v.name AS "venueName", v.city AS "venueCity", v.state AS "venueState"
+        e.id, e.title, e.artist_name,
+        e.event_date, e.start_time,
+        v.name AS venue_name, v.city AS venue_city, v.state AS venue_state
       FROM oml_events e
       LEFT JOIN oml_venues v ON v.id = e.venue_id
       WHERE (e.catalog_artist_id = $1 OR e.artist_name = $2)
@@ -508,8 +500,8 @@ router.get('/:idOrSlug', async (req, res) => {
     const response = {
       ...artist,
       genres: genresResult.rows,
-      similarArtists: similarResult.rows,
-      upcomingEvents: eventsResult.rows,
+      similar_artists: similarResult.rows,
+      upcoming_events: eventsResult.rows,
     };
 
     res.json(response);
