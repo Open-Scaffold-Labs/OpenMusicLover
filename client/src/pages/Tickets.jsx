@@ -146,13 +146,28 @@ function Tickets() {
     fetchEvents();
   }, []);
 
-  // Search filtering — filter local events, or switch to search mode
+  // Search filtering — debounced live search via Ticketmaster, fallback to local filter
   useEffect(() => {
     if (!eventSearch.trim()) {
       setShowMode('recommended');
-    } else {
-      setShowMode('search');
+      return;
     }
+    setShowMode('search');
+
+    // Debounce live search
+    if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
+    searchTimeoutRef.current = setTimeout(async () => {
+      try {
+        const res = await get(`/events/search/live?q=${encodeURIComponent(eventSearch.trim())}`);
+        const liveResults = Array.isArray(res) ? res : res.data || [];
+        if (liveResults.length > 0) {
+          setAllEvents(liveResults);
+        }
+      } catch (err) {
+        // Live search unavailable — local filter still works on allEvents
+        console.log('Live search unavailable, using local filter');
+      }
+    }, 500);
   }, [eventSearch]);
 
   // Save ticket extras to localStorage
@@ -186,8 +201,8 @@ function Tickets() {
 
   // Event helpers
   const handleSelectEvent = async (evt) => {
-    // Live Bandsintown events → open detail view with external ticket links
-    if (evt.source === 'bandsintown') {
+    // Live events (Ticketmaster/Bandsintown) → detail view with external ticket links
+    if (evt.source === 'ticketmaster' || evt.source === 'bandsintown') {
       setSelectedEvent({
         ...evt,
         sections: [], // No internal sections for live events
@@ -616,7 +631,9 @@ function Tickets() {
                         <p className="text-sm text-gray-400 truncate">{evt.title}</p>
                       </div>
                       <div className="text-right flex-shrink-0 ml-2">
-                        {evt.source === 'bandsintown' ? (
+                        {(evt.source === 'ticketmaster' || evt.source === 'bandsintown') && hasPrice ? (
+                          <p className="text-accent font-bold">from ${Math.round(parseFloat(evt.min_price))}</p>
+                        ) : (evt.source === 'ticketmaster' || evt.source === 'bandsintown') ? (
                           <span className="text-accent font-medium text-sm flex items-center gap-1">
                             <ExternalLink className="w-3 h-3" /> See tickets
                           </span>
@@ -716,15 +733,23 @@ function Tickets() {
           </div>
 
           {/* Bandsintown Live Event — External Ticket Links */}
-          {selectedEvent.source === 'bandsintown' && (
+          {(selectedEvent.source === 'ticketmaster' || selectedEvent.source === 'bandsintown') && (
             <div className="space-y-4">
               <div className="bg-accent/10 border border-accent/30 rounded-xl p-5">
                 <div className="flex items-center gap-2 mb-3">
                   <ExternalLink className="w-5 h-5 text-accent" />
                   <h3 className="text-lg font-semibold text-white">Get Tickets</h3>
                 </div>
+                {selectedEvent.min_price && (
+                  <p className="text-2xl font-bold text-accent mb-2">
+                    from ${Math.round(parseFloat(selectedEvent.min_price))}
+                    {selectedEvent.max_price && selectedEvent.max_price !== selectedEvent.min_price && (
+                      <span className="text-lg text-gray-400 font-normal"> – ${Math.round(parseFloat(selectedEvent.max_price))}</span>
+                    )}
+                  </p>
+                )}
                 <p className="text-sm text-gray-300 mb-4">
-                  This is a live event from Bandsintown. Tickets are available through the artist's official channels.
+                  Live event — tickets available through official channels.
                 </p>
                 {selectedEvent.offers && selectedEvent.offers.length > 0 ? (
                   <div className="space-y-2">
@@ -741,15 +766,15 @@ function Tickets() {
                       </a>
                     ))}
                   </div>
-                ) : selectedEvent.bandsintown_url ? (
+                ) : (selectedEvent.ticket_url || selectedEvent.bandsintown_url) ? (
                   <a
-                    href={selectedEvent.bandsintown_url}
+                    href={selectedEvent.ticket_url || selectedEvent.bandsintown_url}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-flex items-center gap-2 bg-accent hover:bg-accent/80 text-white font-semibold px-6 py-3 rounded-lg transition-all"
                   >
                     <TicketCheck className="w-5 h-5" />
-                    View on Bandsintown
+                    Get Tickets
                     <ExternalLink className="w-4 h-4 ml-1" />
                   </a>
                 ) : null}
