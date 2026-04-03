@@ -108,7 +108,8 @@ export async function initDb() {
         thumbnail_url TEXT,
         caption TEXT,
         artifact_date DATE,
-        created_at TIMESTAMPTZ DEFAULT NOW()
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
     // Create connections table
@@ -465,6 +466,10 @@ export async function initDb() {
     `);
 
     // ─── Migrations: add columns that may be missing on existing DBs ───
+    await query(`
+      ALTER TABLE oml_artifacts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
+    `).catch(() => {});
+
     await query(`
       ALTER TABLE oml_albums ADD COLUMN IF NOT EXISTS back_cover_url TEXT
     `).catch(() => {});
