@@ -659,6 +659,13 @@ export async function initDb() {
       ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS catalog_artist_id INT REFERENCES oml_catalog_artists(id)
     `).catch(() => {});
 
+    // Migrations: add community submission / verification columns
+    await query(`ALTER TABLE oml_catalog_artists ADD COLUMN IF NOT EXISTS submitted_by INT`).catch(() => {});
+    await query(`ALTER TABLE oml_catalog_artists ADD COLUMN IF NOT EXISTS submission_reason TEXT`).catch(() => {});
+    await query(`ALTER TABLE oml_catalog_artists ADD COLUMN IF NOT EXISTS verification_status VARCHAR(20) DEFAULT 'verified'`).catch(() => {});
+    await query(`ALTER TABLE oml_catalog_artists ADD COLUMN IF NOT EXISTS verification_score INT DEFAULT 0`).catch(() => {});
+    await query(`ALTER TABLE oml_catalog_artists ADD COLUMN IF NOT EXISTS verification_notes JSONB DEFAULT '[]'`).catch(() => {});
+
     console.log('Database tables initialized successfully');
   } catch (err) {
     console.error('Error initializing database:', err);

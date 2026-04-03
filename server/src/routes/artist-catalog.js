@@ -606,6 +606,243 @@ router.get('/crawl-status', async (req, res) => {
   }
 });
 
+// ─── POST /api/artist-catalog/submit — Community artist submission with verification ───
+// Any logged-in user can submit an artist. System auto-verifies via iTunes + Wikipedia.
+// If verification fails, submission goes to admin review queue.
+router.post('/submit', async (req, res) => {
+  try {
+    const { name, reason } = req.body;
+
+    if (!name || name.trim().length < 2) {
+      return res.status(400).json({ error: 'Artist name is required (min 2 characters)' });
+    }
+
+    const cleanName = name.trim();
+
+    // Check if already in catalog
+    const existing = await query(
+      'SELECT id, name, enrichment_status FROM oml_catalog_artists WHERE LOWER(name) = LOWER($1)',
+      [cleanName]
+    );
+
+    if (existing.rows.length > 0) {
+      return res.json({
+        status: 'already_exists',
+        artist: existing.rows[0],
+        message: `${existing.rows[0].name} is already in the Catalog of Authority.`,
+      });
+    }
+
+    // Auto-verification: check iTunes and Wikipedia
+    let verificationScore = 0;
+    let verificationNotes = [];
+    let imageUrl = null;
+    let bio = null;
+    let wikipediaUrl = null;
+    let primaryGenre = null;
+    let genreTags = [];
+
+    // Check 1: iTunes presence (has music released)
+    try {
+      const itunesRes = await fetch(
+        `https://itunes.apple.com/search?term=${encodeURIComponent(cleanName)}&entity=musicArtist&limit=5`
+      );
+      if (itunesRes.ok) {
+        const itunesData = await itunesRes.json();
+        const exactMatch = (itunesData.results || []).find(
+          r => r.artistName?.toLowerCase() === cleanName.toLowerCase()
+        );
+        if (exactMatch) {
+          verificationScore += 40;
+          verificationNotes.push('Found on iTunes');
+          primaryGenre = exactMatch.primaryGenreName || null;
+        } else if (itunesData.results?.length > 0) {
+          // Partial match — similar name exists
+          verificationScore += 15;
+          verificationNotes.push('Similar name found on iTunes');
+        }
+      }
+    } catch (e) { /* iTunes check failed, continue */ }
+
+    // Check 2: Wikipedia presence (notable enough for an article)
+    try {
+      const wikiResult = await fetchWikipediaBio(cleanName);
+      if (wikiResult.bio) {
+        verificationScore += 40;
+        verificationNotes.push('Has Wikipedia article');
+        bio = wikiResult.bio;
+        wikipediaUrl = wikiResult.url;
+        imageUrl = wikiResult.image;
+      }
+    } catch (e) { /* Wikipedia check failed, continue */ }
+
+    // Check 3: iTunes image
+    if (!imageUrl) {
+      try {
+        imageUrl = await fetchArtistImage(cleanName);
+        if (imageUrl) {
+          verificationScore += 10;
+          verificationNotes.push('Has album artwork');
+        }
+      } catch (e) { /* Image check failed */ }
+    }
+
+    // Check 4: Genre tags
+    try {
+      const genreResult = await fetchArtistGenre(cleanName);
+      if (genreResult.genre) primaryGenre = primaryGenre || genreResult.genre;
+      genreTags = genreResult.tags || [];
+      if (genreTags.length > 0) {
+        verificationScore += 10;
+        verificationNotes.push(`${genreTags.length} genre tags found`);
+      }
+    } catch (e) { /* Genre check failed */ }
+
+    // Determine verification status
+    // 50+ = auto-verified (found on iTunes OR Wikipedia)
+    // 15-49 = needs review (partial evidence)
+    // 0-14 = flagged (no evidence found)
+    let verificationStatus;
+    if (verificationScore >= 50) {
+      verificationStatus = 'verified';
+    } else if (verificationScore >= 15) {
+      verificationStatus = 'review';
+    } else {
+      verificationStatus = 'flagged';
+    }
+
+    const slug = generateSlug(cleanName);
+    const enrichmentStatus = verificationScore >= 50 ? 'complete' : 'pending';
+
+    const insertResult = await query(`
+      INSERT INTO oml_catalog_artists (
+        name, slug, bio, bio_source, wikipedia_url, image_url,
+        primary_genre, genre_tags, enrichment_status,
+        submitted_by, submission_reason, verification_status, verification_score,
+        verification_notes, created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6,
+        $7, $8::jsonb, $9,
+        $10, $11, $12, $13,
+        $14, NOW(), NOW()
+      )
+      RETURNING id, name, verification_status, verification_score
+    `, [
+      cleanName, slug, bio, bio ? 'wikipedia' : null, wikipediaUrl, imageUrl,
+      primaryGenre, JSON.stringify(genreTags), enrichmentStatus,
+      req.user?.id || null, reason || null, verificationStatus, verificationScore,
+      JSON.stringify(verificationNotes),
+    ]);
+
+    const newArtist = insertResult.rows[0];
+
+    const messages = {
+      verified: `${cleanName} has been verified and added to the Catalog of Authority!`,
+      review: `${cleanName} has been submitted and is pending admin review. We found some evidence but want to double-check.`,
+      flagged: `${cleanName} has been submitted but couldn't be verified automatically. An admin will review it.`,
+    };
+
+    res.json({
+      status: verificationStatus,
+      artist: newArtist,
+      verification: {
+        score: verificationScore,
+        notes: verificationNotes,
+      },
+      message: messages[verificationStatus],
+    });
+  } catch (error) {
+    console.error('Error submitting artist:', error);
+    res.status(500).json({ error: 'Failed to submit artist', detail: error.message });
+  }
+});
+
+// ─── GET /api/artist-catalog/review-queue — Admin review queue for submissions ───
+router.get('/review-queue', async (req, res) => {
+  try {
+    if (req.user?.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const result = await query(`
+      SELECT
+        ca.id, ca.name, ca.slug, ca.image_url, ca.primary_genre,
+        ca.verification_status, ca.verification_score, ca.verification_notes,
+        ca.submitted_by, ca.submission_reason, ca.created_at,
+        u.username as submitted_by_name
+      FROM oml_catalog_artists ca
+      LEFT JOIN oml_users u ON u.id = ca.submitted_by
+      WHERE ca.verification_status IN ('review', 'flagged')
+      ORDER BY ca.created_at DESC
+    `);
+
+    res.json({ queue: result.rows, count: result.rows.length });
+  } catch (error) {
+    console.error('Error fetching review queue:', error);
+    res.status(500).json({ error: 'Failed to fetch review queue' });
+  }
+});
+
+// ─── POST /api/artist-catalog/review/:id — Admin approve/reject submission ───
+router.post('/review/:id', async (req, res) => {
+  try {
+    if (req.user?.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const { id } = req.params;
+    const { action } = req.body; // 'approve' or 'reject'
+
+    if (!['approve', 'reject'].includes(action)) {
+      return res.status(400).json({ error: 'Action must be "approve" or "reject"' });
+    }
+
+    if (action === 'approve') {
+      // Approve and enrich
+      const artist = await query('SELECT * FROM oml_catalog_artists WHERE id = $1', [id]);
+      if (artist.rows.length === 0) return res.status(404).json({ error: 'Artist not found' });
+
+      const a = artist.rows[0];
+
+      // If not already enriched, do it now
+      if (a.enrichment_status !== 'complete') {
+        const { bio, url, image } = await fetchWikipediaBio(a.name);
+        let imageUrl = image || a.image_url;
+        if (!imageUrl) imageUrl = await fetchArtistImage(a.name);
+        const { genre, tags } = await fetchArtistGenre(a.name);
+
+        await query(`
+          UPDATE oml_catalog_artists SET
+            bio = COALESCE($2, bio),
+            wikipedia_url = COALESCE($3, wikipedia_url),
+            image_url = COALESCE($4, image_url),
+            primary_genre = COALESCE($5, primary_genre),
+            genre_tags = CASE WHEN $6::jsonb != '[]'::jsonb THEN $6::jsonb ELSE genre_tags END,
+            enrichment_status = 'complete',
+            verification_status = 'verified',
+            last_enriched = NOW(),
+            updated_at = NOW()
+          WHERE id = $1
+        `, [id, bio, url, imageUrl, genre, JSON.stringify(tags)]);
+      } else {
+        await query(
+          `UPDATE oml_catalog_artists SET verification_status = 'verified', updated_at = NOW() WHERE id = $1`,
+          [id]
+        );
+      }
+
+      res.json({ status: 'approved', message: 'Artist approved and added to the Catalog of Authority.' });
+    } else {
+      // Reject — remove from catalog
+      await query('DELETE FROM oml_catalog_artists WHERE id = $1', [id]);
+      res.json({ status: 'rejected', message: 'Submission rejected and removed.' });
+    }
+  } catch (error) {
+    console.error('Error reviewing submission:', error);
+    res.status(500).json({ error: 'Failed to review submission' });
+  }
+});
+
 // ─── POST /api/artist-catalog/sounddna — AI Discovery Engine ───
 router.post('/sounddna', async (req, res) => {
   try {
