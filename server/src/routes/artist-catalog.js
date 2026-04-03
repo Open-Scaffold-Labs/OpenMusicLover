@@ -483,6 +483,244 @@ router.get('/sounddna/quick/:artistId', async (req, res) => {
   }
 });
 
+// ═══════════════════════════════════════════════════════════════════
+// SCOUTLIGHT: Venue-focused artist discovery
+// ═══════════════════════════════════════════════════════════════════
+
+// ─── POST /api/artist-catalog/scoutlight — Main ScoutLight engine ───
+router.post('/scoutlight', async (req, res) => {
+  try {
+    const {
+      venue_id,
+      genre_focus = null,
+      capacity_match = true,
+      emerging_only = true,
+      limit = 10,
+    } = req.body;
+
+    if (!venue_id) {
+      return res.status(400).json({ error: 'venue_id is required' });
+    }
+
+    // 1. Fetch venue details
+    const venueResult = await query(
+      'SELECT id, name, capacity, venue_type, city, state FROM oml_venues WHERE id = $1',
+      [venue_id]
+    );
+
+    if (venueResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Venue not found' });
+    }
+
+    const venue = venueResult.rows[0];
+
+    // 2. Find all past events at this venue and collect genres
+    const eventsResult = await query(`
+      SELECT DISTINCT
+        e.catalog_artist_id,
+        ca.id, ca.name, ca.primary_genre, ca.genre_tags,
+        ca.collector_count, ca.image_url, ca.bio
+      FROM oml_events e
+      LEFT JOIN oml_catalog_artists ca ON ca.id = e.catalog_artist_id
+      WHERE e.venue_id = $1
+        AND ca.id IS NOT NULL
+        AND ca.genre_tags IS NOT NULL
+      ORDER BY e.event_date DESC
+    `, [venue_id]);
+
+    // Collect venue DNA: genre tags from historical artists
+    const venueDnaMap = new Map(); // genre -> count
+    const historicalArtistIds = new Set();
+
+    for (const event of eventsResult.rows) {
+      historicalArtistIds.add(event.id);
+      if (event.genre_tags && Array.isArray(event.genre_tags)) {
+        for (const tag of event.genre_tags) {
+          venueDnaMap.set(tag, (venueDnaMap.get(tag) || 0) + 1);
+        }
+      }
+    }
+
+    const venueDna = Array.from(venueDnaMap.keys());
+
+    // 3. Query candidates: artists matching venue DNA
+    if (venueDna.length === 0) {
+      return res.json({
+        venue: {
+          id: venue.id,
+          name: venue.name,
+          capacity: venue.capacity,
+          city: venue.city,
+        },
+        venue_dna: [],
+        recommendations: [],
+      });
+    }
+
+    // Build query for matching artists
+    let sql = `
+      SELECT
+        ca.id, ca.name, ca.image_url, ca.primary_genre,
+        ca.genre_tags, ca.collector_count, ca.bio,
+        ca.origin_city, ca.origin_country
+      FROM oml_catalog_artists ca
+      WHERE
+        ca.id != ALL($1::int[])
+        AND ca.genre_tags != '[]'::jsonb
+    `;
+    const params = [Array.from(historicalArtistIds)];
+
+    // Filter by venue DNA overlap
+    params.push(venueDna);
+    sql += ` AND ca.genre_tags::jsonb ?| $${params.length}::text[]`;
+
+    // Apply capacity matching
+    if (capacity_match) {
+      const capacityTier = venue.capacity < 500 ? 'small'
+        : venue.capacity < 2000 ? 'mid'
+        : 'large';
+
+      if (capacityTier === 'small') {
+        // Small venues: prefer indie/emerging artists
+        params.push(30);
+        sql += ` AND (ca.collector_count < $${params.length} OR ca.collector_count IS NULL)`;
+      } else if (capacityTier === 'mid') {
+        // Mid-tier: mix of emerging and established
+        // No strict filter, let scoring handle it
+      } else {
+        // Large venues: prefer established artists
+        params.push(50);
+        sql += ` AND (ca.collector_count >= $${params.length} OR ca.collector_count IS NULL)`;
+      }
+    }
+
+    // Apply emerging filter
+    if (emerging_only) {
+      params.push(20);
+      sql += ` AND (ca.collector_count < $${params.length} OR ca.collector_count IS NULL)`;
+    }
+
+    // Optional genre focus override
+    if (genre_focus) {
+      params.push(genre_focus);
+      sql += ` AND (ca.genre_tags::text ILIKE '%' || $${params.length} || '%')`;
+    }
+
+    const candidatesResult = await query(sql, params);
+
+    // 4. Score candidates
+    const scored = [];
+
+    for (const candidate of candidatesResult.rows) {
+      const sharedGenres = (candidate.genre_tags || [])
+        .filter(tag => venueDna.includes(tag));
+
+      if (sharedGenres.length === 0) continue;
+
+      // Scoring: shared genres × 2 + emerging bonus + location bonus
+      let fitScore = (sharedGenres.length * 2);
+      const isEmerging = !candidate.collector_count || candidate.collector_count < 20;
+
+      if (isEmerging) fitScore += 2;
+      if (candidate.origin_city === venue.city) fitScore += 1;
+
+      scored.push({
+        id: candidate.id,
+        name: candidate.name,
+        image_url: candidate.image_url,
+        primary_genre: candidate.primary_genre,
+        genre_tags: candidate.genre_tags,
+        collector_count: candidate.collector_count,
+        bio: candidate.bio,
+        is_emerging: isEmerging,
+        match_reasons: [
+          `Matches your ${sharedGenres.slice(0, 2).join(' + ')} profile`,
+          ...(isEmerging ? ['Emerging artist'] : []),
+          ...(candidate.origin_city === venue.city ? ['Based in your region'] : []),
+        ],
+        fit_score: fitScore,
+      });
+    }
+
+    // 5. Sort by fit score and return top N
+    const recommendations = scored
+      .sort((a, b) => b.fit_score - a.fit_score)
+      .slice(0, parseInt(limit));
+
+    res.json({
+      venue: {
+        id: venue.id,
+        name: venue.name,
+        capacity: venue.capacity,
+        city: venue.city,
+      },
+      venue_dna: venueDna,
+      recommendations,
+    });
+  } catch (error) {
+    console.error('Error in ScoutLight:', error);
+    res.status(500).json({ error: 'Failed to run ScoutLight' });
+  }
+});
+
+// ─── GET /api/artist-catalog/scoutlight/trending — Trending/rising artists ───
+router.get('/scoutlight/trending', async (req, res) => {
+  try {
+    const result = await query(`
+      SELECT
+        id, name, image_url, primary_genre, genre_tags,
+        collector_count, bio, enrichment_status
+      FROM oml_catalog_artists
+      WHERE enrichment_status = 'complete'
+      ORDER BY created_at DESC
+      LIMIT 20
+    `);
+
+    res.json(result.rows);
+  } catch (error) {
+    console.error('Error fetching trending artists:', error);
+    res.status(500).json({ error: 'Failed to fetch trending artists' });
+  }
+});
+
+// ─── GET /api/artist-catalog/scoutlight/genres/:venueId — Venue DNA breakdown ───
+router.get('/scoutlight/genres/:venueId', async (req, res) => {
+  try {
+    const { venueId } = req.params;
+
+    const result = await query(`
+      SELECT
+        ca.genre_tags,
+        COUNT(e.id) as event_count
+      FROM oml_events e
+      LEFT JOIN oml_catalog_artists ca ON ca.id = e.catalog_artist_id
+      WHERE e.venue_id = $1 AND ca.id IS NOT NULL
+      GROUP BY ca.genre_tags
+    `, [venueId]);
+
+    // Flatten genre tags and count occurrences
+    const genreMap = new Map();
+
+    for (const row of result.rows) {
+      if (row.genre_tags && Array.isArray(row.genre_tags)) {
+        for (const genre of row.genre_tags) {
+          genreMap.set(genre, (genreMap.get(genre) || 0) + (row.event_count || 1));
+        }
+      }
+    }
+
+    // Sort by frequency
+    const breakdown = Array.from(genreMap.entries())
+      .map(([genre, count]) => ({ genre, count }))
+      .sort((a, b) => b.count - a.count);
+
+    res.json(breakdown);
+  } catch (error) {
+    console.error('Error fetching venue DNA:', error);
+    res.status(500).json({ error: 'Failed to fetch venue DNA' });
+  }
+});
+
 // ─── GET /api/artist-catalog — Browse all artists with filtering ───
 router.get('/', async (req, res) => {
   try {
