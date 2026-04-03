@@ -31,6 +31,7 @@ import spotifyRouter from '../server/src/routes/spotify.js';
 import feedRouter from '../server/src/routes/feed.js';
 import catalogRouter from '../server/src/routes/catalog.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
+import { seedUSVenues } from '../server/src/seeds/us-venues.js';
 
 dotenv.config();
 
@@ -68,6 +69,7 @@ function ensureDb() {
       await seedUsers();
       await seedDemoData().catch(e => console.error('Seed error:', e));
       await seedVenuesAndEvents().catch(e => console.error('Venue seed error:', e));
+      await seedUSVenues().catch(e => console.error('US venue seed error:', e));
       console.log('DB initialized');
     })();
   }

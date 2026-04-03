@@ -34,6 +34,7 @@ import spotifyRouter from './routes/spotify.js';
 import feedRouter from './routes/feed.js';
 import catalogRouter from './routes/catalog.js';
 import { seedVenuesAndEvents } from './seeds/venues-events.js';
+import { seedUSVenues } from './seeds/us-venues.js';
 
 dotenv.config();
 
@@ -236,6 +237,7 @@ async function start() {
     // Background seeding (non-blocking), then backfill cover art
     seedDemoData()
       .then(() => seedVenuesAndEvents())
+      .then(() => seedUSVenues())
       .then(() => {
         console.log('Seed complete — starting cover art backfill...');
         return backfillCoverArt(query);
