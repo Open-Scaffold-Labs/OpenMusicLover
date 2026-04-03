@@ -606,6 +606,36 @@ function Tickets() {
             </div>
           </div>
 
+          {/* Demand Indicator */}
+          {(() => {
+            const sections = selectedEvent.sections || [];
+            const totalCap = sections.reduce((s, sec) => s + (parseInt(sec.section_capacity) || 0), 0);
+            const totalAvail = sections.reduce((s, sec) => s + (parseInt(sec.available) || 0), 0);
+            if (totalCap === 0) return null;
+            const pctSold = Math.round(((totalCap - totalAvail) / totalCap) * 100);
+            const demandLabel = pctSold >= 90 ? 'Extremely High' : pctSold >= 70 ? 'High' : pctSold >= 40 ? 'Moderate' : 'Available';
+            const demandColor = pctSold >= 90 ? 'text-red-400' : pctSold >= 70 ? 'text-warm' : pctSold >= 40 ? 'text-accent' : 'text-green-400';
+            const barColor = pctSold >= 90 ? 'bg-red-400' : pctSold >= 70 ? 'bg-warm' : pctSold >= 40 ? 'bg-accent' : 'bg-green-400';
+            return (
+              <div className="bg-white/5 border border-white/10 rounded-xl p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <div className="flex items-center gap-2">
+                    <Zap className="w-4 h-4 text-warm" />
+                    <span className="text-sm text-white font-medium">Demand</span>
+                  </div>
+                  <span className={`text-sm font-semibold ${demandColor}`}>{demandLabel}</span>
+                </div>
+                <div className="w-full bg-white/10 rounded-full h-2">
+                  <div className={`h-2 rounded-full transition-all ${barColor}`} style={{ width: `${pctSold}%` }} />
+                </div>
+                <div className="flex justify-between mt-1.5 text-xs text-gray-500">
+                  <span>{pctSold}% sold</span>
+                  <span>{totalAvail.toLocaleString()} tickets left</span>
+                </div>
+              </div>
+            );
+          })()}
+
           {/* Section Selection */}
           <div>
             <h3 className="text-xl font-bold text-white mb-3 flex items-center gap-2">
@@ -1109,6 +1139,18 @@ function Tickets() {
                     <div className="flex items-center gap-3 mt-3">
                       {order.doors_time && <span className="text-xs text-gray-500">Doors: {new Date('2000-01-01T' + order.doors_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>}
                       <span className="text-xs text-gray-500">Total: ${parseFloat(order.total).toFixed(0)}</span>
+                      {/* Countdown */}
+                      {(() => {
+                        const eventDate = safeDate(order.event_date);
+                        if (!eventDate) return null;
+                        const now = new Date();
+                        const diff = eventDate - now;
+                        if (diff <= 0) return <span className="text-xs text-green-400 font-medium">Today!</span>;
+                        const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+                        if (days === 0) return <span className="text-xs text-warm font-medium">Tomorrow!</span>;
+                        if (days <= 7) return <span className="text-xs text-accent font-medium">{days} day{days > 1 ? 's' : ''} away</span>;
+                        return <span className="text-xs text-gray-500">{days} days away</span>;
+                      })()}
                     </div>
                     {/* One-tap actions: Resale + Transfer */}
                     <div className="flex items-center gap-2 mt-3 pt-3 border-t border-white/10">
