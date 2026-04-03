@@ -558,6 +558,7 @@ router.post('/scoutlight', async (req, res) => {
     }
 
     // Build query for matching artists
+    const excludeIds = Array.from(historicalArtistIds);
     let sql = `
       SELECT
         ca.id, ca.name, ca.image_url, ca.primary_genre,
@@ -565,12 +566,18 @@ router.post('/scoutlight', async (req, res) => {
         ca.origin_city, ca.origin_country
       FROM oml_catalog_artists ca
       WHERE
-        ca.id != ALL($1::int[])
-        AND ca.genre_tags != '[]'::jsonb
+        ca.genre_tags IS NOT NULL
+        AND jsonb_array_length(ca.genre_tags) > 0
     `;
-    const params = [Array.from(historicalArtistIds)];
+    const params = [];
 
-    // Filter by venue DNA overlap using jsonb_array_elements_text for reliable matching
+    // Exclude artists already booked at this venue
+    if (excludeIds.length > 0) {
+      params.push(excludeIds);
+      sql += ` AND ca.id != ALL($${params.length}::int[])`;
+    }
+
+    // Filter by venue DNA overlap using genre_tags text matching
     params.push(venueDna);
     sql += ` AND EXISTS (
       SELECT 1 FROM jsonb_array_elements_text(ca.genre_tags) AS t(tag)
@@ -658,7 +665,7 @@ router.post('/scoutlight', async (req, res) => {
     });
   } catch (error) {
     console.error('Error in ScoutLight:', error);
-    res.status(500).json({ error: 'Failed to run ScoutLight' });
+    res.status(500).json({ error: 'Failed to run ScoutLight', detail: error.message });
   }
 });
 
