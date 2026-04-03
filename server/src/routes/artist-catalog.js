@@ -353,6 +353,259 @@ router.post('/seed-from-events', async (req, res) => {
   }
 });
 
+// ─── POST /api/artist-catalog/crawl-itunes — Discover artists from iTunes (admin only) ───
+// Crawls iTunes Search API by genre + letter prefixes to discover artists
+// Call per-genre to stay within serverless timeout: POST /crawl-itunes { genre: "rock" }
+// Or crawl all genres in sequence: POST /crawl-itunes { genre: "all" }
+router.post('/crawl-itunes', async (req, res) => {
+  try {
+    // Admin check
+    if (req.user?.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const { genre = 'all', letters = null, limit_per_search = 50 } = req.body;
+
+    // iTunes genre IDs mapped to our genre taxonomy
+    const itunesGenres = {
+      'rock': [21, 'Rock'],
+      'pop': [14, 'Pop'],
+      'hip-hop': [18, 'Hip-Hop/Rap'],
+      'country': [6, 'Country'],
+      'electronic': [7, 'Electronic'],
+      'r&b': [15, 'R&B/Soul'],
+      'jazz': [11, 'Jazz'],
+      'classical': [5, 'Classical'],
+      'metal': [1153, 'Metal'],
+      'folk': [1030, 'Singer/Songwriter'],
+      'latin': [12, 'Latin'],
+      'reggae': [24, 'Reggae'],
+      'blues': [2, 'Blues'],
+      'world': [19, 'World'],
+      'christian': [22, 'Christian & Gospel'],
+      'alternative': [20, 'Alternative'],
+      'indie': [50000064, 'Indie'],
+      'punk': [1071, 'Punk'],
+      'soul': [15, 'Soul'],
+      'funk': [1207, 'Funk'],
+    };
+
+    // Which genres to crawl
+    const genresToCrawl = genre === 'all'
+      ? Object.keys(itunesGenres)
+      : [genre.toLowerCase()];
+
+    // Letter prefixes for diverse search results
+    const searchLetters = letters
+      ? letters.split(',').map(l => l.trim())
+      : 'A,B,C,D,E,F,G,H,I,J,K,L,M,N,O,P,Q,R,S,T,U,V,W,X,Y,Z'.split(',');
+
+    const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+    let totalDiscovered = 0;
+    let totalCreated = 0;
+    let totalSkipped = 0;
+    const errors = [];
+    const genreResults = {};
+
+    for (const g of genresToCrawl) {
+      const genreInfo = itunesGenres[g];
+      if (!genreInfo) {
+        errors.push(`Unknown genre: ${g}`);
+        continue;
+      }
+
+      const [genreId, genreName] = genreInfo;
+      let genreCreated = 0;
+      let genreSkipped = 0;
+      const discoveredNames = new Set();
+
+      for (const letter of searchLetters) {
+        try {
+          // Search iTunes for artists in this genre starting with this letter
+          const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(letter)}&entity=musicArtist&genreId=${genreId}&limit=${limit_per_search}`;
+          const itunesRes = await fetch(searchUrl);
+
+          if (!itunesRes.ok) {
+            errors.push(`iTunes ${itunesRes.status} for genre=${g} letter=${letter}`);
+            await delay(1000);
+            continue;
+          }
+
+          const data = await itunesRes.json();
+          const artists = data.results || [];
+
+          for (const artist of artists) {
+            const name = artist.artistName?.trim();
+            if (!name || name.length < 2 || discoveredNames.has(name.toLowerCase())) continue;
+            discoveredNames.add(name.toLowerCase());
+            totalDiscovered++;
+
+            // Check if already in catalog
+            const existing = await query(
+              'SELECT id FROM oml_catalog_artists WHERE LOWER(name) = LOWER($1)',
+              [name]
+            );
+
+            if (existing.rows.length > 0) {
+              genreSkipped++;
+              totalSkipped++;
+              continue;
+            }
+
+            // Insert new artist
+            const slug = generateSlug(name);
+            const primaryGenre = artist.primaryGenreName || genreName;
+
+            await query(`
+              INSERT INTO oml_catalog_artists (name, slug, primary_genre, enrichment_status, created_at)
+              VALUES ($1, $2, $3, 'pending', NOW())
+              ON CONFLICT DO NOTHING
+            `, [name, slug, primaryGenre]);
+
+            genreCreated++;
+            totalCreated++;
+          }
+
+          // Rate limit: 200ms between searches
+          await delay(200);
+        } catch (err) {
+          errors.push(`Error crawling genre=${g} letter=${letter}: ${err.message}`);
+        }
+      }
+
+      genreResults[g] = { discovered: discoveredNames.size, created: genreCreated, skipped: genreSkipped };
+    }
+
+    res.json({
+      total_discovered: totalDiscovered,
+      total_created: totalCreated,
+      total_skipped: totalSkipped,
+      genres: genreResults,
+      errors: errors.length > 0 ? errors : undefined,
+    });
+  } catch (error) {
+    console.error('Error in iTunes crawl:', error);
+    res.status(500).json({ error: 'Failed to crawl iTunes', detail: error.message });
+  }
+});
+
+// ─── POST /api/artist-catalog/enrich-pending — Batch enrich pending artists ───
+// Enriches artists that were crawled but not yet enriched (bio, image, genre tags)
+// Processes in batches to stay within serverless timeout
+router.post('/enrich-pending', async (req, res) => {
+  try {
+    if (req.user?.role !== 'admin') {
+      return res.status(403).json({ error: 'Admin access required' });
+    }
+
+    const { batch_size = 20 } = req.body;
+    const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+
+    // Get pending artists
+    const pending = await query(`
+      SELECT id, name FROM oml_catalog_artists
+      WHERE enrichment_status = 'pending'
+      ORDER BY created_at ASC
+      LIMIT $1
+    `, [batch_size]);
+
+    let enriched = 0;
+    let failed = 0;
+    const results = [];
+
+    for (const artist of pending.rows) {
+      try {
+        // Fetch Wikipedia bio
+        const { bio, url, image } = await fetchWikipediaBio(artist.name);
+
+        // Fetch iTunes image if Wikipedia didn't have one
+        let imageUrl = image;
+        if (!imageUrl) {
+          imageUrl = await fetchArtistImage(artist.name);
+        }
+
+        // Fetch genre tags
+        const { genre, tags } = await fetchArtistGenre(artist.name);
+
+        await query(`
+          UPDATE oml_catalog_artists
+          SET
+            bio = COALESCE($2, bio),
+            bio_source = CASE WHEN $2 IS NOT NULL THEN 'wikipedia' ELSE bio_source END,
+            wikipedia_url = COALESCE($3, wikipedia_url),
+            image_url = COALESCE($4, image_url),
+            primary_genre = COALESCE($5, primary_genre),
+            genre_tags = CASE WHEN $6::jsonb != '[]'::jsonb THEN $6::jsonb ELSE genre_tags END,
+            enrichment_status = 'complete',
+            last_enriched = NOW(),
+            updated_at = NOW()
+          WHERE id = $1
+        `, [artist.id, bio, url, imageUrl, genre, JSON.stringify(tags)]);
+
+        enriched++;
+        results.push({ id: artist.id, name: artist.name, status: 'enriched', hasBio: !!bio, hasImage: !!imageUrl, tags: tags.length });
+
+        // Rate limit
+        await delay(300);
+      } catch (err) {
+        failed++;
+        results.push({ id: artist.id, name: artist.name, status: 'failed', error: err.message });
+
+        // Mark as failed so we don't retry endlessly
+        await query(
+          `UPDATE oml_catalog_artists SET enrichment_status = 'failed' WHERE id = $1`,
+          [artist.id]
+        );
+      }
+    }
+
+    // Count remaining
+    const remaining = await query(
+      `SELECT COUNT(*) as count FROM oml_catalog_artists WHERE enrichment_status = 'pending'`
+    );
+
+    res.json({
+      enriched,
+      failed,
+      remaining: parseInt(remaining.rows[0].count),
+      results,
+    });
+  } catch (error) {
+    console.error('Error enriching pending:', error);
+    res.status(500).json({ error: 'Failed to enrich pending artists', detail: error.message });
+  }
+});
+
+// ─── GET /api/artist-catalog/crawl-status — Check crawl/enrich progress ───
+router.get('/crawl-status', async (req, res) => {
+  try {
+    const stats = await query(`
+      SELECT
+        enrichment_status,
+        COUNT(*) as count
+      FROM oml_catalog_artists
+      GROUP BY enrichment_status
+      ORDER BY enrichment_status
+    `);
+
+    const total = await query('SELECT COUNT(*) as count FROM oml_catalog_artists');
+    const withBio = await query('SELECT COUNT(*) as count FROM oml_catalog_artists WHERE bio IS NOT NULL');
+    const withImage = await query('SELECT COUNT(*) as count FROM oml_catalog_artists WHERE image_url IS NOT NULL');
+    const withTags = await query("SELECT COUNT(*) as count FROM oml_catalog_artists WHERE genre_tags IS NOT NULL AND jsonb_array_length(genre_tags) > 0");
+
+    res.json({
+      total: parseInt(total.rows[0].count),
+      by_status: Object.fromEntries(stats.rows.map(r => [r.enrichment_status, parseInt(r.count)])),
+      with_bio: parseInt(withBio.rows[0].count),
+      with_image: parseInt(withImage.rows[0].count),
+      with_tags: parseInt(withTags.rows[0].count),
+    });
+  } catch (error) {
+    console.error('Error getting crawl status:', error);
+    res.status(500).json({ error: 'Failed to get crawl status' });
+  }
+});
+
 // ─── POST /api/artist-catalog/sounddna — AI Discovery Engine ───
 router.post('/sounddna', async (req, res) => {
   try {
