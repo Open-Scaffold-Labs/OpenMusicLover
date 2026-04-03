@@ -285,15 +285,14 @@ router.post('/backfill-sections', async (req, res) => {
   try {
     // Find all events that have a venue but NO event_sections
     const orphanEvents = await query(`
-      SELECT e.id, e.title, e.venue_id, e.price_min, e.price_max,
-             a.name AS artist_name, v.name AS venue_name, v.capacity
+      SELECT e.id, e.title, e.venue_id, e.artist_name,
+             v.name AS venue_name, v.capacity
       FROM oml_events e
-      LEFT JOIN oml_artists a ON e.artist_id = a.id
       LEFT JOIN oml_venues v ON e.venue_id = v.id
       LEFT JOIN oml_event_sections es ON es.event_id = e.id
       WHERE e.venue_id IS NOT NULL
         AND es.id IS NULL
-        AND e.is_cancelled = false
+        AND e.status != 'cancelled'
       ORDER BY e.event_date
     `);
 
@@ -306,16 +305,14 @@ router.post('/backfill-sections', async (req, res) => {
 
     for (const evt of orphanEvents.rows) {
       try {
-        // Determine pricing — use stored price_min or estimate from venue capacity
-        let basePrice = evt.price_min ? parseFloat(evt.price_min) : null;
-        if (!basePrice) {
-          const cap = evt.capacity || 500;
-          if (cap > 15000) basePrice = 89;       // arena/stadium
-          else if (cap > 5000) basePrice = 65;    // large theater/amphitheater
-          else if (cap > 2000) basePrice = 55;    // mid-size venue
-          else if (cap > 500) basePrice = 45;     // club/theater
-          else basePrice = 35;                     // small club
-        }
+        // Determine pricing based on venue capacity
+        const cap = evt.capacity || 500;
+        let basePrice;
+        if (cap > 15000) basePrice = 89;       // arena/stadium
+        else if (cap > 5000) basePrice = 65;    // large theater/amphitheater
+        else if (cap > 2000) basePrice = 55;    // mid-size venue
+        else if (cap > 500) basePrice = 45;     // club/theater
+        else basePrice = 35;                     // small club
 
         // Ensure venue has a GA standing section
         let gaSec = await query(
