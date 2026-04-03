@@ -30,9 +30,11 @@ import settingsRouter from '../server/src/routes/settings.js';
 import spotifyRouter from '../server/src/routes/spotify.js';
 import feedRouter from '../server/src/routes/feed.js';
 import catalogRouter from '../server/src/routes/catalog.js';
+import artistCatalogRouter from '../server/src/routes/artist-catalog.js';
 import paymentsRouter, { handleStripeWebhook } from '../server/src/routes/payments.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 import { seedUSVenues } from '../server/src/seeds/us-venues.js';
+import { seedGenreTaxonomy } from '../server/src/seeds/genres.js';
 
 dotenv.config();
 
@@ -74,6 +76,7 @@ function ensureDb() {
       await seedDemoData().catch(e => console.error('Seed error:', e));
       await seedVenuesAndEvents().catch(e => console.error('Venue seed error:', e));
       await seedUSVenues().catch(e => console.error('US venue seed error:', e));
+      await seedGenreTaxonomy().catch(e => console.error('Genre seed error:', e));
       console.log('DB initialized');
     })();
   }
@@ -164,6 +167,7 @@ app.use('/api/settings', authMiddleware, settingsRouter);
 app.use('/api/spotify', authMiddleware, spotifyRouter);
 app.use('/api/feed', authMiddleware, feedRouter);
 app.use('/api/catalog', authMiddleware, catalogRouter);
+app.use('/api/artist-catalog', authMiddleware, artistCatalogRouter);
 app.use('/api/payments', authMiddleware, paymentsRouter);
 
 // 404 handler
