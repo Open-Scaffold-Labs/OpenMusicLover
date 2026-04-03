@@ -1,9 +1,48 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { X, Send, ChevronDown } from 'lucide-react';
+import { X, Send } from 'lucide-react';
+
+// ─── Global animation styles (injected once into <head>) ───
+const BEACON_ANIM_ID = 'beacon-guitar-anims';
+function ensureAnimStyles() {
+  if (typeof document === 'undefined') return;
+  if (document.getElementById(BEACON_ANIM_ID)) return;
+  const style = document.createElement('style');
+  style.id = BEACON_ANIM_ID;
+  style.textContent = `
+    @keyframes bg-sway {
+      0%, 100% { transform: rotate(-5deg); }
+      50% { transform: rotate(5deg); }
+    }
+    @keyframes bg-strum1 {
+      0%, 100% { transform: translateX(0); }
+      25% { transform: translateX(-2px); }
+      75% { transform: translateX(2px); }
+    }
+    @keyframes bg-strum2 {
+      0%, 100% { transform: translateX(0); }
+      33% { transform: translateX(1.6px); }
+      66% { transform: translateX(-1.6px); }
+    }
+    @keyframes bg-strum3 {
+      0%, 100% { transform: translateX(0); }
+      20% { transform: translateX(-1.2px); }
+      80% { transform: translateX(1.2px); }
+    }
+    @keyframes bg-wave-expand {
+      0% { transform: scale(1); opacity: 0.7; }
+      100% { transform: scale(4.5); opacity: 0; }
+    }
+    @keyframes bg-wave-pulse {
+      0%, 100% { opacity: 0; transform: scaleX(0.8); }
+      50% { opacity: 0.35; transform: scaleX(1); }
+    }
+  `;
+  document.head.appendChild(style);
+}
 
 // ─── Apple-style Guitar SVG with playing strings and sound waves ───
 function BeaconGuitar({ size = 56 }) {
-  const id = React.useId ? React.useId() : 'bg';
+  useEffect(() => { ensureAnimStyles(); }, []);
 
   return (
     <svg
@@ -11,223 +50,156 @@ function BeaconGuitar({ size = 56 }) {
       height={size}
       viewBox="0 0 100 100"
       fill="none"
-      style={{ overflow: 'visible' }}
+      xmlns="http://www.w3.org/2000/svg"
     >
       <defs>
-        {/* Sunburst gradient — warm amber center to dark brown edges (Apple emoji style) */}
-        <radialGradient id={`${id}-body`} cx="50%" cy="45%" r="55%">
+        <radialGradient id="bg-grad-body" cx="50%" cy="45%" r="55%">
           <stop offset="0%" stopColor="#F5C34B" />
           <stop offset="35%" stopColor="#E8A020" />
           <stop offset="65%" stopColor="#C67A12" />
           <stop offset="100%" stopColor="#6B3A0A" />
         </radialGradient>
-        {/* Neck wood grain */}
-        <linearGradient id={`${id}-neck`} x1="0" y1="0" x2="1" y2="0">
+        <linearGradient id="bg-grad-neck" x1="0" y1="0" x2="1" y2="0">
           <stop offset="0%" stopColor="#D4A04A" />
           <stop offset="50%" stopColor="#E8B860" />
           <stop offset="100%" stopColor="#C89038" />
         </linearGradient>
-        {/* Sound hole depth */}
-        <radialGradient id={`${id}-hole`} cx="50%" cy="50%" r="50%">
+        <radialGradient id="bg-grad-hole" cx="50%" cy="50%" r="50%">
           <stop offset="0%" stopColor="#1a0a00" />
           <stop offset="100%" stopColor="#0d0500" />
         </radialGradient>
-        {/* String silver sheen */}
-        <linearGradient id={`${id}-str`} x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id="bg-grad-str" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0%" stopColor="#E8E0D0" />
           <stop offset="50%" stopColor="#F5F0E8" />
           <stop offset="100%" stopColor="#D0C8B8" />
         </linearGradient>
-        {/* Sound wave glow */}
-        <radialGradient id={`${id}-glow`} cx="50%" cy="50%" r="50%">
-          <stop offset="0%" stopColor="#F5C34B" stopOpacity="0.5" />
-          <stop offset="100%" stopColor="#F5C34B" stopOpacity="0" />
-        </radialGradient>
       </defs>
 
-      <style>{`
-        @keyframes ${id}-strum1 {
-          0%, 100% { transform: translateX(0); }
-          25% { transform: translateX(-1.8px); }
-          75% { transform: translateX(1.8px); }
-        }
-        @keyframes ${id}-strum2 {
-          0%, 100% { transform: translateX(0); }
-          33% { transform: translateX(1.4px); }
-          66% { transform: translateX(-1.4px); }
-        }
-        @keyframes ${id}-strum3 {
-          0%, 100% { transform: translateX(0); }
-          20% { transform: translateX(-1px); }
-          80% { transform: translateX(1px); }
-        }
-        @keyframes ${id}-wave1 {
-          0% { r: 8; opacity: 0.6; }
-          100% { r: 28; opacity: 0; }
-        }
-        @keyframes ${id}-wave2 {
-          0% { r: 8; opacity: 0.5; }
-          100% { r: 32; opacity: 0; }
-        }
-        @keyframes ${id}-wave3 {
-          0% { r: 8; opacity: 0.4; }
-          100% { r: 36; opacity: 0; }
-        }
-        @keyframes ${id}-wave4 {
-          0% { r: 8; opacity: 0.35; }
-          100% { r: 40; opacity: 0; }
-        }
-        @keyframes ${id}-pulse {
-          0%, 100% { opacity: 0.15; }
-          50% { opacity: 0.3; }
-        }
-      `}</style>
+      {/* === Whole guitar sways gently === */}
+      <g style={{
+        animation: 'bg-sway 3s ease-in-out infinite',
+        transformOrigin: '50px 45px',
+      }}>
 
-      {/* === Sound waves emanating from guitar body === */}
-      {/* These radiate outward from the sound hole area */}
-      <circle cx="50" cy="60" style={{
-        animation: `${id}-wave1 2s ease-out infinite`,
-        transformBox: 'fill-box', transformOrigin: 'center',
-      }} stroke="#F5C34B" strokeWidth="1" fill="none" opacity="0" />
-      <circle cx="50" cy="60" style={{
-        animation: `${id}-wave2 2s ease-out 0.5s infinite`,
-        transformBox: 'fill-box', transformOrigin: 'center',
-      }} stroke="#E8A020" strokeWidth="0.8" fill="none" opacity="0" />
-      <circle cx="50" cy="60" style={{
-        animation: `${id}-wave3 2s ease-out 1s infinite`,
-        transformBox: 'fill-box', transformOrigin: 'center',
-      }} stroke="#F5C34B" strokeWidth="0.6" fill="none" opacity="0" />
-      <circle cx="50" cy="60" style={{
-        animation: `${id}-wave4 2s ease-out 1.5s infinite`,
-        transformBox: 'fill-box', transformOrigin: 'center',
-      }} stroke="#E8A020" strokeWidth="0.5" fill="none" opacity="0" />
+        {/* === Sound wave rings expanding from sound hole === */}
+        {[0, 0.5, 1, 1.5].map((delay, i) => (
+          <circle key={`ring-${i}`} cx="50" cy="60" r="7"
+            stroke="#F5C34B" strokeWidth={1 - i * 0.15} fill="none"
+            style={{
+              animation: `bg-wave-expand 2s ease-out ${delay}s infinite`,
+              transformOrigin: '50px 60px',
+              opacity: 0,
+            }}
+          />
+        ))}
 
-      {/* Wavy audio lines — left side */}
-      <path d="M 22 50 Q 18 55, 22 60 Q 26 65, 22 70" stroke="#F5C34B" strokeWidth="1" fill="none" strokeLinecap="round" style={{
-        animation: `${id}-pulse 1.5s ease-in-out infinite`, opacity: 0.2,
-      }} />
-      <path d="M 17 48 Q 12 55, 17 62 Q 22 69, 17 76" stroke="#E8A020" strokeWidth="0.8" fill="none" strokeLinecap="round" style={{
-        animation: `${id}-pulse 1.5s ease-in-out 0.3s infinite`, opacity: 0.15,
-      }} />
-      <path d="M 13 46 Q 7 55, 13 64 Q 19 73, 13 80" stroke="#F5C34B" strokeWidth="0.6" fill="none" strokeLinecap="round" style={{
-        animation: `${id}-pulse 1.5s ease-in-out 0.6s infinite`, opacity: 0.1,
-      }} />
+        {/* === Wavy audio lines — left side === */}
+        {[
+          { d: 'M 23 50 Q 19 55, 23 60 Q 27 65, 23 70', delay: 0, w: 1.2 },
+          { d: 'M 18 47 Q 12 55, 18 63 Q 24 71, 18 78', delay: 0.4, w: 1 },
+          { d: 'M 13 45 Q 6 55, 13 65 Q 20 75, 13 82', delay: 0.8, w: 0.7 },
+        ].map((l, i) => (
+          <path key={`wl-${i}`} d={l.d} stroke="#F5C34B" strokeWidth={l.w} fill="none" strokeLinecap="round"
+            style={{
+              animation: `bg-wave-pulse 1.8s ease-in-out ${l.delay}s infinite`,
+              transformOrigin: '20px 60px',
+            }}
+          />
+        ))}
 
-      {/* Wavy audio lines — right side */}
-      <path d="M 78 50 Q 82 55, 78 60 Q 74 65, 78 70" stroke="#F5C34B" strokeWidth="1" fill="none" strokeLinecap="round" style={{
-        animation: `${id}-pulse 1.5s ease-in-out 0.2s infinite`, opacity: 0.2,
-      }} />
-      <path d="M 83 48 Q 88 55, 83 62 Q 78 69, 83 76" stroke="#E8A020" strokeWidth="0.8" fill="none" strokeLinecap="round" style={{
-        animation: `${id}-pulse 1.5s ease-in-out 0.5s infinite`, opacity: 0.15,
-      }} />
-      <path d="M 87 46 Q 93 55, 87 64 Q 81 73, 87 80" stroke="#F5C34B" strokeWidth="0.6" fill="none" strokeLinecap="round" style={{
-        animation: `${id}-pulse 1.5s ease-in-out 0.8s infinite`, opacity: 0.1,
-      }} />
+        {/* === Wavy audio lines — right side === */}
+        {[
+          { d: 'M 77 50 Q 81 55, 77 60 Q 73 65, 77 70', delay: 0.2, w: 1.2 },
+          { d: 'M 82 47 Q 88 55, 82 63 Q 76 71, 82 78', delay: 0.6, w: 1 },
+          { d: 'M 87 45 Q 94 55, 87 65 Q 80 75, 87 82', delay: 1.0, w: 0.7 },
+        ].map((l, i) => (
+          <path key={`wr-${i}`} d={l.d} stroke="#F5C34B" strokeWidth={l.w} fill="none" strokeLinecap="round"
+            style={{
+              animation: `bg-wave-pulse 1.8s ease-in-out ${l.delay}s infinite`,
+              transformOrigin: '80px 60px',
+            }}
+          />
+        ))}
 
-      {/* === Guitar body — Apple emoji inspired === */}
-      <g>
-        {/* Body shadow for depth */}
+        {/* === Guitar body === */}
+        {/* Shadow */}
         <path
           d="M 50 88 C 34 88, 26 78, 26 69 C 26 62, 31 58, 35 55.5 C 31 53, 27 48, 27 41 C 27 32, 35 26, 50 26 C 65 26, 73 32, 73 41 C 73 48, 69 53, 65 55.5 C 69 58, 74 62, 74 69 C 74 78, 66 88, 50 88 Z"
-          fill="rgba(0,0,0,0.3)"
-          transform="translate(1, 1)"
+          fill="rgba(0,0,0,0.3)" transform="translate(1, 1)"
         />
-        {/* Main body */}
+        {/* Main body — warm sunburst */}
         <path
           d="M 50 88 C 34 88, 26 78, 26 69 C 26 62, 31 58, 35 55.5 C 31 53, 27 48, 27 41 C 27 32, 35 26, 50 26 C 65 26, 73 32, 73 41 C 73 48, 69 53, 65 55.5 C 69 58, 74 62, 74 69 C 74 78, 66 88, 50 88 Z"
-          fill={`url(#${id}-body)`}
-          stroke="#4A2508"
-          strokeWidth="1.5"
+          fill="url(#bg-grad-body)" stroke="#4A2508" strokeWidth="1.5"
         />
-        {/* Body edge highlight (left) */}
-        <path
-          d="M 28 68 C 28 63, 32 59, 36 56.5"
-          stroke="rgba(255,255,255,0.15)" strokeWidth="1" fill="none" strokeLinecap="round"
-        />
-        {/* Binding — cream edge line */}
+        {/* Cream binding */}
         <path
           d="M 50 86 C 36 86, 28.5 77, 28.5 69 C 28.5 63, 32.5 59, 36 57 C 32.5 54.5, 29 49, 29 42 C 29 34, 36 28, 50 28 C 64 28, 71 34, 71 42 C 71 49, 67.5 54.5, 64 57 C 67.5 59, 71.5 63, 71.5 69 C 71.5 77, 64 86, 50 86 Z"
           stroke="#F5E8C8" strokeWidth="0.6" fill="none" opacity="0.5"
         />
+        {/* Highlight */}
+        <path d="M 28 68 C 28 63, 32 59, 36 56.5" stroke="rgba(255,255,255,0.15)" strokeWidth="1" fill="none" strokeLinecap="round" />
 
-        {/* Pickguard — dark tortoiseshell below sound hole */}
-        <path
-          d="M 40 63 Q 50 61, 55 64 Q 56 70, 55 76 Q 50 80, 42 78 Q 39 74, 40 63 Z"
-          fill="#3D1A04" opacity="0.35"
-        />
+        {/* Pickguard */}
+        <path d="M 40 63 Q 50 61, 55 64 Q 56 70, 55 76 Q 50 80, 42 78 Q 39 74, 40 63 Z" fill="#3D1A04" opacity="0.35" />
 
         {/* Sound hole */}
-        <circle cx="50" cy="60" r="8" fill={`url(#${id}-hole)`} />
-        {/* Rosette — ornate ring around sound hole */}
+        <circle cx="50" cy="60" r="8" fill="url(#bg-grad-hole)" />
+        {/* Rosette */}
         <circle cx="50" cy="60" r="9.5" stroke="#8B5E2F" strokeWidth="1.8" fill="none" />
         <circle cx="50" cy="60" r="10.5" stroke="#F5E8C8" strokeWidth="0.4" fill="none" opacity="0.6" />
         <circle cx="50" cy="60" r="8.5" stroke="#F5E8C8" strokeWidth="0.3" fill="none" opacity="0.4" />
-        {/* Rosette detail dots */}
         <circle cx="50" cy="60" r="10" stroke="#D4A04A" strokeWidth="0.3" strokeDasharray="1.2 1.8" fill="none" opacity="0.7" />
 
         {/* Bridge */}
         <rect x="44" y="74" width="12" height="2.5" rx="1" fill="#3D1A04" stroke="#2A1003" strokeWidth="0.5" />
-        {/* Bridge saddle */}
         <rect x="44.5" y="73.5" width="11" height="1" rx="0.5" fill="#F5E8C8" opacity="0.8" />
-        {/* Bridge pins */}
         {[45.5, 47.2, 48.9, 50.6, 52.3, 54].map((x, i) => (
-          <circle key={i} cx={x} cy="75.5" r="0.6" fill="#F5E8C8" opacity="0.7" />
+          <circle key={`bp-${i}`} cx={x} cy="75.5" r="0.6" fill="#F5E8C8" opacity="0.7" />
         ))}
 
-        {/* === Neck === */}
-        <rect x="46" y="8" width="8" height="20" rx="1.5"
-          fill={`url(#${id}-neck)`} stroke="#4A2508" strokeWidth="1.2" />
-        {/* Fretboard — darker overlay */}
+        {/* Neck */}
+        <rect x="46" y="8" width="8" height="20" rx="1.5" fill="url(#bg-grad-neck)" stroke="#4A2508" strokeWidth="1.2" />
         <rect x="46.5" y="8" width="7" height="19" rx="1" fill="#2A1505" opacity="0.6" />
-        {/* Frets */}
         {[11, 14, 17, 20, 23].map((y, i) => (
-          <line key={i} x1="46.8" y1={y} x2="53.2" y2={y} stroke="#C8B898" strokeWidth="0.5" opacity="0.6" />
+          <line key={`fr-${i}`} x1="46.8" y1={y} x2="53.2" y2={y} stroke="#C8B898" strokeWidth="0.5" opacity="0.6" />
         ))}
-        {/* Fret dots */}
         <circle cx="50" cy="15.5" r="0.7" fill="#F5E8C8" opacity="0.5" />
         <circle cx="50" cy="21.5" r="0.7" fill="#F5E8C8" opacity="0.5" />
 
-        {/* === Headstock === */}
-        <path
-          d="M 45 9 L 45 3 Q 45 0.5, 47 0.5 L 53 0.5 Q 55 0.5, 55 3 L 55 9"
-          fill={`url(#${id}-neck)`} stroke="#4A2508" strokeWidth="1.2"
-        />
-        {/* Headstock face */}
-        <path
-          d="M 45.5 8.5 L 45.5 3.5 Q 45.5 1.5, 47.5 1.5 L 52.5 1.5 Q 54.5 1.5, 54.5 3.5 L 54.5 8.5"
-          fill="#2A1505" opacity="0.5"
-        />
-        {/* Tuning pegs — left */}
-        <circle cx="43" cy="3" r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
-        <circle cx="43" cy="6" r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
-        <circle cx="43" cy="9" r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
-        {/* Tuning pegs — right */}
-        <circle cx="57" cy="3" r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
-        <circle cx="57" cy="6" r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
-        <circle cx="57" cy="9" r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
-        {/* Peg shafts */}
+        {/* Headstock */}
+        <path d="M 45 9 L 45 3 Q 45 0.5, 47 0.5 L 53 0.5 Q 55 0.5, 55 3 L 55 9" fill="url(#bg-grad-neck)" stroke="#4A2508" strokeWidth="1.2" />
+        <path d="M 45.5 8.5 L 45.5 3.5 Q 45.5 1.5, 47.5 1.5 L 52.5 1.5 Q 54.5 1.5, 54.5 3.5 L 54.5 8.5" fill="#2A1505" opacity="0.5" />
+        {/* Tuning pegs */}
         {[3, 6, 9].map(y => (
-          <React.Fragment key={y}>
+          <React.Fragment key={`tp-${y}`}>
+            <circle cx="43" cy={y} r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
+            <circle cx="57" cy={y} r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
             <line x1="44.5" y1={y} x2="46" y2={y} stroke="#888" strokeWidth="0.6" />
             <line x1="54" y1={y} x2="55.5" y2={y} stroke="#888" strokeWidth="0.6" />
           </React.Fragment>
         ))}
-        {/* Nut */}
         <rect x="46.5" y="9" width="7" height="1" rx="0.3" fill="#F5E8C8" opacity="0.8" />
 
-        {/* === Six strings — vibrating === */}
-        <line style={{ animation: `${id}-strum1 0.14s ease-in-out infinite`, transformBox: 'fill-box', transformOrigin: 'center' }}
-          x1="47.5" y1="2" x2="47.5" y2="74" stroke={`url(#${id}-str)`} strokeWidth="0.9" opacity="0.8" />
-        <line style={{ animation: `${id}-strum2 0.12s ease-in-out infinite`, transformBox: 'fill-box', transformOrigin: 'center' }}
-          x1="48.5" y1="2" x2="48.5" y2="74" stroke={`url(#${id}-str)`} strokeWidth="0.75" opacity="0.8" />
-        <line style={{ animation: `${id}-strum3 0.10s ease-in-out infinite`, transformBox: 'fill-box', transformOrigin: 'center' }}
-          x1="49.5" y1="2" x2="49.5" y2="74" stroke={`url(#${id}-str)`} strokeWidth="0.6" opacity="0.8" />
-        <line style={{ animation: `${id}-strum2 0.11s ease-in-out infinite`, transformBox: 'fill-box', transformOrigin: 'center' }}
-          x1="50.5" y1="2" x2="50.5" y2="74" stroke={`url(#${id}-str)`} strokeWidth="0.5" opacity="0.8" />
-        <line style={{ animation: `${id}-strum1 0.09s ease-in-out infinite`, transformBox: 'fill-box', transformOrigin: 'center' }}
-          x1="51.5" y1="2" x2="51.5" y2="74" stroke={`url(#${id}-str)`} strokeWidth="0.4" opacity="0.8" />
-        <line style={{ animation: `${id}-strum3 0.13s ease-in-out infinite`, transformBox: 'fill-box', transformOrigin: 'center' }}
-          x1="52.5" y1="2" x2="52.5" y2="74" stroke={`url(#${id}-str)`} strokeWidth="0.35" opacity="0.8" />
+        {/* === Six vibrating strings === */}
+        {[
+          { x: 47.5, w: 0.9, anim: 'bg-strum1', dur: '0.14s' },
+          { x: 48.5, w: 0.75, anim: 'bg-strum2', dur: '0.12s' },
+          { x: 49.5, w: 0.6, anim: 'bg-strum3', dur: '0.10s' },
+          { x: 50.5, w: 0.5, anim: 'bg-strum2', dur: '0.11s' },
+          { x: 51.5, w: 0.4, anim: 'bg-strum1', dur: '0.09s' },
+          { x: 52.5, w: 0.35, anim: 'bg-strum3', dur: '0.13s' },
+        ].map((s, i) => (
+          <line key={`s-${i}`}
+            x1={s.x} y1="2" x2={s.x} y2="74"
+            stroke="url(#bg-grad-str)" strokeWidth={s.w} opacity="0.85"
+            style={{
+              animation: `${s.anim} ${s.dur} ease-in-out infinite`,
+              transformOrigin: `${s.x}px 38px`,
+            }}
+          />
+        ))}
+
       </g>
     </svg>
   );
@@ -265,6 +237,7 @@ function Beacon() {
       inputRef.current.focus();
     }
   }, [isOpen]);
+
   const handleSend = async (text) => {
     const messageText = text || input.trim();
     if (!messageText) return;
@@ -274,7 +247,6 @@ function Beacon() {
     setInput('');
     setIsThinking(true);
 
-    // Simulate AI response with contextual replies
     setTimeout(() => {
       const response = generateResponse(messageText);
       setMessages((prev) => [...prev, { role: 'assistant', content: response }]);
@@ -291,15 +263,14 @@ function Beacon() {
 
   return (
     <>
-      {/* Floating Beacon Button — black circle with guitar + sound waves */}
+      {/* Floating Beacon — black circle, guitar with sound waves */}
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 z-50 w-16 h-16 bg-black rounded-full shadow-lg shadow-black/50 flex items-center justify-center hover:scale-105 transition-all border border-white/5"
-          style={{ overflow: 'hidden' }}
+          className="fixed bottom-6 right-6 z-50 w-16 h-16 bg-black rounded-full shadow-lg shadow-black/50 flex items-center justify-center hover:scale-110 transition-transform border border-white/5"
           title="Open Beacon"
         >
-          <BeaconGuitar size={52} />
+          <BeaconGuitar size={54} />
         </button>
       )}
       {/* Chat Drawer */}
@@ -353,11 +324,10 @@ function Beacon() {
                 </div>
               </div>
             )}
-
             <div ref={messagesEndRef} />
           </div>
 
-          {/* Suggestions (only show when few messages) */}
+          {/* Suggestions */}
           {messages.length <= 2 && !isThinking && (
             <div className="px-4 pb-2 flex flex-wrap gap-1.5">
               {BEACON_SUGGESTIONS.slice(0, 3).map((s) => (
@@ -397,6 +367,7 @@ function Beacon() {
     </>
   );
 }
+
 // ─── Contextual response generator ───
 function generateResponse(userMessage) {
   const msg = userMessage.toLowerCase();
@@ -404,50 +375,40 @@ function generateResponse(userMessage) {
   if (msg.includes('trust score') || msg.includes('trust')) {
     return "Your trust score is calculated from your concert history, stories written, connections, and successful ticket exchanges. The more active you are in the community, the higher your score climbs. Check the Exchange tab to see your current score and breakdown.";
   }
-
   if (msg.includes('ticket') || msg.includes('exchange') || msg.includes('find tickets')) {
     return "Head to the Tickets page and check the Exchange tab. You'll see available listings from the community, all at face value. Friends get priority in the queue. You can also post a 'wanted' listing if you're looking for something specific.";
   }
-
   if (msg.includes('community') || msg.includes('happening') || msg.includes("what's new")) {
     return "The community exchange is growing! Check the Tickets page for available listings from fellow music lovers. You can also visit your Connections to see who's in your circle and discover new people through shared music taste.";
   }
-
   if (msg.includes('similar') || msg.includes('recommend') || msg.includes('discover')) {
     return "Based on your collection, I'd suggest exploring the Discover page and checking out artists your connections are into. Your music taste is shaped by real experience, not algorithms. The best recommendations come from people who've been in the same rooms as you.";
   }
-
   if (msg.includes('concert') || msg.includes('show') || msg.includes('live')) {
     return "Your concert history is in the Collection page under Concerts. Each show is part of your story. You can also scan physical ticket stubs in the Tickets page to build your visual scrapbook.";
   }
   if (msg.includes('story') || msg.includes('stories') || msg.includes('write')) {
     return "Stories are the heart of OML. Head to the Collection page and check out Stories. You can write about discoveries, live shows, the people you've shared music with, or the places where the music found you.";
   }
-
   if (msg.includes('album') || msg.includes('collection') || msg.includes('vinyl')) {
     return "Your album collection lives in the Collection page. You can organize by artist, rate albums, and track formats. Every album has a place in your autobiographical timeline.";
   }
-
   if (msg.includes('hello') || msg.includes('hi') || msg.includes('hey')) {
     return "Hey! Good to see you. What can I help with today? I can guide you around OML, help with the ticket exchange, or just talk music.";
   }
-
   if (msg.includes('help') || msg.includes('what can you do')) {
     return "I can help with a bunch of things: navigating your collection, understanding the ticket exchange system, finding music through your connections, writing stories about your music journey, or just pointing you to the right page. What sounds good?";
   }
-
   if (msg.includes('face value') || msg.includes('scalp') || msg.includes('markup')) {
     return "Open Ticket enforces face-value-only pricing. No scalpers, no bots, no markups. The Equitable Distribution Engine limits purchases to 4 per event and 10 per day, and friends get priority. Everyone gets a fair shot.";
   }
 
-  // Default contextual response
   const defaults = [
     "That's interesting! You might want to check out the Collection page to dig deeper into your music history, or head to the Exchange if you're looking for tickets.",
     "Good question. The best way to explore that is through your Collection. Your music journey is all documented there, from discovery stories to concert memories.",
     "I'm still learning, but I'd suggest checking the relevant page. Your Dashboard has a quick overview, and each section goes deeper. What specifically are you looking for?",
     "I hear you. Music is personal, and OML is built around that idea. Every feature connects back to your real experience. Want me to point you somewhere specific?",
   ];
-
   return defaults[Math.floor(Math.random() * defaults.length)];
 }
 
