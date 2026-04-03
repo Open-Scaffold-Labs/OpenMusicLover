@@ -983,9 +983,26 @@ router.post('/cleanup', async (req, res) => {
       WHERE event_id NOT IN (SELECT id FROM oml_events)
     `);
 
+    let totalDeleted = result.rowCount;
+
+    // If aggressive mode, also remove ALL events with no image
+    // (if iTunes couldn't find them, they're not real music events)
+    if (req.body?.aggressive) {
+      const aggressiveResult = await query(`
+        DELETE FROM oml_events WHERE image_url IS NULL
+      `);
+      totalDeleted += aggressiveResult.rowCount;
+
+      // Clean up orphaned sections again
+      await query(`
+        DELETE FROM oml_event_sections
+        WHERE event_id NOT IN (SELECT id FROM oml_events)
+      `);
+    }
+
     res.json({
-      deleted: result.rowCount,
-      message: `Removed ${result.rowCount} junk events from bad web scraping`,
+      deleted: totalDeleted,
+      message: `Removed ${totalDeleted} junk events`,
     });
   } catch (err) {
     console.error('Cleanup error:', err);
