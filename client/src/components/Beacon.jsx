@@ -28,13 +28,23 @@ function ensureAnimStyles() {
       20% { transform: translateX(-1.2px); }
       80% { transform: translateX(1.2px); }
     }
-    @keyframes bg-wave-expand {
-      0% { transform: scale(1); opacity: 0.7; }
-      100% { transform: scale(4.5); opacity: 0; }
+    @keyframes bg-ring1 {
+      0% { r: 6; opacity: 0.8; stroke-width: 1.5; }
+      100% { r: 22; opacity: 0; stroke-width: 0.3; }
     }
-    @keyframes bg-wave-pulse {
-      0%, 100% { opacity: 0; transform: scaleX(0.8); }
-      50% { opacity: 0.35; transform: scaleX(1); }
+    @keyframes bg-ring2 {
+      0% { r: 6; opacity: 0.7; stroke-width: 1.2; }
+      100% { r: 20; opacity: 0; stroke-width: 0.3; }
+    }
+    @keyframes bg-wavyL {
+      0%, 100% { opacity: 0.1; }
+      40% { opacity: 0.8; }
+      70% { opacity: 0.5; }
+    }
+    @keyframes bg-wavyR {
+      0%, 100% { opacity: 0.1; }
+      50% { opacity: 0.8; }
+      80% { opacity: 0.4; }
     }
   `;
   document.head.appendChild(style);
@@ -78,48 +88,32 @@ function BeaconGuitar({ size = 56 }) {
       {/* === Whole guitar sways gently === */}
       <g style={{
         animation: 'bg-sway 3s ease-in-out infinite',
-        transformOrigin: '50px 45px',
+        transformOrigin: '50px 50px',
       }}>
 
-        {/* === Sound wave rings expanding from sound hole === */}
-        {[0, 0.5, 1, 1.5].map((delay, i) => (
-          <circle key={`ring-${i}`} cx="50" cy="60" r="7"
-            stroke="#F5C34B" strokeWidth={1 - i * 0.15} fill="none"
-            style={{
-              animation: `bg-wave-expand 2s ease-out ${delay}s infinite`,
-              transformOrigin: '50px 60px',
-              opacity: 0,
-            }}
-          />
-        ))}
+        {/* === Sound wave RINGS expanding from sound hole === */}
+        <circle cx="50" cy="57" r="6" stroke="#F5C34B" fill="none"
+          style={{ animation: 'bg-ring1 1.8s ease-out 0s infinite' }} />
+        <circle cx="50" cy="57" r="6" stroke="#FFD866" fill="none"
+          style={{ animation: 'bg-ring1 1.8s ease-out 0.6s infinite' }} />
+        <circle cx="50" cy="57" r="6" stroke="#F5C34B" fill="none"
+          style={{ animation: 'bg-ring2 1.8s ease-out 1.2s infinite' }} />
 
-        {/* === Wavy audio lines — left side === */}
-        {[
-          { d: 'M 23 50 Q 19 55, 23 60 Q 27 65, 23 70', delay: 0, w: 1.2 },
-          { d: 'M 18 47 Q 12 55, 18 63 Q 24 71, 18 78', delay: 0.4, w: 1 },
-          { d: 'M 13 45 Q 6 55, 13 65 Q 20 75, 13 82', delay: 0.8, w: 0.7 },
-        ].map((l, i) => (
-          <path key={`wl-${i}`} d={l.d} stroke="#F5C34B" strokeWidth={l.w} fill="none" strokeLinecap="round"
-            style={{
-              animation: `bg-wave-pulse 1.8s ease-in-out ${l.delay}s infinite`,
-              transformOrigin: '20px 60px',
-            }}
-          />
-        ))}
+        {/* === Bold wavy audio lines — LEFT side === */}
+        <path d="M 24 46 Q 19 52, 24 58 Q 29 64, 24 70" stroke="#FFD866" strokeWidth="2" fill="none" strokeLinecap="round"
+          style={{ animation: 'bg-wavyL 1.4s ease-in-out 0s infinite' }} />
+        <path d="M 17 43 Q 10 52, 17 61 Q 24 70, 17 78" stroke="#F5C34B" strokeWidth="1.8" fill="none" strokeLinecap="round"
+          style={{ animation: 'bg-wavyL 1.4s ease-in-out 0.3s infinite' }} />
+        <path d="M 10 40 Q 2 52, 10 64 Q 18 76, 10 85" stroke="#E8A020" strokeWidth="1.5" fill="none" strokeLinecap="round"
+          style={{ animation: 'bg-wavyL 1.4s ease-in-out 0.6s infinite' }} />
 
-        {/* === Wavy audio lines — right side === */}
-        {[
-          { d: 'M 77 50 Q 81 55, 77 60 Q 73 65, 77 70', delay: 0.2, w: 1.2 },
-          { d: 'M 82 47 Q 88 55, 82 63 Q 76 71, 82 78', delay: 0.6, w: 1 },
-          { d: 'M 87 45 Q 94 55, 87 65 Q 80 75, 87 82', delay: 1.0, w: 0.7 },
-        ].map((l, i) => (
-          <path key={`wr-${i}`} d={l.d} stroke="#F5C34B" strokeWidth={l.w} fill="none" strokeLinecap="round"
-            style={{
-              animation: `bg-wave-pulse 1.8s ease-in-out ${l.delay}s infinite`,
-              transformOrigin: '80px 60px',
-            }}
-          />
-        ))}
+        {/* === Bold wavy audio lines — RIGHT side === */}
+        <path d="M 76 46 Q 81 52, 76 58 Q 71 64, 76 70" stroke="#FFD866" strokeWidth="2" fill="none" strokeLinecap="round"
+          style={{ animation: 'bg-wavyR 1.4s ease-in-out 0.15s infinite' }} />
+        <path d="M 83 43 Q 90 52, 83 61 Q 76 70, 83 78" stroke="#F5C34B" strokeWidth="1.8" fill="none" strokeLinecap="round"
+          style={{ animation: 'bg-wavyR 1.4s ease-in-out 0.45s infinite' }} />
+        <path d="M 90 40 Q 98 52, 90 64 Q 82 76, 90 85" stroke="#E8A020" strokeWidth="1.5" fill="none" strokeLinecap="round"
+          style={{ animation: 'bg-wavyR 1.4s ease-in-out 0.75s infinite' }} />
 
         {/* === Guitar body === */}
         {/* Shadow */}
@@ -137,8 +131,6 @@ function BeaconGuitar({ size = 56 }) {
           d="M 50 86 C 36 86, 28.5 77, 28.5 69 C 28.5 63, 32.5 59, 36 57 C 32.5 54.5, 29 49, 29 42 C 29 34, 36 28, 50 28 C 64 28, 71 34, 71 42 C 71 49, 67.5 54.5, 64 57 C 67.5 59, 71.5 63, 71.5 69 C 71.5 77, 64 86, 50 86 Z"
           stroke="#F5E8C8" strokeWidth="0.6" fill="none" opacity="0.5"
         />
-        {/* Highlight */}
-        <path d="M 28 68 C 28 63, 32 59, 36 56.5" stroke="rgba(255,255,255,0.15)" strokeWidth="1" fill="none" strokeLinecap="round" />
 
         {/* Pickguard */}
         <path d="M 40 63 Q 50 61, 55 64 Q 56 70, 55 76 Q 50 80, 42 78 Q 39 74, 40 63 Z" fill="#3D1A04" opacity="0.35" />
@@ -148,15 +140,11 @@ function BeaconGuitar({ size = 56 }) {
         {/* Rosette */}
         <circle cx="50" cy="60" r="9.5" stroke="#8B5E2F" strokeWidth="1.8" fill="none" />
         <circle cx="50" cy="60" r="10.5" stroke="#F5E8C8" strokeWidth="0.4" fill="none" opacity="0.6" />
-        <circle cx="50" cy="60" r="8.5" stroke="#F5E8C8" strokeWidth="0.3" fill="none" opacity="0.4" />
         <circle cx="50" cy="60" r="10" stroke="#D4A04A" strokeWidth="0.3" strokeDasharray="1.2 1.8" fill="none" opacity="0.7" />
 
         {/* Bridge */}
         <rect x="44" y="74" width="12" height="2.5" rx="1" fill="#3D1A04" stroke="#2A1003" strokeWidth="0.5" />
         <rect x="44.5" y="73.5" width="11" height="1" rx="0.5" fill="#F5E8C8" opacity="0.8" />
-        {[45.5, 47.2, 48.9, 50.6, 52.3, 54].map((x, i) => (
-          <circle key={`bp-${i}`} cx={x} cy="75.5" r="0.6" fill="#F5E8C8" opacity="0.7" />
-        ))}
 
         {/* Neck */}
         <rect x="46" y="8" width="8" height="20" rx="1.5" fill="url(#bg-grad-neck)" stroke="#4A2508" strokeWidth="1.2" />
@@ -164,19 +152,14 @@ function BeaconGuitar({ size = 56 }) {
         {[11, 14, 17, 20, 23].map((y, i) => (
           <line key={`fr-${i}`} x1="46.8" y1={y} x2="53.2" y2={y} stroke="#C8B898" strokeWidth="0.5" opacity="0.6" />
         ))}
-        <circle cx="50" cy="15.5" r="0.7" fill="#F5E8C8" opacity="0.5" />
-        <circle cx="50" cy="21.5" r="0.7" fill="#F5E8C8" opacity="0.5" />
 
         {/* Headstock */}
         <path d="M 45 9 L 45 3 Q 45 0.5, 47 0.5 L 53 0.5 Q 55 0.5, 55 3 L 55 9" fill="url(#bg-grad-neck)" stroke="#4A2508" strokeWidth="1.2" />
-        <path d="M 45.5 8.5 L 45.5 3.5 Q 45.5 1.5, 47.5 1.5 L 52.5 1.5 Q 54.5 1.5, 54.5 3.5 L 54.5 8.5" fill="#2A1505" opacity="0.5" />
         {/* Tuning pegs */}
         {[3, 6, 9].map(y => (
           <React.Fragment key={`tp-${y}`}>
             <circle cx="43" cy={y} r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
             <circle cx="57" cy={y} r="1.6" fill="#C0C0C0" stroke="#888" strokeWidth="0.4" />
-            <line x1="44.5" y1={y} x2="46" y2={y} stroke="#888" strokeWidth="0.6" />
-            <line x1="54" y1={y} x2="55.5" y2={y} stroke="#888" strokeWidth="0.6" />
           </React.Fragment>
         ))}
         <rect x="46.5" y="9" width="7" height="1" rx="0.3" fill="#F5E8C8" opacity="0.8" />
@@ -267,7 +250,8 @@ function Beacon() {
       {!isOpen && (
         <button
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 z-50 w-16 h-16 bg-black rounded-full shadow-lg shadow-black/50 flex items-center justify-center hover:scale-110 transition-transform border border-white/5"
+          className="fixed bottom-6 right-6 z-50 w-16 h-16 rounded-full shadow-lg shadow-black/50 flex items-center justify-center hover:scale-110 transition-transform border border-white/5"
+          style={{ background: 'rgba(0,0,0,0.5)', overflow: 'visible', backdropFilter: 'blur(12px)', WebkitBackdropFilter: 'blur(12px)' }}
           title="Open Beacon"
         >
           <BeaconGuitar size={54} />
@@ -279,7 +263,7 @@ function Beacon() {
           {/* Header */}
           <div className="flex items-center justify-between px-4 py-3 bg-gradient-to-r from-accent/20 to-accent/5 border-b border-white/10">
             <div className="flex items-center gap-2">
-              <div className="w-9 h-9 bg-black rounded-full flex items-center justify-center overflow-hidden">
+              <div className="w-9 h-9 rounded-full flex items-center justify-center" style={{ background: 'rgba(0,0,0,0.5)' }}>
                 <BeaconGuitar size={30} />
               </div>
               <div>
