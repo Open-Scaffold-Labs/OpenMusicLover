@@ -570,12 +570,15 @@ router.post('/scoutlight', async (req, res) => {
     `;
     const params = [Array.from(historicalArtistIds)];
 
-    // Filter by venue DNA overlap
+    // Filter by venue DNA overlap using jsonb_array_elements_text for reliable matching
     params.push(venueDna);
-    sql += ` AND ca.genre_tags::jsonb ?| $${params.length}::text[]`;
+    sql += ` AND EXISTS (
+      SELECT 1 FROM jsonb_array_elements_text(ca.genre_tags) AS t(tag)
+      WHERE t.tag = ANY($${params.length}::text[])
+    )`;
 
-    // Apply capacity matching
-    if (capacity_match) {
+    // Apply capacity matching (skip if emerging_only is set — it takes precedence)
+    if (capacity_match && !emerging_only) {
       const capacityTier = venue.capacity < 500 ? 'small'
         : venue.capacity < 2000 ? 'mid'
         : 'large';
@@ -585,13 +588,9 @@ router.post('/scoutlight', async (req, res) => {
         params.push(30);
         sql += ` AND (ca.collector_count < $${params.length} OR ca.collector_count IS NULL)`;
       } else if (capacityTier === 'mid') {
-        // Mid-tier: mix of emerging and established
-        // No strict filter, let scoring handle it
-      } else {
-        // Large venues: prefer established artists
-        params.push(50);
-        sql += ` AND (ca.collector_count >= $${params.length} OR ca.collector_count IS NULL)`;
+        // Mid-tier: mix of emerging and established — no strict filter
       }
+      // Large venues: no strict filter either, let scoring handle it
     }
 
     // Apply emerging filter
@@ -748,11 +747,11 @@ router.get('/', async (req, res) => {
 
     if (genre) {
       params.push(genre);
-      sql += ` AND (ca.primary_genre = $${params.length} OR ca.secondary_genre = $${params.length})`;
+      sql += ` AND (ca.primary_genre ILIKE $${params.length} OR ca.secondary_genre ILIKE $${params.length})`;
     }
 
     if (tag) {
-      params.push(tag);
+      params.push(`%${tag}%`);
       sql += ` AND ca.genre_tags::text ILIKE $${params.length}`;
     }
 
