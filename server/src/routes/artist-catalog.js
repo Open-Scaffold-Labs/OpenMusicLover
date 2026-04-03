@@ -549,13 +549,17 @@ router.get('/', async (req, res) => {
 router.get('/:idOrSlug', async (req, res) => {
   try {
     const { idOrSlug } = req.params;
+    const numericId = parseInt(idOrSlug);
+    let result;
 
-    let result = await query(
-      `SELECT * FROM oml_catalog_artists WHERE id = $1`,
-      [parseInt(idOrSlug)]
-    );
+    if (!isNaN(numericId)) {
+      result = await query(
+        `SELECT * FROM oml_catalog_artists WHERE id = $1`,
+        [numericId]
+      );
+    }
 
-    if (result.rows.length === 0) {
+    if (!result || result.rows.length === 0) {
       result = await query(
         `SELECT * FROM oml_catalog_artists WHERE slug = $1`,
         [idOrSlug]
