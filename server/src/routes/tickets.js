@@ -28,10 +28,10 @@ async function calculateTrustScore(userId) {
       ? Math.floor((Date.now() - new Date(user.rows[0].created_at).getTime()) / (1000 * 60 * 60 * 24))
       : 0;
 
-    const concertsAttended = parseInt(concerts.rows[0].count);
-    const storiesWritten = parseInt(stories.rows[0].count);
-    const connectionsCount = parseInt(connections.rows[0].count);
-    const successfulExchanges = parseInt(exchanges.rows[0].count);
+    const concertsAttended = parseInt(concerts.rows[0]?.count || 0);
+    const storiesWritten = parseInt(stories.rows[0]?.count || 0);
+    const connectionsCount = parseInt(connections.rows[0]?.count || 0);
+    const successfulExchanges = parseInt(exchanges.rows[0]?.count || 0);
 
     // Score calculation (0-100)
     let score = 20; // Base score for having an account

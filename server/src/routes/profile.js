@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { query } from '../db.js';
 import { logActivity } from '../utils/activity.js';
 
@@ -66,7 +66,7 @@ router.put('/password', async (req, res) => {
 
     // Fetch current hash
     const userResult = await query(
-      'SELECT password_hash FROM oml_users WHERE id = $1',
+      'SELECT password FROM oml_users WHERE id = $1',
       [req.user.id]
     );
 
@@ -74,7 +74,7 @@ router.put('/password', async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    const validPassword = await bcrypt.compare(current_password, userResult.rows[0].password_hash);
+    const validPassword = await bcrypt.compare(current_password, userResult.rows[0].password);
     if (!validPassword) {
       return res.status(401).json({ error: 'Current password is incorrect' });
     }
@@ -84,7 +84,7 @@ router.put('/password', async (req, res) => {
     const newHash = await bcrypt.hash(new_password, salt);
 
     await query(
-      'UPDATE oml_users SET password_hash = $1, updated_at = NOW() WHERE id = $2',
+      'UPDATE oml_users SET password = $1, updated_at = NOW() WHERE id = $2',
       [newHash, req.user.id]
     );
 

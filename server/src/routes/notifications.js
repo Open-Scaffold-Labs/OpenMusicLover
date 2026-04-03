@@ -28,7 +28,7 @@ router.get('/unread-count', async (req, res) => {
        WHERE user_id = $1 AND is_read = false`,
       [req.user.id]
     );
-    res.json({ count: parseInt(result.rows[0].count) });
+    res.json({ count: parseInt(result.rows[0]?.count || 0) });
   } catch (err) {
     res.status(500).json({ error: 'Failed to count notifications' });
   }

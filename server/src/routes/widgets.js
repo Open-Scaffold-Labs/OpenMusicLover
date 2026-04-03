@@ -179,12 +179,14 @@ router.get('/', async (req, res) => {
       const inCollection = userArtistNames.has(artistLower);
       const discount = parseInt(r.discount_pct) || 0;
       // Score: collection match is huge, then discount, then cheapness
-      const score = (inCollection ? 1000 : 0) + discount + (100 - parseFloat(r.asking_price));
+      const askingPrice = parseFloat(r.asking_price) || 0;
+      const faceValue = parseFloat(r.face_value) || 0;
+      const score = (inCollection ? 1000 : 0) + discount + (100 - askingPrice);
       return {
         artist: r.artist_name,
         venue: r.venue,
-        price: `$${parseFloat(r.asking_price).toFixed(0)}`,
-        faceValue: `$${parseFloat(r.face_value).toFixed(0)}`,
+        price: `$${askingPrice.toFixed(0)}`,
+        faceValue: `$${faceValue.toFixed(0)}`,
         discount: discount > 0 ? `${discount}% off` : 'face value',
         inCollection,
         reason: inCollection ? 'In your collection' : (discount > 0 ? `${discount}% below face` : 'Face value deal'),

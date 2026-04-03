@@ -252,7 +252,7 @@ router.post('/:id/waitlist', async (req, res) => {
       'SELECT COALESCE(MAX(position), 0) + 1 AS next_pos FROM oml_waitlist WHERE event_id = $1',
       [eventId]
     );
-    const position = posRes.rows[0].next_pos;
+    const position = posRes.rows.length > 0 ? posRes.rows[0].next_pos : 1;
 
     const result = await query(
       `INSERT INTO oml_waitlist (user_id, event_id, event_section_id, quantity, position)
@@ -287,7 +287,7 @@ router.get('/:id/waitlist', async (req, res) => {
       on_waitlist: myPos.rows.length > 0,
       my_position: myPos.rows[0]?.position || null,
       my_status: myPos.rows[0]?.status || null,
-      total_waiting: parseInt(totalWaiting.rows[0].count),
+      total_waiting: parseInt(totalWaiting.rows[0]?.count || 0),
     });
   } catch (err) {
     console.error('Error checking waitlist:', err);
