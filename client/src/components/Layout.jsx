@@ -25,6 +25,7 @@ import {
   GitBranch,
   MapPin,
   Heart,
+  Mic2,
 } from 'lucide-react';
 import Beacon from './Beacon';
 
@@ -37,6 +38,10 @@ const pageWidgets = {
   collection: {
     greeting: false,
     widgets: ['announced', 'newReleases'],
+  },
+  artists: {
+    greeting: false,
+    widgets: ['trending', 'announced'],
   },
   stories: {
     greeting: false,
@@ -261,7 +266,9 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
     {
       label: 'My Music',
       items: [
-        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },        { id: 'collection', label: 'Collection', icon: Library },
+        { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+        { id: 'collection', label: 'Collection', icon: Library },
+        { id: 'artists', label: 'Artists', icon: Mic2 },
         { id: 'stories', label: 'Stories', icon: BookOpen },
         { id: 'concerts', label: 'Concerts', icon: Ticket },
         { id: 'venues', label: 'Venues', icon: MapPin },

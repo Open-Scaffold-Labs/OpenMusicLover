@@ -578,6 +578,87 @@ export async function initDb() {
       ALTER TABLE oml_artists ADD COLUMN IF NOT EXISTS agent_id INT REFERENCES oml_agents(id) ON DELETE SET NULL
     `).catch(() => {});
 
+    // ─── GLOBAL ARTIST CATALOG ───
+    // Global artist catalog (shared across all users, not per-user)
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_catalog_artists (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(300) NOT NULL,
+        slug VARCHAR(300) UNIQUE,
+        image_url TEXT,
+        banner_url TEXT,
+        bio TEXT,
+        bio_source VARCHAR(50),
+        website_url TEXT,
+        wikipedia_url TEXT,
+        primary_genre VARCHAR(100),
+        secondary_genre VARCHAR(100),
+        genre_tags JSONB DEFAULT '[]',
+        origin_city VARCHAR(200),
+        origin_country VARCHAR(100),
+        formed_year INT,
+        years_active VARCHAR(100),
+        musicbrainz_id VARCHAR(100),
+        spotify_id VARCHAR(100),
+        itunes_id VARCHAR(100),
+        collector_count INT DEFAULT 0,
+        story_count INT DEFAULT 0,
+        concert_count INT DEFAULT 0,
+        avg_rating DECIMAL(3,2),
+        last_enriched TIMESTAMPTZ,
+        enrichment_status VARCHAR(20) DEFAULT 'pending',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Genre taxonomy reference table
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_genres (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(100) NOT NULL,
+        slug VARCHAR(100) UNIQUE,
+        parent_id INT REFERENCES oml_genres(id),
+        description TEXT,
+        color VARCHAR(7),
+        sort_order INT DEFAULT 0,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Artist genre associations (many-to-many for tags)
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_artist_genres (
+        id SERIAL PRIMARY KEY,
+        catalog_artist_id INT REFERENCES oml_catalog_artists(id) ON DELETE CASCADE,
+        genre_id INT REFERENCES oml_genres(id) ON DELETE CASCADE,
+        is_primary BOOLEAN DEFAULT false,
+        UNIQUE(catalog_artist_id, genre_id)
+      )
+    `);
+
+    // Similar artists relationships
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_similar_artists (
+        id SERIAL PRIMARY KEY,
+        artist_id INT REFERENCES oml_catalog_artists(id) ON DELETE CASCADE,
+        similar_artist_id INT REFERENCES oml_catalog_artists(id) ON DELETE CASCADE,
+        similarity_score DECIMAL(3,2) DEFAULT 0.50,
+        source VARCHAR(50) DEFAULT 'ai',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(artist_id, similar_artist_id)
+      )
+    `);
+
+    // Migrations: add catalog links to existing tables
+    await query(`
+      ALTER TABLE oml_artists ADD COLUMN IF NOT EXISTS catalog_artist_id INT REFERENCES oml_catalog_artists(id)
+    `).catch(() => {});
+
+    await query(`
+      ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS catalog_artist_id INT REFERENCES oml_catalog_artists(id)
+    `).catch(() => {});
+
     console.log('Database tables initialized successfully');
   } catch (err) {
     console.error('Error initializing database:', err);

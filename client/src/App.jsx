@@ -6,6 +6,7 @@ import { get, clearToken, getToken } from './utils/api';
 
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Collection = lazy(() => import('./pages/Collection'));
+const Artists = lazy(() => import('./pages/Artists'));
 const ArtistDetail = lazy(() => import('./pages/ArtistDetail'));
 const Stories = lazy(() => import('./pages/Stories'));
 const Concerts = lazy(() => import('./pages/Concerts'));
@@ -34,6 +35,7 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [currentPage, setCurrentPage] = useState('dashboard');
   const [selectedArtistId, setSelectedArtistId] = useState(null);
+  const [selectedCatalogArtistId, setSelectedCatalogArtistId] = useState(null);
   const [showWizard, setShowWizard] = useState(false);
 
   useEffect(() => {
@@ -85,7 +87,13 @@ function App() {
       return;
     }
     if (artistId) {
-      setSelectedArtistId(artistId);
+      if (page === 'catalogArtist') {
+        setSelectedCatalogArtistId(artistId);
+      } else if (page === 'artistDetail') {
+        setSelectedArtistId(artistId);
+      } else {
+        setSelectedArtistId(artistId);
+      }
     }
     setCurrentPage(page);
   };
@@ -122,7 +130,9 @@ function App() {
       <Suspense fallback={<LoadingFallback />}>
         {currentPage === 'dashboard' && <Dashboard user={user} onNavigate={handleNavigateTo} />}
         {currentPage === 'collection' && <Collection onSelectArtist={handleNavigateTo} />}
+        {currentPage === 'artists' && <Artists onNavigate={handleNavigateTo} />}
         {currentPage === 'artistDetail' && <ArtistDetail artistId={selectedArtistId} onNavigate={handleNavigateTo} />}
+        {currentPage === 'catalogArtist' && <ArtistDetail catalogArtistId={selectedCatalogArtistId} onNavigate={handleNavigateTo} />}
         {currentPage === 'stories' && <Stories />}
         {currentPage === 'concerts' && <Concerts />}
         {currentPage === 'tickets' && <Tickets />}

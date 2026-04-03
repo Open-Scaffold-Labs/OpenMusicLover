@@ -33,9 +33,11 @@ import settingsRouter from './routes/settings.js';
 import spotifyRouter from './routes/spotify.js';
 import feedRouter from './routes/feed.js';
 import catalogRouter from './routes/catalog.js';
+import artistCatalogRouter from './routes/artist-catalog.js';
 import paymentsRouter, { handleStripeWebhook } from './routes/payments.js';
 import { seedVenuesAndEvents } from './seeds/venues-events.js';
 import { seedUSVenues } from './seeds/us-venues.js';
+import { seedGenreTaxonomy } from './seeds/genres.js';
 
 dotenv.config();
 
@@ -203,6 +205,7 @@ app.use('/api/settings', authMiddleware, settingsRouter);
 app.use('/api/spotify', authMiddleware, spotifyRouter);
 app.use('/api/feed', authMiddleware, feedRouter);
 app.use('/api/catalog', authMiddleware, catalogRouter);
+app.use('/api/artist-catalog', authMiddleware, artistCatalogRouter);
 app.use('/api/payments', authMiddleware, paymentsRouter);
 
 // Production SPA fallback
@@ -243,6 +246,7 @@ async function start() {
     seedDemoData()
       .then(() => seedVenuesAndEvents())
       .then(() => seedUSVenues())
+      .then(() => seedGenreTaxonomy())
       .then(() => {
         console.log('Seed complete — starting cover art backfill...');
         return backfillCoverArt(query);
