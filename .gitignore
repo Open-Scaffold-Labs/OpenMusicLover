@@ -12,3 +12,7 @@ yarn-error.log*
 *.swp
 *.swo
 *~
+.vercel
+client/package-lock 2.json
+*.backup
+*.bak

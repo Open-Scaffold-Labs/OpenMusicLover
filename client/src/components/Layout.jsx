@@ -22,6 +22,7 @@ import {
   TrendingUp,
   TicketCheck,
   Flame,
+  GitBranch,
 } from 'lucide-react';
 import Beacon from './Beacon';
 
@@ -62,6 +63,10 @@ const pageWidgets = {
   gear: {
     greeting: false,
     widgets: ['vinylDrop', 'announced'],
+  },
+  genreTimeline: {
+    greeting: false,
+    widgets: ['onThisDay', 'newReleases'],
   },
   profile: {
     greeting: false,
@@ -255,6 +260,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
         { id: 'concerts', label: 'Concerts', icon: Ticket },
         { id: 'tickets', label: 'Tickets', icon: TicketCheck },
         { id: 'eras', label: 'Eras', icon: Clock },
+        { id: 'genreTimeline', label: 'Genre Evolution', icon: GitBranch },
       ],
     },
     {

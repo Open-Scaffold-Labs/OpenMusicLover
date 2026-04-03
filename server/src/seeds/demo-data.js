@@ -48,12 +48,7 @@ export async function seedDemoData() {
         discovery_year: 1993,
         personal_rating: 4,
       },
-      {
-        name: 'Pavement',
-        genres: ['indie rock', 'lo-fi'],
-        discovery_year: 1994,
-        personal_rating: 5,
-      },
+      // Pavement removed — not on iTunes, no cover art available
       {
         name: 'Radiohead',
         genres: ['alternative', 'electronic'],
@@ -147,27 +142,7 @@ export async function seedDemoData() {
     // ALBUM DATA - autobiographical ordering through Joe's life
     // ============================================================
     const albums = [
-      // Pavement (autobio 1-2) — college at Berkeley
-      {
-        artist: 'Pavement',
-        title: 'Slanted and Enchanted',
-        release_year: 1992,
-        format: 'vinyl',
-        genre: 'indie rock',
-        label: 'Matador Records',
-        personal_rating: 5,
-        autobiographical_order: 1,
-      },
-      {
-        artist: 'Pavement',
-        title: 'Crooked Rain, Crooked Rain',
-        release_year: 1994,
-        format: 'cd',
-        genre: 'indie rock',
-        label: 'Matador Records',
-        personal_rating: 5,
-        autobiographical_order: 2,
-      },
+      // Pavement removed — not on iTunes, no cover art available
       // Radiohead (autobio 3-5) — finance years into NYC
       {
         artist: 'Radiohead',
@@ -433,15 +408,7 @@ export async function seedDemoData() {
         personal_rating: 5,
         autobiographical_order: 28,
       },
-      {        artist: 'LCD Soundsystem',
-        title: 'This Is Happening',
-        release_year: 2010,
-        format: 'vinyl',
-        genre: 'dance-punk',
-        label: 'DFA Records',
-        personal_rating: 5,
-        autobiographical_order: 29,
-      },
+      // LCD "This Is Happening" removed — not on iTunes, no cover art
       // The National (autobio 30-31)
       {
         artist: 'The National',
@@ -508,14 +475,7 @@ export async function seedDemoData() {
           "Primus in the early nineties. Les Claypool's bass was from another planet. My older cousin played Sailing the Seas of Cheese at a family gathering. My mom thought it was chaos. But I was locked in. That's when I realized weird music wasn't the end of the line — it was the beginning. If you could sit with Primus being that strange, every other guitar-based music suddenly made sense. They taught me that complexity and funk could coexist.",
         tags: ['early-90s', 'bass', 'funk', 'weird', 'discovery'],
       },
-      {
-        artist: 'Pavement',
-        category: 'discovery',
-        title: 'College Radio Revelation',
-        content:
-          "Sophomore year at Berkeley, I was at KALX with a friend who worked the late shift. Three AM on a Tuesday. Slanted and Enchanted came on. Stephen Malkmus slurring, the guitars all fractured and perfect. My friend didn't say anything, just turned it up. We sat there for the whole album. That lo-fi disinterest became my religion. Pavement proved you didn't need polish to break your heart.",
-        tags: ['college', 'berkeley', 'discovery', 'radio', 'lo-fi'],
-      },
+      // Pavement story removed — artist not in collection
       // --- GRANDADDY ---
       {
         artist: 'Grandaddy',
@@ -1056,21 +1016,7 @@ export async function seedDemoData() {
         );
       }
 
-      // Joe also wants a ticket
-      ticketListings.push({
-        user_id: joeId,
-        listing_type: 'wanted',
-        artist_name: 'Pavement',
-        venue: 'Kings Theatre',
-        city: 'Brooklyn',
-        state: 'NY',
-        event_date: '2026-07-19',
-        face_value: null,
-        asking_price: 65.00,
-        quantity: 2,
-        section: null,
-        notes: 'Desperate for Pavement tickets. Name your price (face value obv)',
-      });      // Joe has a spare ticket too
+      // Joe has a spare ticket
       ticketListings.push({
         user_id: joeId,
         listing_type: 'available',

@@ -1,7 +1,31 @@
 import React, { useState, useEffect } from 'react';
-import { Headphones, Speaker, Disc3, Save, Plus, X, Clock, Settings, Check } from 'lucide-react';
+import { Headphones, Speaker, Disc3, Save, Plus, X, Clock, Settings, Check, Radio, Smartphone, Music, Monitor, Wifi } from 'lucide-react';
 
 const STORAGE_KEY = 'oml_gear_profile';
+const HISTORY_KEY = 'oml_tech_history';
+
+// Music tech devices with era labels and icons
+const TECH_DEVICES = [
+  { id: 'record_player', name: 'Record Player', era: '1950s+', icon: '🎵', category: 'analog' },
+  { id: 'radio', name: 'AM/FM Radio', era: '1960s+', icon: '📻', category: 'broadcast' },
+  { id: '8track', name: '8-Track Player', era: '1970s', icon: '📼', category: 'analog' },
+  { id: 'boombox', name: 'Boombox', era: '1980s', icon: '📻', category: 'portable' },
+  { id: 'walkman', name: 'Walkman', era: '1980s', icon: '🎧', category: 'portable' },
+  { id: 'cd_player', name: 'CD Player', era: '1990s', icon: '💿', category: 'digital' },
+  { id: 'discman', name: 'Discman', era: '1990s', icon: '💿', category: 'portable' },
+  { id: 'minidisc', name: 'MiniDisc', era: '1990s', icon: '💽', category: 'digital' },
+  { id: 'napster', name: 'Napster / P2P', era: '2000', icon: '💾', category: 'software' },
+  { id: 'ipod', name: 'iPod', era: '2001', icon: '🎵', category: 'portable' },
+  { id: 'itunes', name: 'iTunes Store', era: '2003', icon: '🍎', category: 'software' },
+  { id: 'pandora', name: 'Pandora', era: '2005', icon: '📡', category: 'streaming' },
+  { id: 'spotify', name: 'Spotify', era: '2008', icon: '🟢', category: 'streaming' },
+  { id: 'soundcloud', name: 'SoundCloud', era: '2008', icon: '☁️', category: 'streaming' },
+  { id: 'apple_music', name: 'Apple Music', era: '2015', icon: '🍎', category: 'streaming' },
+  { id: 'tidal', name: 'Tidal', era: '2015', icon: '🌊', category: 'streaming' },
+  { id: 'vinyl_revival', name: 'Vinyl Revival Setup', era: '2010s', icon: '🎶', category: 'analog' },
+  { id: 'hifi_dac', name: 'Hi-Fi DAC', era: '2010s+', icon: '🔊', category: 'audiophile' },
+  { id: 'airpods', name: 'AirPods / Wireless', era: '2016+', icon: '🎧', category: 'portable' },
+];
 
 const defaultGearProfile = {
   setup: {
@@ -26,6 +50,8 @@ export default function Gear() {
   const [wishlistInput, setWishlistInput] = useState('');
   const [wishlistNotes, setWishlistNotes] = useState('');
   const [saveMessage, setSaveMessage] = useState('');
+  const [techHistory, setTechHistory] = useState([]);
+  const [activeTab, setActiveTab] = useState('history');
 
   useEffect(() => {
     const stored = localStorage.getItem(STORAGE_KEY);
@@ -36,7 +62,35 @@ export default function Gear() {
         console.error('Failed to load gear profile:', e);
       }
     }
+    const historyStored = localStorage.getItem(HISTORY_KEY);
+    if (historyStored) {
+      try {
+        setTechHistory(JSON.parse(historyStored));
+      } catch (e) {}
+    }
   }, []);
+
+  const toggleDevice = (deviceId) => {
+    setTechHistory(prev => {
+      const exists = prev.find(d => d.id === deviceId);
+      let updated;
+      if (exists) {
+        updated = prev.filter(d => d.id !== deviceId);
+      } else {
+        updated = [...prev, { id: deviceId, year: '', memory: '' }];
+      }
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  };
+
+  const updateDeviceDetail = (deviceId, field, value) => {
+    setTechHistory(prev => {
+      const updated = prev.map(d => d.id === deviceId ? { ...d, [field]: value } : d);
+      localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
+      return updated;
+    });
+  };
 
   const handleSetupChange = (field, value) => {
     setGearProfile(prev => ({
@@ -75,6 +129,7 @@ export default function Gear() {
 
   const handleSave = () => {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(gearProfile));
+    localStorage.setItem(HISTORY_KEY, JSON.stringify(techHistory));
     setSaveMessage('Gear profile saved!');
     setTimeout(() => setSaveMessage(''), 3000);
   };
@@ -88,9 +143,115 @@ export default function Gear() {
             <Headphones className="w-8 h-8 text-accent" />
             <h1 className="text-4xl font-bold">Gear & Rituals</h1>
           </div>
-          <p className="text-gray-400">Your listening setup and habits</p>
+          <p className="text-gray-400">Your music tech history, listening setup, and habits</p>
         </div>
 
+        {/* Tab Navigation */}
+        <div className="flex gap-1 mb-6 bg-white/5 rounded-lg p-1">
+          {[
+            { id: 'history', label: 'Tech History', icon: Radio },
+            { id: 'setup', label: 'Current Setup', icon: Speaker },
+            { id: 'rituals', label: 'Rituals & Wishlist', icon: Clock },
+          ].map(tab => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                activeTab === tab.id ? 'bg-accent text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
+              }`}
+            >
+              <tab.icon className="w-4 h-4" />
+              {tab.label}
+            </button>
+          ))}
+        </div>
+
+        {/* ============ MUSIC TECH HISTORY TAB ============ */}
+        {activeTab === 'history' && (
+          <div className="space-y-6">
+            <div className="bg-white/5 border border-white/10 rounded-lg p-6">
+              <h2 className="text-2xl font-semibold mb-2">Your Music Tech Journey</h2>
+              <p className="text-gray-400 text-sm mb-6">
+                Select every device you've owned or used. Add the year you got it and a memory attached to it.
+              </p>
+
+              {/* Device grid */}
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 mb-8">
+                {TECH_DEVICES.map(device => {
+                  const isSelected = techHistory.some(d => d.id === device.id);
+                  return (
+                    <button
+                      key={device.id}
+                      onClick={() => toggleDevice(device.id)}
+                      className={`relative p-4 rounded-xl border-2 transition-all text-left ${
+                        isSelected
+                          ? 'border-accent bg-accent/10 shadow-lg shadow-accent/5'
+                          : 'border-white/10 bg-white/5 hover:border-white/30'
+                      }`}
+                    >
+                      {isSelected && (
+                        <div className="absolute top-2 right-2">
+                          <Check className="w-4 h-4 text-accent" />
+                        </div>
+                      )}
+                      <div className="text-2xl mb-2">{device.icon}</div>
+                      <div className="text-sm font-medium text-white">{device.name}</div>
+                      <div className="text-xs text-gray-500">{device.era}</div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Selected devices timeline */}
+              {techHistory.length > 0 && (
+                <div>
+                  <h3 className="text-lg font-semibold mb-4 text-accent">Your Timeline</h3>
+                  <div className="relative">
+                    <div className="absolute left-4 top-0 bottom-0 w-0.5 bg-accent/30" />
+                    <div className="space-y-4">
+                      {techHistory
+                        .map(h => ({ ...h, device: TECH_DEVICES.find(d => d.id === h.id) }))
+                        .filter(h => h.device)
+                        .sort((a, b) => (a.year || '9999').localeCompare(b.year || '9999'))
+                        .map(item => (
+                          <div key={item.id} className="relative flex gap-4 pl-8">
+                            <div className="absolute left-2 top-3 w-4 h-4 rounded-full bg-accent/20 border-2 border-accent" />
+                            <div className="flex-1 bg-white/5 border border-white/10 rounded-lg p-4">
+                              <div className="flex items-center gap-3 mb-2">
+                                <span className="text-xl">{item.device.icon}</span>
+                                <div className="flex-1">
+                                  <span className="font-medium text-white">{item.device.name}</span>
+                                  <span className="text-gray-500 text-sm ml-2">({item.device.era})</span>
+                                </div>
+                                <input
+                                  type="text"
+                                  value={item.year || ''}
+                                  onChange={(e) => updateDeviceDetail(item.id, 'year', e.target.value)}
+                                  placeholder="Year"
+                                  className="w-20 text-center bg-white/10 border border-white/20 rounded px-2 py-1 text-sm text-gray-300 focus:outline-none focus:border-accent"
+                                />
+                              </div>
+                              <input
+                                type="text"
+                                value={item.memory || ''}
+                                onChange={(e) => updateDeviceDetail(item.id, 'memory', e.target.value)}
+                                placeholder="Attach a memory... (e.g., 'Got my first Walkman for Christmas 1988')"
+                                className="w-full bg-transparent border-b border-white/10 text-sm text-gray-300 py-1 focus:outline-none focus:border-accent placeholder-gray-600"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ============ CURRENT SETUP TAB ============ */}
+        {activeTab === 'setup' && (
+        <>
         {/* Listening Setup Section */}
         <div className="bg-white/5 border border-white/10 rounded-lg p-6 mb-6">
           <div className="flex items-center gap-2 mb-4">
@@ -146,6 +307,12 @@ export default function Gear() {
           />
         </div>
 
+        </>
+        )}
+
+        {/* ============ RITUALS & WISHLIST TAB ============ */}
+        {activeTab === 'rituals' && (
+        <>
         {/* Listening Rituals Section */}
         <div className="bg-white/5 border border-white/10 rounded-lg p-6 mb-6">
           <div className="flex items-center gap-2 mb-4">
@@ -255,8 +422,11 @@ export default function Gear() {
           </div>
         </div>
 
-        {/* Save Section */}
-        <div className="flex items-center justify-between">
+        </>
+        )}
+
+        {/* Save Section — always visible */}
+        <div className="flex items-center justify-between mt-6">
           <button
             onClick={handleSave}
             className="flex items-center gap-2 bg-accent hover:bg-blue-600 text-white px-6 py-3 rounded-lg font-medium transition"

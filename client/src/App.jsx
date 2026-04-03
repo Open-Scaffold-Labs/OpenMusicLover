@@ -14,6 +14,7 @@ const Profile = lazy(() => import('./pages/Profile'));
 const Eras = lazy(() => import('./pages/Eras'));
 const Discover = lazy(() => import('./pages/Discover'));
 const Gear = lazy(() => import('./pages/Gear'));
+const GenreTimeline = lazy(() => import('./pages/GenreTimeline'));
 const Tickets = lazy(() => import('./pages/Tickets'));
 
 const LoadingFallback = () => (
@@ -121,6 +122,7 @@ function App() {
         {currentPage === 'eras' && <Eras />}
         {currentPage === 'discover' && <Discover />}
         {currentPage === 'gear' && <Gear />}
+        {currentPage === 'genreTimeline' && <GenreTimeline />}
         {currentPage === 'profile' && <Profile user={user} />}
       </Suspense>
     </Layout>

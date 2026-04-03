@@ -23,6 +23,8 @@ import {
   TicketCheck,
   Plus,
   Trash2,
+  Heart,
+  BookOpen,
 } from 'lucide-react';
 import { post } from '../utils/api';
 
@@ -33,12 +35,13 @@ import { post } from '../utils/api';
 
 const STEPS = [
   { id: 'welcome', label: 'Welcome', icon: Disc3 },
+  { id: 'memory', label: 'First Memory', icon: Heart },
   { id: 'import', label: 'Import Data', icon: FileSpreadsheet },
   { id: 'stubs', label: 'Ticket Stubs', icon: TicketCheck },
   { id: 'tech', label: 'Music Tech', icon: Headphones },
   { id: 'genres', label: 'Genre Journey', icon: Music },
   { id: 'connect', label: 'Connect', icon: Link },
-  { id: 'ready', label: 'Ready', icon: Sparkles },
+  { id: 'ready', label: 'Music Life Brief', icon: Sparkles },
 ];
 
 function SetupWizard({ user, onComplete }) {
@@ -48,7 +51,12 @@ function SetupWizard({ user, onComplete }) {
     displayName: user?.username || '',
     hometown: '',
     currentCity: '',
-    // Step 2: Import
+    // Step 2: First Musical Memory
+    firstMemory: '',
+    firstSong: '',
+    firstAge: '',
+    musicInfluencer: '',
+    // Step 3: Import
     importedFiles: [],
     importedRows: [],
     // Step 3: Stubs
@@ -139,6 +147,7 @@ function SetupWizard({ user, onComplete }) {
       <div className="flex-1 flex items-center justify-center p-6">
         <div className="w-full max-w-2xl">
           {step.id === 'welcome' && <WelcomeStep data={wizardData} updateData={updateData} />}
+          {step.id === 'memory' && <FirstMemoryStep data={wizardData} updateData={updateData} />}
           {step.id === 'import' && <ImportStep data={wizardData} updateData={updateData} />}
           {step.id === 'stubs' && <StubsStep data={wizardData} updateData={updateData} />}
           {step.id === 'tech' && <TechStep data={wizardData} updateData={updateData} />}
@@ -253,7 +262,78 @@ function WelcomeStep({ data, updateData }) {
 }
 
 // ============================================================
-// STEP 2: IMPORT DATA — Spreadsheet drag & drop
+// STEP 2: FIRST MUSICAL MEMORY
+// ============================================================
+function FirstMemoryStep({ data, updateData }) {
+  return (
+    <div className="space-y-8">
+      <div className="text-center">
+        <Heart className="w-12 h-12 text-accent mx-auto mb-3" />
+        <h2 className="text-3xl font-bold text-white mb-2">Your First Musical Memory</h2>
+        <p className="text-gray-400 max-w-lg mx-auto">
+          Before playlists and algorithms — what's the earliest moment music meant something to you?
+        </p>
+      </div>
+
+      <div className="max-w-md mx-auto space-y-5">
+        <div>
+          <label className="text-sm text-gray-400 mb-1 block">
+            What was the first song or album that really hit you?
+          </label>
+          <input
+            type="text"
+            value={data.firstSong}
+            onChange={(e) => updateData({ firstSong: e.target.value })}
+            placeholder="e.g., 'Bohemian Rhapsody' or 'Nevermind'"
+            className="w-full bg-primary-light border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:border-accent focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="text-sm text-gray-400 mb-1 block">
+            How old were you?
+          </label>
+          <input
+            type="text"
+            value={data.firstAge}
+            onChange={(e) => updateData({ firstAge: e.target.value })}
+            placeholder="e.g., '8' or 'around 12'"
+            className="w-full bg-primary-light border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:border-accent focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="text-sm text-gray-400 mb-1 block">
+            Who introduced you to music? (parent, sibling, friend, radio...)
+          </label>
+          <input
+            type="text"
+            value={data.musicInfluencer}
+            onChange={(e) => updateData({ musicInfluencer: e.target.value })}
+            placeholder="e.g., 'My older brother' or 'College radio'"
+            className="w-full bg-primary-light border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:border-accent focus:outline-none"
+          />
+        </div>
+
+        <div>
+          <label className="text-sm text-gray-400 mb-1 block">
+            Tell the story — what happened, where were you, how did it feel?
+          </label>
+          <textarea
+            value={data.firstMemory}
+            onChange={(e) => updateData({ firstMemory: e.target.value })}
+            placeholder="Take your time. This is your origin story..."
+            rows={5}
+            className="w-full bg-primary-light border border-white/10 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:border-accent focus:outline-none resize-none"
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// STEP 3: IMPORT DATA — Spreadsheet drag & drop
 // ============================================================
 function ImportStep({ data, updateData }) {
   const fileInputRef = useRef(null);
@@ -826,41 +906,95 @@ function ConnectStep({ data, updateData }) {
 }
 
 // ============================================================
-// STEP 7: READY — Summary and launch
+// STEP 8: MUSIC LIFE BRIEF — AI-synthesized summary
 // ============================================================
 function ReadyStep({ data }) {
   const deviceCount = data.ownedDevices.length;
   const genreCount = data.genrePhases.length;
   const stubCount = data.scannedStubs.length;
   const fileCount = data.importedFiles.length;
+  const name = data.displayName || 'music lover';
 
-  const summaryParts = [];
-  if (data.hometown) summaryParts.push(`from ${data.hometown}`);
+  // Build the Music Life Brief — synthesized from all wizard data
+  const briefParts = [];
+
+  // Opening
+  if (data.hometown) {
+    briefParts.push(`${name} grew up in ${data.hometown}`);
+  } else {
+    briefParts.push(`${name}'s music story`);
+  }
+
+  // First memory
+  if (data.firstSong) {
+    const ageStr = data.firstAge ? ` at age ${data.firstAge}` : '';
+    const whoStr = data.musicInfluencer ? `, introduced by ${data.musicInfluencer}` : '';
+    briefParts[0] += `, and it all started with "${data.firstSong}"${ageStr}${whoStr}`;
+  }
+
+  // Tech journey
   if (deviceCount > 0) {
-    const firstDevice = DEVICE_OPTIONS.find((d) => d.id === data.ownedDevices[0]);
-    if (firstDevice) summaryParts.push(`started on ${firstDevice.label.toLowerCase()}`);
+    const devices = data.ownedDevices
+      .map(id => DEVICE_OPTIONS.find(d => d.id === id)?.label)
+      .filter(Boolean);
+    const first = devices[0]?.toLowerCase();
+    const last = devices[devices.length - 1]?.toLowerCase();
+    if (devices.length > 1) {
+      briefParts.push(`The tech journey went from ${first} to ${last}, spanning ${devices.length} devices`);
+    } else {
+      briefParts.push(`Started on ${first}`);
+    }
   }
-  if (genreCount > 0) {
-    const firstGenre = data.genrePhases[0];
-    summaryParts.push(`cut your teeth on ${firstGenre.genres.slice(0, 2).join(' and ').toLowerCase()}`);
-  }
-  if (data.currentCity) summaryParts.push(`now based in ${data.currentCity}`);
 
-  const brief = summaryParts.length > 0
-    ? `You're ${data.displayName || 'a music lover'}${summaryParts.length > 0 ? ', ' : ''}${summaryParts.join(', ')}.`
-    : `Welcome, ${data.displayName || 'music lover'}. Your story starts here.`;
+  // Genre evolution
+  if (genreCount > 0) {
+    const allGenres = data.genrePhases.flatMap(p => p.genres || []);
+    const unique = [...new Set(allGenres)].slice(0, 5);
+    if (unique.length > 0) {
+      briefParts.push(`A taste that moved through ${unique.join(', ')}`);
+    }
+  }
+
+  // Current city
+  if (data.currentCity && data.currentCity !== data.hometown) {
+    briefParts.push(`Now based in ${data.currentCity}, still listening, still discovering`);
+  }
+
+  const musicLifeBrief = briefParts.join('. ') + '.';
 
   return (
-    <div className="text-center space-y-8">
-      <div>
+    <div className="space-y-8">
+      <div className="text-center">
         <div className="w-20 h-20 bg-accent/20 rounded-full flex items-center justify-center mx-auto mb-4">
-          <Sparkles className="w-10 h-10 text-accent" />
+          <BookOpen className="w-10 h-10 text-accent" />
         </div>
-        <h2 className="text-4xl font-bold text-white mb-3">You're All Set</h2>
-        <p className="text-gray-400 text-lg max-w-md mx-auto">{brief}</p>
+        <h2 className="text-4xl font-bold text-white mb-3">Your Music Life Brief</h2>
+        <p className="text-gray-400">A portrait assembled from everything you shared</p>
       </div>
 
-      {/* What was captured */}
+      {/* The Brief */}
+      <div className="bg-gradient-to-br from-accent/10 to-secondary/10 border border-accent/20 rounded-2xl p-6 max-w-lg mx-auto">
+        <div className="flex items-center gap-2 mb-3">
+          <Sparkles className="w-4 h-4 text-accent" />
+          <span className="text-xs text-accent font-medium uppercase tracking-wider">AI-Synthesized Brief</span>
+        </div>
+        <p className="text-gray-200 leading-relaxed text-lg italic">
+          "{musicLifeBrief}"
+        </p>
+      </div>
+
+      {/* First memory highlight */}
+      {data.firstMemory && (
+        <div className="bg-white/5 border border-white/10 rounded-xl p-5 max-w-lg mx-auto">
+          <div className="flex items-center gap-2 mb-2">
+            <Heart className="w-4 h-4 text-accent" />
+            <span className="text-sm text-gray-400 font-medium">First Musical Memory</span>
+          </div>
+          <p className="text-gray-300 text-sm leading-relaxed">"{data.firstMemory}"</p>
+        </div>
+      )}
+
+      {/* Stats grid */}
       <div className="grid grid-cols-2 gap-3 max-w-sm mx-auto">
         {[
           { label: 'Files Imported', value: fileCount, show: fileCount > 0 },
@@ -870,17 +1004,15 @@ function ReadyStep({ data }) {
         ]
           .filter((s) => s.show)
           .map((stat) => (
-            <div key={stat.label} className="bg-primary-light border border-white/10 rounded-xl p-4">
+            <div key={stat.label} className="bg-primary-light border border-white/10 rounded-xl p-4 text-center">
               <p className="text-2xl font-bold text-accent">{stat.value}</p>
               <p className="text-xs text-gray-400">{stat.label}</p>
             </div>
           ))}
       </div>
 
-      {/* Reminder */}
-      <p className="text-gray-500 text-sm">
-        Everything is editable later. Add more stubs, import more data,
-        or update your genre journey anytime from Settings.
+      <p className="text-gray-500 text-sm text-center">
+        Everything is editable later. Your brief evolves as your collection grows.
       </p>
     </div>
   );

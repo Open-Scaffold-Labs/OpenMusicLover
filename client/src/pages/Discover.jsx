@@ -1,5 +1,72 @@
 import React, { useState, useMemo } from 'react';
-import { Compass, ExternalLink, Search, Newspaper, Mic, Radio, Globe, BookOpen } from 'lucide-react';
+import { Compass, ExternalLink, Search, Newspaper, Mic, Radio, Globe, BookOpen, Plug, Database, Activity, CheckCircle, Circle, Zap } from 'lucide-react';
+
+// MCP Connector definitions
+const MCP_CONNECTORS = [
+  {
+    id: 'discogs',
+    name: 'Discogs',
+    description: 'World\'s largest music database. Import your collection, get release details, market values.',
+    status: 'available',
+    capabilities: ['Collection Import', 'Release Data', 'Market Values', 'Label Info'],
+    icon: '📀',
+    color: '#333',
+  },
+  {
+    id: 'musicbrainz',
+    name: 'MusicBrainz',
+    description: 'Open music encyclopedia. Accurate metadata, recording relationships, and credits.',
+    status: 'available',
+    capabilities: ['Artist Metadata', 'Recording Credits', 'Release Groups', 'Genre Tags'],
+    icon: '🎵',
+    color: '#BA478F',
+  },
+  {
+    id: 'lastfm',
+    name: 'Last.fm',
+    description: 'Scrobbling and listening history. Import your play counts and discover patterns.',
+    status: 'available',
+    capabilities: ['Listening History', 'Play Counts', 'Similar Artists', 'Weekly Charts'],
+    icon: '📊',
+    color: '#D51007',
+  },
+  {
+    id: 'spotify',
+    name: 'Spotify',
+    description: 'Sync your playlists, saved albums, and listening stats from Spotify.',
+    status: 'coming_soon',
+    capabilities: ['Playlist Sync', 'Saved Albums', 'Top Artists', 'Audio Features'],
+    icon: '🟢',
+    color: '#1DB954',
+  },
+  {
+    id: 'songkick',
+    name: 'Songkick',
+    description: 'Concert tracking and live event discovery. Import past concerts.',
+    status: 'coming_soon',
+    capabilities: ['Concert History', 'Tour Alerts', 'Venue Info', 'Setlists'],
+    icon: '🎤',
+    color: '#F80046',
+  },
+  {
+    id: 'bandsintown',
+    name: 'Bandsintown',
+    description: 'Live music alerts based on your collection artists. Never miss a show.',
+    status: 'coming_soon',
+    capabilities: ['Tour Tracking', 'RSVP Events', 'Local Shows', 'Artist Alerts'],
+    icon: '🎪',
+    color: '#00CEC8',
+  },
+  {
+    id: 'apple_music',
+    name: 'Apple Music / iTunes',
+    description: 'Search and import album data, track listings, and cover art from iTunes.',
+    status: 'connected',
+    capabilities: ['Album Search', 'Track Import', 'Cover Art', 'Preview URLs'],
+    icon: '🍎',
+    color: '#FC3C44',
+  },
+];
 
 const EDITORIAL_SOURCES = [
   // Discovery Blogs
@@ -45,6 +112,14 @@ const CATEGORIES = [
 function Discover({ onNavigate }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
+  const [activeTab, setActiveTab] = useState('editorial');
+  const [connectorStates, setConnectorStates] = useState(
+    MCP_CONNECTORS.reduce((acc, c) => ({ ...acc, [c.id]: c.status }), {})
+  );
+
+  const handleConnect = (connectorId) => {
+    setConnectorStates(prev => ({ ...prev, [connectorId]: 'connected' }));
+  };
 
   const filteredSources = useMemo(() => {
     return EDITORIAL_SOURCES.filter((source) => {
@@ -72,6 +147,114 @@ function Discover({ onNavigate }) {
         <p className="text-gray-400">Curated editorial sources matched to your taste</p>
       </div>
 
+      {/* Tab Navigation */}
+      <div className="flex gap-1 bg-white/5 rounded-lg p-1">
+        {[
+          { id: 'editorial', label: 'Editorial Sources', icon: Newspaper },
+          { id: 'connectors', label: 'MCP Connectors', icon: Plug },
+        ].map(tab => (
+          <button
+            key={tab.id}
+            onClick={() => setActiveTab(tab.id)}
+            className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+              activeTab === tab.id ? 'bg-accent text-white' : 'text-gray-400 hover:text-white hover:bg-white/5'
+            }`}
+          >
+            <tab.icon className="w-4 h-4" />
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {/* ============ MCP CONNECTORS TAB ============ */}
+      {activeTab === 'connectors' && (
+        <div className="space-y-6">
+          <div className="bg-accent/10 border border-accent/30 rounded-lg p-4">
+            <div className="flex items-center gap-2 mb-2">
+              <Zap className="w-4 h-4 text-accent" />
+              <span className="text-accent font-medium text-sm">Model Context Protocol</span>
+            </div>
+            <p className="text-gray-300 text-sm leading-relaxed">
+              OML connects to external expertise hubs through MCP — the universal plug system for AI-native apps. Each connector enriches your collection with metadata, history, and recommendations without building proprietary databases.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {MCP_CONNECTORS.map(connector => {
+              const state = connectorStates[connector.id];
+              return (
+                <div
+                  key={connector.id}
+                  className={`bg-white/5 border rounded-xl p-5 transition-all ${
+                    state === 'connected'
+                      ? 'border-green-500/30 bg-green-500/5'
+                      : 'border-white/10 hover:border-accent/30'
+                  }`}
+                >
+                  <div className="flex items-start justify-between mb-3">
+                    <div className="flex items-center gap-3">
+                      <span className="text-3xl">{connector.icon}</span>
+                      <div>
+                        <h3 className="font-semibold text-white">{connector.name}</h3>
+                        <div className="flex items-center gap-1 mt-0.5">
+                          {state === 'connected' && (
+                            <span className="flex items-center gap-1 text-xs text-green-400">
+                              <CheckCircle className="w-3 h-3" /> Connected
+                            </span>
+                          )}
+                          {state === 'available' && (
+                            <span className="flex items-center gap-1 text-xs text-accent">
+                              <Circle className="w-3 h-3" /> Available
+                            </span>
+                          )}
+                          {state === 'coming_soon' && (
+                            <span className="flex items-center gap-1 text-xs text-gray-500">
+                              <Circle className="w-3 h-3" /> Coming Soon
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <p className="text-gray-400 text-sm mb-3">{connector.description}</p>
+
+                  <div className="flex flex-wrap gap-1 mb-4">
+                    {connector.capabilities.map(cap => (
+                      <span key={cap} className="px-2 py-0.5 bg-white/5 border border-white/10 rounded text-xs text-gray-400">
+                        {cap}
+                      </span>
+                    ))}
+                  </div>
+
+                  {state === 'available' && (
+                    <button
+                      onClick={() => handleConnect(connector.id)}
+                      className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      <Plug className="w-4 h-4" /> Connect
+                    </button>
+                  )}
+                  {state === 'connected' && (
+                    <div className="w-full py-2 bg-green-500/10 border border-green-500/30 text-green-400 text-sm rounded-lg text-center flex items-center justify-center gap-2">
+                      <Activity className="w-4 h-4" /> Syncing data...
+                    </div>
+                  )}
+                  {state === 'coming_soon' && (
+                    <div className="w-full py-2 bg-white/5 text-gray-500 text-sm rounded-lg text-center">
+                      Coming in Phase 2
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* ============ EDITORIAL SOURCES TAB ============ */}
+      {activeTab === 'editorial' && (
+      <>
       {/* Callout */}
       <div className="bg-accent/10 border border-accent/30 rounded-lg p-4">
         <p className="text-accent text-sm leading-relaxed">
@@ -158,6 +341,8 @@ function Discover({ onNavigate }) {
       <div className="text-center text-gray-400 text-sm">
         Showing {filteredSources.length} of {EDITORIAL_SOURCES.length} sources
       </div>
+      </>
+      )}
     </div>
   );
 }
