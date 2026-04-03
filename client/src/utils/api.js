@@ -41,9 +41,14 @@ const request = async (method, endpoint, data = null) => {
     }
 
     const json = await response.json();
-    // Normalize: if the API returns a raw array, wrap it as { data: [...] }
-    // so pages can consistently use response.data
+    // Normalize API responses so pages can consistently use response.data
+    // - Arrays: wrap as { data: [...] }
+    // - Plain objects without a 'data' key: wrap as { data: {...} }
+    // - Objects already containing 'data': return as-is
     if (Array.isArray(json)) {
+      return { data: json };
+    }
+    if (json && typeof json === 'object' && !json.data && !json.error && !json.message && !json.token) {
       return { data: json };
     }
     return json;

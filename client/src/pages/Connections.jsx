@@ -146,7 +146,7 @@ function Connections() {
                       </button>
                     </div>
                     <p className="text-sm text-gray-400">
-                      Friends since {new Date(conn.createdAt).getFullYear()}
+                      {conn.createdAt ? `Friends since ${new Date(conn.createdAt).getFullYear()}` : 'Connected'}
                     </p>
                   </div>
                 ))}

@@ -16,6 +16,7 @@ const Discover = lazy(() => import('./pages/Discover'));
 const Gear = lazy(() => import('./pages/Gear'));
 const GenreTimeline = lazy(() => import('./pages/GenreTimeline'));
 const Tickets = lazy(() => import('./pages/Tickets'));
+const Venues = lazy(() => import('./pages/Venues'));
 
 const LoadingFallback = () => (
   <div className="flex items-center justify-center h-screen bg-primary">
@@ -44,7 +45,7 @@ function App() {
 
       try {
         const response = await get('/auth/me');
-        setUser(response.user);
+        setUser(response.data || response.user || response);
         setIsAuthenticated(true);
 
         // Show wizard for new users who haven't completed setup
@@ -123,6 +124,7 @@ function App() {
         {currentPage === 'discover' && <Discover />}
         {currentPage === 'gear' && <Gear />}
         {currentPage === 'genreTimeline' && <GenreTimeline />}
+        {currentPage === 'venues' && <Venues onNavigate={handleNavigateTo} />}
         {currentPage === 'profile' && <Profile user={user} />}
       </Suspense>
     </Layout>

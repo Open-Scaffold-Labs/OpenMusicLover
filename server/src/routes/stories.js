@@ -20,14 +20,19 @@ const VALID_CATEGORIES = [
  */
 router.get('/', async (req, res) => {
   try {
-    const { category, artist_id, album_id, search } = req.query;
+    const { category, artist_id, artistId, album_id, albumId, search } = req.query;
+    const effectiveArtistId = artist_id || artistId;
+    const effectiveAlbumId = album_id || albumId;
 
     let sql = `
       SELECT
-        s.id, s.user_id, s.content, s.category, s.artist_id, s.album_id,
-        s.concert_id, s.title, s.tags, s.is_private, s.created_at, s.updated_at,
-        COALESCE(a.name, '') as artist_name,
-        COALESCE(alb.title, '') as album_title
+        s.id, s.user_id AS "userId", s.content, s.category,
+        s.artist_id AS "artistId", s.album_id AS "albumId",
+        s.concert_id AS "concertId", s.title, s.tags,
+        s.is_private AS "isPrivate",
+        s.created_at AS "createdAt", s.updated_at AS "updatedAt",
+        COALESCE(a.name, '') as "artistName",
+        COALESCE(alb.title, '') as "albumTitle"
       FROM oml_stories s
       LEFT JOIN oml_artists a ON s.artist_id = a.id
       LEFT JOIN oml_albums alb ON s.album_id = alb.id
@@ -47,15 +52,15 @@ router.get('/', async (req, res) => {
       paramIndex++;
     }
 
-    if (artist_id) {
+    if (effectiveArtistId) {
       sql += ` AND s.artist_id = $${paramIndex}`;
-      params.push(artist_id);
+      params.push(effectiveArtistId);
       paramIndex++;
     }
 
-    if (album_id) {
+    if (effectiveAlbumId) {
       sql += ` AND s.album_id = $${paramIndex}`;
-      params.push(album_id);
+      params.push(effectiveAlbumId);
       paramIndex++;
     }
 
@@ -85,11 +90,14 @@ router.get('/:id', async (req, res) => {
 
     const result = await query(
       `SELECT
-        s.id, s.user_id, s.content, s.category, s.artist_id, s.album_id,
-        s.concert_id, s.title, s.tags, s.is_private, s.created_at, s.updated_at,
-        COALESCE(a.name, '') as artist_name,
-        COALESCE(alb.title, '') as album_title,
-        COALESCE(c.venue, '') as concert_venue
+        s.id, s.user_id AS "userId", s.content, s.category,
+        s.artist_id AS "artistId", s.album_id AS "albumId",
+        s.concert_id AS "concertId", s.title, s.tags,
+        s.is_private AS "isPrivate",
+        s.created_at AS "createdAt", s.updated_at AS "updatedAt",
+        COALESCE(a.name, '') as "artistName",
+        COALESCE(alb.title, '') as "albumTitle",
+        COALESCE(c.venue, '') as "concertVenue"
       FROM oml_stories s
       LEFT JOIN oml_artists a ON s.artist_id = a.id
       LEFT JOIN oml_albums alb ON s.album_id = alb.id

@@ -23,6 +23,7 @@ import {
   TicketCheck,
   Flame,
   GitBranch,
+  MapPin,
 } from 'lucide-react';
 import Beacon from './Beacon';
 
@@ -43,6 +44,10 @@ const pageWidgets = {
   concerts: {
     greeting: false,
     widgets: ['announced', 'hotTickets'],
+  },
+  venues: {
+    greeting: false,
+    widgets: ['hotTickets', 'announced'],
   },
   tickets: {
     greeting: false,
@@ -258,6 +263,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
         { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },        { id: 'collection', label: 'Collection', icon: Library },
         { id: 'stories', label: 'Stories', icon: BookOpen },
         { id: 'concerts', label: 'Concerts', icon: Ticket },
+        { id: 'venues', label: 'Venues', icon: MapPin },
         { id: 'tickets', label: 'Tickets', icon: TicketCheck },
         { id: 'eras', label: 'Eras', icon: Clock },
         { id: 'genreTimeline', label: 'Genre Evolution', icon: GitBranch },

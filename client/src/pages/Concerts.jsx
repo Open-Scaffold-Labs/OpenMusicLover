@@ -34,7 +34,7 @@ function Concerts() {
       ]);
 
       const sortedConcerts = (concertsRes.data || []).sort(
-        (a, b) => new Date(b.concert_date) - new Date(a.concert_date)
+        (a, b) => new Date(b.concertDate || b.concert_date) - new Date(a.concertDate || a.concert_date)
       );
 
       setConcerts(sortedConcerts);
@@ -49,11 +49,11 @@ function Concerts() {
   const handleLogConcert = async () => {
     try {
       const payload = {
-        artistId: parseInt(formData.artistId),
+        artist_id: parseInt(formData.artistId),
         venue: formData.venue,
         city: formData.city,
         state: formData.state,
-        date: formData.date,
+        concert_date: formData.date,
         rating: parseInt(formData.rating) || 0,
         companions: formData.companions.split(',').map((c) => c.trim()).filter(Boolean),
         notes: formData.notes,
@@ -87,12 +87,13 @@ function Concerts() {
   const handleEditConcert = (concert) => {
     setEditingId(concert.id);
     setModalMode('edit');
+    const concertDate = concert.concertDate || concert.concert_date || '';
     setFormData({
-      artistId: concert.artist_id || '',
+      artistId: concert.artistId || concert.artist_id || '',
       venue: concert.venue,
       city: concert.city,
       state: concert.state,
-      date: concert.concert_date.split('T')[0],
+      date: concertDate ? concertDate.split('T')[0] : '',
       rating: concert.rating || 0,
       companions: Array.isArray(concert.companions) ? concert.companions.join(', ') : concert.companions || '',
       notes: concert.notes || '',
@@ -128,17 +129,17 @@ function Concerts() {
     setShowModal(true);
   };
 
-  const upcomingConcerts = concerts.filter((c) => new Date(c.concert_date) > new Date());
-  const pastConcerts = concerts.filter((c) => new Date(c.concert_date) <= new Date());
+  const upcomingConcerts = concerts.filter((c) => new Date(c.concertDate || c.concert_date) > new Date());
+  const pastConcerts = concerts.filter((c) => new Date(c.concertDate || c.concert_date) <= new Date());
 
   const ConcertCard = ({ concert, upcoming = false }) => {
-    const artist = artists.find((a) => a.id === (concert.artist_id || concert.artistId));
+    const artist = artists.find((a) => a.id === (concert.artistId || concert.artist_id));
 
     return (
       <div className="bg-white/5 border border-white/10 rounded-lg p-4 hover:bg-white/10 transition-colors">
         <div className="flex items-start justify-between gap-4 mb-3">
           <div className="flex-1">
-            <h3 className="font-semibold text-white text-lg">{concert.artist_name || artist?.name}</h3>
+            <h3 className="font-semibold text-white text-lg">{concert.artistName || concert.artist_name || artist?.name}</h3>
             {upcoming && (
               <span className="text-xs bg-blue-500/20 text-blue-300 px-2 py-1 rounded inline-block mt-1">
                 Upcoming
@@ -185,7 +186,7 @@ function Concerts() {
           </div>
           <div className="flex items-center gap-2 text-gray-300">
             <Calendar className="w-4 h-4 text-accent" />
-            <span>{formatDate(concert.concert_date)}</span>
+            <span>{formatDate(concert.concertDate || concert.concert_date)}</span>
           </div>
 
           {concert.companions && (

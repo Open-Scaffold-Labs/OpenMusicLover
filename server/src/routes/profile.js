@@ -21,7 +21,7 @@ router.put('/', async (req, res) => {
         favorite_genres = COALESCE($4, favorite_genres),
         updated_at = NOW()
       WHERE id = $5
-      RETURNING id, username, name, email, bio, favorite_genres, avatar_url`,
+      RETURNING id, username, name, email, bio, favorite_genres AS "favoriteGenres", avatar_url AS "avatarUrl"`,
       [
         name || null,
         email || null,

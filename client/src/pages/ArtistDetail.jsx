@@ -3,6 +3,7 @@ import { ArrowLeft, Plus, Star, Music, RotateCcw, ExternalLink } from 'lucide-re
 import { get, post } from '../utils/api';
 import { formatDate, getCategoryColor } from '../utils/formatters';
 import Modal from '../components/Modal';
+import CoverImage from '../components/CoverImage';
 
 function ArtistDetail({ artistId, onNavigate }) {
   const [artist, setArtist] = useState(null);
@@ -185,14 +186,14 @@ function ArtistDetail({ artistId, onNavigate }) {
                           className="absolute inset-0 bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors cursor-pointer"
                           style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
                         >
-                          <div className="w-full h-40 bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center relative">
-                            {album.coverUrl ? (
-                              <img src={album.coverUrl} alt={album.title} className="w-full h-full object-cover absolute inset-0" />
-                            ) : (
-                              <span className="text-white text-sm font-semibold text-center px-4 relative z-10">
-                                {album.title}
-                              </span>
-                            )}
+                          <div className="w-full h-40 relative overflow-hidden">
+                            <CoverImage
+                              src={album.coverUrl}
+                              alt={album.title}
+                              variant="album"
+                              fallbackLabel={album.title}
+                              className="w-full h-full"
+                            />
                             <div className="absolute bottom-2 right-2 bg-black/60 rounded-full p-1.5 z-10">
                               <RotateCcw className="w-3.5 h-3.5 text-white/70" />
                             </div>
@@ -303,7 +304,7 @@ function ArtistDetail({ artistId, onNavigate }) {
                     <p className="text-gray-400 text-sm line-clamp-2">
                       {story.content?.substring(0, 200)}...
                     </p>
-                    <p className="text-xs text-gray-600 mt-2">{formatDate(story.createdAt)}</p>
+                    <p className="text-xs text-gray-600 mt-2">{formatDate(story.createdAt || story.created_at)}</p>
                   </div>
                 ))}
               </div>
@@ -346,7 +347,7 @@ function ArtistDetail({ artistId, onNavigate }) {
                         </p>
                       </div>
                       <span className="text-sm text-gray-400">
-                        {formatDate(concert.date)}
+                        {formatDate(concert.concertDate || concert.concert_date)}
                       </span>
                     </div>
                   </div>

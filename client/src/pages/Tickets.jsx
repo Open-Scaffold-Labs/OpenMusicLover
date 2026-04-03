@@ -41,101 +41,13 @@ import {
 } from 'lucide-react';
 import { get, post, put, del } from '../utils/api';
 import { formatDate } from '../utils/formatters';
+import CoverImage from '../components/CoverImage';
 
 // ============================================================
 // TICKETS PAGE — Stub Scanning, Scrapbook, Social Exchange
 // ============================================================
 
-// ============================================================
-// UPCOMING EVENTS — demo data (would come from Songkick/Bandsintown MCP)
-// ============================================================
-const UPCOMING_EVENTS = [
-  {
-    id: 'evt-1', artist: 'Arcade Fire', tour: 'WE Tour 2026', date: '2026-06-14', time: '8:00 PM', doors: '7:00 PM',
-    venue: 'Brooklyn Steel', city: 'Brooklyn', state: 'NY', address: '319 Frost St, Brooklyn, NY 11222',
-    opener: 'Alvvays', ageRestriction: 'All Ages', image: 'https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/2b/09/6e/2b096e8c-ae65-fc42-a4b1-19abb4100433/886446576442.jpg/600x600bb.jpg',
-    sections: [
-      { id: 'ga', name: 'General Admission', price: 65, available: 142, capacity: 1800 },
-      { id: 'vip', name: 'VIP Lounge', price: 150, available: 8, capacity: 50 },
-      { id: 'balcony', name: 'Balcony', price: 85, available: 34, capacity: 200 },
-    ],
-    inCollection: true,
-  },
-  {
-    id: 'evt-2', artist: 'Spoon', tour: 'Lucifer on the Sofa Tour', date: '2026-05-30', time: '9:00 PM', doors: '8:00 PM',
-    venue: 'Bowery Ballroom', city: 'New York', state: 'NY', address: '6 Delancey St, New York, NY 10002',
-    opener: 'Britt Daniel Solo', ageRestriction: '18+', image: 'https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/a4/8e/d0/a48ed0ef-12b9-defa-e871-24e8066f491a/744861110460.png/600x600bb.jpg',
-    sections: [
-      { id: 'ga', name: 'General Admission', price: 55, available: 88, capacity: 575 },
-      { id: 'mezz', name: 'Mezzanine', price: 75, available: 12, capacity: 75 },
-    ],
-    inCollection: true,
-  },
-  {
-    id: 'evt-3', artist: 'The National', tour: 'Laugh Track World Tour', date: '2026-07-22', time: '7:30 PM', doors: '6:30 PM',
-    venue: 'Radio City Music Hall', city: 'New York', state: 'NY', address: '1260 6th Ave, New York, NY 10020',
-    opener: 'Bon Iver', ageRestriction: 'All Ages', image: 'https://is1-ssl.mzstatic.com/image/thumb/Music116/v4/75/1e/5e/751e5e63-f9f4-de93-b6b0-75578f47aced/652637300369.png/600x600bb.jpg',
-    sections: [
-      { id: 'orch', name: 'Orchestra', price: 95, available: 220, capacity: 2500 },
-      { id: 'mezz1', name: '1st Mezzanine', price: 85, available: 140, capacity: 1200 },
-      { id: 'mezz2', name: '2nd Mezzanine', price: 65, available: 280, capacity: 800 },
-      { id: 'mezz3', name: '3rd Mezzanine', price: 45, available: 310, capacity: 600 },
-    ],
-    inCollection: true,
-  },
-  {
-    id: 'evt-4', artist: 'TV on the Radio', tour: 'Return to Form', date: '2026-06-28', time: '8:30 PM', doors: '7:30 PM',
-    venue: 'Music Hall of Williamsburg', city: 'Brooklyn', state: 'NY', address: '66 N 6th St, Brooklyn, NY 11249',
-    opener: 'Yves Tumor', ageRestriction: '18+', image: 'https://is1-ssl.mzstatic.com/image/thumb/Music125/v4/88/25/55/8825551c-d30c-e41c-7d6d-768a8ab58fa0/cover.jpg/600x600bb.jpg',
-    sections: [
-      { id: 'ga', name: 'General Admission', price: 50, available: 200, capacity: 550 },
-      { id: 'balcony', name: 'Balcony', price: 70, available: 18, capacity: 100 },
-    ],
-    inCollection: true,
-  },
-  {
-    id: 'evt-5', artist: 'Yeah Yeah Yeahs', tour: 'Cool It Down Tour', date: '2026-08-15', time: '8:00 PM', doors: '7:00 PM',
-    venue: 'Terminal 5', city: 'New York', state: 'NY', address: '610 W 56th St, New York, NY 10019',
-    opener: 'Dry Cleaning', ageRestriction: 'All Ages', image: 'https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/c7/62/af/c762af34-925d-779b-8dc0-d047df9d2ed4/33490.jpg/600x600bb.jpg',
-    sections: [
-      { id: 'ga-floor', name: 'GA Floor', price: 70, available: 400, capacity: 2000 },
-      { id: 'ga-balc', name: 'GA Balcony', price: 60, available: 150, capacity: 500 },
-      { id: 'vip', name: 'VIP Package', price: 175, available: 5, capacity: 30 },
-    ],
-    inCollection: true,
-  },
-  {
-    id: 'evt-6', artist: 'Radiohead', tour: 'Kid A Mnesia Redux', date: '2026-09-20', time: '7:00 PM', doors: '5:30 PM',
-    venue: 'Madison Square Garden', city: 'New York', state: 'NY', address: '4 Pennsylvania Plaza, New York, NY 10001',
-    opener: 'Thom Yorke (DJ Set)', ageRestriction: 'All Ages', image: 'https://is1-ssl.mzstatic.com/image/thumb/Music122/v4/bd/8e/13/bd8e1358-b367-a689-cb84-cebd0b078dc4/634904078263.png/600x600bb.jpg',
-    sections: [
-      { id: 'floor', name: 'Floor GA', price: 150, available: 800, capacity: 5000 },
-      { id: 'lower', name: 'Lower Bowl', price: 125, available: 600, capacity: 4000 },
-      { id: 'upper', name: 'Upper Bowl', price: 85, available: 1200, capacity: 6000 },
-      { id: 'suites', name: 'Suite Access', price: 350, available: 3, capacity: 20 },
-    ],
-    inCollection: true,
-  },
-  {
-    id: 'evt-7', artist: 'Deerhoof', tour: 'Actually, You Can Tour', date: '2026-05-17', time: '9:00 PM', doors: '8:00 PM',
-    venue: 'Elsewhere Zone One', city: 'Brooklyn', state: 'NY', address: '599 Johnson Ave, Brooklyn, NY 11237',
-    opener: 'Lightning Bolt', ageRestriction: '21+', image: 'https://is1-ssl.mzstatic.com/image/thumb/Music112/v4/a7/5a/73/a75a73f0-711a-b717-0a98-7055211cb1bd/34567.jpg/600x600bb.jpg',
-    sections: [
-      { id: 'ga', name: 'General Admission', price: 30, available: 250, capacity: 450 },
-    ],
-    inCollection: true,
-  },
-  {
-    id: 'evt-8', artist: 'LCD Soundsystem', tour: 'Residency at Brooklyn Steel', date: '2026-07-04', time: '9:00 PM', doors: '8:00 PM',
-    venue: 'Brooklyn Steel', city: 'Brooklyn', state: 'NY', address: '319 Frost St, Brooklyn, NY 11222',
-    opener: null, ageRestriction: 'All Ages', image: 'https://is1-ssl.mzstatic.com/image/thumb/Music115/v4/fb/fe/a5/fbfea51a-0130-d557-c1f4-9e5e98b7bab8/094638511359.jpg/600x600bb.jpg',
-    sections: [
-      { id: 'ga', name: 'General Admission', price: 75, available: 50, capacity: 1800 },
-      { id: 'vip', name: 'VIP', price: 200, available: 2, capacity: 50 },
-    ],
-    inCollection: true,
-  },
-];
+// No more hardcoded events — we fetch from Ticketmaster via /api/events
 
 function Tickets() {
   const [activeTab, setActiveTab] = useState('find');
@@ -147,16 +59,20 @@ function Tickets() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('date-desc');
 
-  // Find Shows state
+  // Find Shows state — venue-based events
   const [eventSearch, setEventSearch] = useState('');
+  const [allEvents, setAllEvents] = useState([]);
+  const [forYouEvents, setForYouEvents] = useState([]);
+  const [eventsLoading, setEventsLoading] = useState(false);
+  const [showMode, setShowMode] = useState('recommended'); // 'recommended' or 'search'
   const [selectedEvent, setSelectedEvent] = useState(null);
   const [selectedSection, setSelectedSection] = useState(null);
   const [ticketQty, setTicketQty] = useState(2);
-  const [checkoutStep, setCheckoutStep] = useState(null); // null, 'review', 'payment', 'confirmation'
-  const [purchasedTickets, setPurchasedTickets] = useState(() => {
-    try { return JSON.parse(localStorage.getItem('oml_purchased_tickets') || '[]'); } catch { return []; }
-  });
+  const [checkoutStep, setCheckoutStep] = useState(null); // null, 'review', 'confirmation'
+  const [myOrders, setMyOrders] = useState([]);
+  const [lastOrder, setLastOrder] = useState(null);
   const [paymentForm, setPaymentForm] = useState({ name: '', card: '', expiry: '', zip: '' });
+  const searchTimeoutRef = useRef(null);
 
   // Load concerts and any existing ticket data
   useEffect(() => {
@@ -199,6 +115,37 @@ function Tickets() {
     fetchData();
   }, []);
 
+  // Load all upcoming events + personalized "for you"
+  useEffect(() => {
+    const fetchEvents = async () => {
+      try {
+        setEventsLoading(true);
+        const [eventsRes, forYouRes, ordersRes] = await Promise.all([
+          get('/events'),
+          get('/events/for-you'),
+          get('/events/orders/mine'),
+        ]);
+        setAllEvents(Array.isArray(eventsRes) ? eventsRes : eventsRes.data || []);
+        setForYouEvents(Array.isArray(forYouRes) ? forYouRes : forYouRes.data || []);
+        setMyOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.data || []);
+      } catch (err) {
+        console.error('Error fetching events:', err);
+      } finally {
+        setEventsLoading(false);
+      }
+    };
+    fetchEvents();
+  }, []);
+
+  // Search filtering — filter local events, or switch to search mode
+  useEffect(() => {
+    if (!eventSearch.trim()) {
+      setShowMode('recommended');
+    } else {
+      setShowMode('search');
+    }
+  }, [eventSearch]);
+
   // Save ticket extras to localStorage
   const saveTickets = (updatedTickets) => {
     const toSave = updatedTickets.map(({ id, concertId, hasPhoto, photoUrl, notes, price, section, stubImage, type }) => ({
@@ -228,12 +175,19 @@ function Tickets() {
       }
     });
 
-  // Purchase helpers
-  const handleSelectEvent = (evt) => {
-    setSelectedEvent(evt);
-    setSelectedSection(null);
-    setCheckoutStep(null);
-    setTicketQty(2);
+  // Event helpers
+  const handleSelectEvent = async (evt) => {
+    // Load full event detail with sections
+    try {
+      const detail = await get(`/events/${evt.id}`);
+      setSelectedEvent(detail);
+      setSelectedSection(null);
+      setCheckoutStep(null);
+      setTicketQty(2);
+      setLastOrder(null);
+    } catch (err) {
+      console.error('Error loading event detail:', err);
+    }
   };
 
   const handleStartCheckout = () => {
@@ -241,45 +195,49 @@ function Tickets() {
     setCheckoutStep('review');
   };
 
-  const handleConfirmPurchase = () => {
-    const order = {
-      id: `order-${Date.now()}`,
-      eventId: selectedEvent.id,
-      artist: selectedEvent.artist,
-      venue: selectedEvent.venue,
-      city: selectedEvent.city,
-      state: selectedEvent.state,
-      date: selectedEvent.date,
-      time: selectedEvent.time,
-      doors: selectedEvent.doors,
-      section: selectedSection.name,
-      quantity: ticketQty,
-      priceEach: selectedSection.price,
-      total: selectedSection.price * ticketQty + Math.round(selectedSection.price * ticketQty * 0.15) + 5,
-      fees: Math.round(selectedSection.price * ticketQty * 0.15),
-      orderDate: new Date().toISOString(),
-      confirmationCode: `OML-${Math.random().toString(36).substring(2, 8).toUpperCase()}`,
-      image: selectedEvent.image,
-    };
-    const updated = [...purchasedTickets, order];
-    setPurchasedTickets(updated);
-    localStorage.setItem('oml_purchased_tickets', JSON.stringify(updated));
-    setCheckoutStep('confirmation');
+  const handleConfirmPurchase = async () => {
+    try {
+      const res = await post(`/events/${selectedEvent.id}/purchase`, {
+        event_section_id: selectedSection.id,
+        quantity: ticketQty,
+      });
+      setLastOrder(res);
+      setCheckoutStep('confirmation');
+      // Refresh orders
+      const ordersRes = await get('/events/orders/mine');
+      setMyOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.data || []);
+      // Update section availability locally
+      setSelectedEvent(prev => ({
+        ...prev,
+        sections: prev.sections.map(s =>
+          s.id === selectedSection.id ? { ...s, available: s.available - ticketQty } : s
+        ),
+      }));
+    } catch (err) {
+      console.error('Purchase error:', err);
+      alert(err.message || 'Purchase failed. Please try again.');
+    }
   };
 
   const handleBackToEvents = () => {
     setSelectedEvent(null);
     setSelectedSection(null);
     setCheckoutStep(null);
+    setLastOrder(null);
   };
 
-  const filteredEvents = UPCOMING_EVENTS
-    .filter(e => {
-      if (!eventSearch) return true;
-      const q = eventSearch.toLowerCase();
-      return e.artist.toLowerCase().includes(q) || e.venue.toLowerCase().includes(q) || e.city.toLowerCase().includes(q);
-    })
-    .sort((a, b) => new Date(a.date) - new Date(b.date));
+  // The displayed events: filter by search or show personalized
+  const displayEvents = (() => {
+    const source = showMode === 'search' ? allEvents : (forYouEvents.length > 0 ? forYouEvents : allEvents);
+    if (!eventSearch.trim()) return source;
+    const q = eventSearch.toLowerCase();
+    return source.filter(e =>
+      (e.artist_name || '').toLowerCase().includes(q) ||
+      (e.title || '').toLowerCase().includes(q) ||
+      (e.venue_name || '').toLowerCase().includes(q) ||
+      (e.venue_city || '').toLowerCase().includes(q)
+    );
+  })();
 
   const tabs = [
     { id: 'find', label: 'Find Shows', icon: Search },
@@ -330,7 +288,7 @@ function Tickets() {
       {/* Stats Bar */}
       <div className="grid grid-cols-5 gap-4">
         {[
-          { label: 'Upcoming', value: purchasedTickets.length, icon: TicketCheck },
+          { label: 'Upcoming', value: myOrders.length, icon: TicketCheck },
           { label: 'Total Stubs', value: tickets.filter(t => t.type === 'attended').length, icon: Receipt },
           { label: 'Venues Visited', value: new Set(tickets.map(t => t.venue)).size, icon: MapPin },
           { label: 'Artists Seen', value: new Set(tickets.map(t => t.artist)).size, icon: Music },
@@ -381,56 +339,97 @@ function Tickets() {
               onChange={(e) => setEventSearch(e.target.value)}
               className="w-full bg-white/5 border border-white/10 rounded-lg pl-12 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent/50"
             />
+            {eventsLoading && (
+              <div className="absolute right-4 top-1/2 transform -translate-y-1/2">
+                <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-accent"></div>
+              </div>
+            )}
           </div>
 
           {/* Callout */}
           <div className="bg-accent/10 border border-accent/20 rounded-lg p-3 flex items-center gap-3">
             <Zap className="w-5 h-5 text-accent flex-shrink-0" />
             <p className="text-sm text-gray-300">
-              Showing events from artists in your collection. Face value only — no markups, no scalpers.
+              {showMode === 'recommended' && forYouEvents.length > 0
+                ? 'Showing events from artists in your collection. Face value only — no markups, no scalpers.'
+                : 'Browse all upcoming events. Face value only — no markups, no scalpers.'
+              }
             </p>
           </div>
 
           {/* Events List */}
+          {!eventsLoading && displayEvents.length === 0 && (
+            <div className="text-center py-12">
+              <Music className="w-12 h-12 text-gray-600 mx-auto mb-3" />
+              <h3 className="text-lg font-semibold text-white mb-1">No events found</h3>
+              <p className="text-gray-400 text-sm">
+                {eventSearch ? 'Try a different search term.' : 'Check back soon for new shows.'}
+              </p>
+            </div>
+          )}
+
           <div className="space-y-3">
-            {filteredEvents.map(evt => {
-              const lowestPrice = Math.min(...evt.sections.map(s => s.price));
-              const totalAvailable = evt.sections.reduce((sum, s) => sum + s.available, 0);
-              const isLow = totalAvailable < 50;
+            {displayEvents.map(evt => {
+              const hasPrice = evt.min_price != null;
+              const totalAvailable = parseInt(evt.total_available) || 0;
+              const isLow = totalAvailable > 0 && totalAvailable < 100;
+              const isSoldOut = evt.is_sold_out || totalAvailable === 0;
               return (
                 <button
                   key={evt.id}
                   onClick={() => handleSelectEvent(evt)}
                   className="w-full bg-white/5 border border-white/10 rounded-xl p-4 hover:bg-white/10 hover:border-accent/30 transition-all text-left flex gap-4"
                 >
-                  <img src={evt.image} alt={evt.artist} className="w-20 h-20 rounded-lg object-cover flex-shrink-0" />
+                  <CoverImage
+                    src={evt.image_url}
+                    alt={evt.artist_name}
+                    variant="event"
+                    fallbackLabel={evt.artist_name}
+                    iconSize="sm"
+                    className="w-20 h-20 rounded-lg flex-shrink-0"
+                  />
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between">
-                      <div>
-                        <h3 className="font-bold text-white text-lg">{evt.artist}</h3>
-                        <p className="text-sm text-gray-400">{evt.tour}</p>
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <h3 className="font-bold text-white text-lg truncate">{evt.artist_name || evt.title}</h3>
+                          {evt.in_collection && (
+                            <span className="text-xs bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full flex-shrink-0">In Collection</span>
+                          )}
+                        </div>
+                        <p className="text-sm text-gray-400 truncate">{evt.title}</p>
                       </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-accent font-bold">from ${lowestPrice}</p>
-                        {isLow && (
+                      <div className="text-right flex-shrink-0 ml-2">
+                        {isSoldOut ? (
+                          <span className="text-xs text-red-400 font-medium">Sold Out</span>
+                        ) : hasPrice ? (
+                          <p className="text-accent font-bold">from ${Math.round(parseFloat(evt.min_price))}</p>
+                        ) : (
+                          <p className="text-gray-500 text-sm">See prices</p>
+                        )}
+                        {isLow && !isSoldOut && (
                           <span className="text-xs text-red-400 flex items-center gap-1 justify-end">
                             <AlertCircle className="w-3 h-3" /> Low supply
                           </span>
                         )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-4 mt-2 text-sm text-gray-400">
-                      <span className="flex items-center gap-1">
-                        <Calendar className="w-3.5 h-3.5" />
-                        {new Date(evt.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        {evt.time}
-                      </span>
+                    <div className="flex items-center gap-4 mt-2 text-sm text-gray-400 flex-wrap">
+                      {evt.event_date && (
+                        <span className="flex items-center gap-1">
+                          <Calendar className="w-3.5 h-3.5" />
+                          {new Date(evt.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                        </span>
+                      )}
+                      {evt.start_time && (
+                        <span className="flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          {new Date('2000-01-01T' + evt.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                        </span>
+                      )}
                       <span className="flex items-center gap-1">
                         <MapPin className="w-3.5 h-3.5" />
-                        {evt.venue}
+                        {evt.venue_name}{evt.venue_city ? `, ${evt.venue_city}` : ''}{evt.venue_state ? ` ${evt.venue_state}` : ''}
                       </span>
                     </div>
                     {evt.opener && (
@@ -445,39 +444,53 @@ function Tickets() {
         </div>
       )}
 
-      {/* ============ EVENT DETAIL + SEAT SELECTION ============ */}
+      {/* ============ EVENT DETAIL + SECTION SELECTION ============ */}
       {activeTab === 'find' && selectedEvent && !checkoutStep && (
         <div className="space-y-6">
-          {/* Back button */}
           <button onClick={handleBackToEvents} className="text-accent text-sm hover:underline flex items-center gap-1">
             ← Back to all shows
           </button>
 
           {/* Event Header */}
           <div className="flex gap-6">
-            <img src={selectedEvent.image} alt={selectedEvent.artist} className="w-40 h-40 rounded-xl object-cover flex-shrink-0" />
+            <CoverImage
+              src={selectedEvent.image_url}
+              alt={selectedEvent.artist_name}
+              variant="event"
+              fallbackLabel={selectedEvent.artist_name}
+              iconSize="lg"
+              className="w-40 h-40 rounded-xl flex-shrink-0"
+            />
             <div className="flex-1">
-              <h2 className="text-3xl font-bold text-white">{selectedEvent.artist}</h2>
-              <p className="text-gray-400 text-lg">{selectedEvent.tour}</p>
+              <h2 className="text-3xl font-bold text-white">{selectedEvent.artist_name || selectedEvent.title}</h2>
+              <p className="text-gray-400 text-lg">{selectedEvent.title}</p>
               <div className="mt-3 space-y-1 text-sm">
-                <p className="flex items-center gap-2 text-gray-300">
-                  <Calendar className="w-4 h-4 text-accent" />
-                  {new Date(selectedEvent.date).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
-                  {' at '}{selectedEvent.time}
-                </p>
+                {selectedEvent.event_date && (
+                  <p className="flex items-center gap-2 text-gray-300">
+                    <Calendar className="w-4 h-4 text-accent" />
+                    {new Date(selectedEvent.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+                    {selectedEvent.start_time && ` at ${new Date('2000-01-01T' + selectedEvent.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`}
+                  </p>
+                )}
                 <p className="flex items-center gap-2 text-gray-300">
                   <MapPin className="w-4 h-4 text-accent" />
-                  {selectedEvent.venue} — {selectedEvent.address}
+                  {selectedEvent.venue_name}
+                  {selectedEvent.venue_address && ` — ${selectedEvent.venue_address}`}
+                  {selectedEvent.venue_city && `, ${selectedEvent.venue_city}`}
+                  {selectedEvent.venue_state && ` ${selectedEvent.venue_state}`}
                 </p>
-                <p className="flex items-center gap-2 text-gray-300">
-                  <Clock className="w-4 h-4 text-accent" />
-                  Doors: {selectedEvent.doors}
-                  {selectedEvent.opener && <> · w/ {selectedEvent.opener}</>}
-                </p>
-                <p className="flex items-center gap-2 text-gray-400 text-xs">
-                  <Users className="w-3.5 h-3.5" />
-                  {selectedEvent.ageRestriction}
-                </p>
+                {selectedEvent.doors_time && (
+                  <p className="flex items-center gap-2 text-gray-300">
+                    <Clock className="w-4 h-4 text-accent" />
+                    Doors: {new Date('2000-01-01T' + selectedEvent.doors_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                    {selectedEvent.opener && <> · w/ {selectedEvent.opener}</>}
+                  </p>
+                )}
+                {selectedEvent.age_restriction && (
+                  <p className="flex items-center gap-2 text-gray-400 text-xs">
+                    <Users className="w-3.5 h-3.5" /> {selectedEvent.age_restriction}
+                  </p>
+                )}
               </div>
             </div>
           </div>
@@ -489,35 +502,48 @@ function Tickets() {
               Select Your Section
             </h3>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {selectedEvent.sections.map(section => {
+              {(selectedEvent.sections || []).map(section => {
                 const isSelected = selectedSection?.id === section.id;
-                const pctLeft = Math.round((section.available / section.capacity) * 100);
+                const pctLeft = section.section_capacity > 0 ? Math.round((section.available / section.section_capacity) * 100) : 50;
                 const isLow = pctLeft < 15;
+                const isSoldOut = section.available <= 0 || section.status !== 'available';
                 return (
                   <button
                     key={section.id}
-                    onClick={() => setSelectedSection(section)}
+                    onClick={() => !isSoldOut && setSelectedSection(section)}
+                    disabled={isSoldOut}
                     className={`p-4 rounded-xl border-2 text-left transition-all ${
-                      isSelected
-                        ? 'border-accent bg-accent/10 shadow-lg shadow-accent/10'
-                        : 'border-white/10 bg-white/5 hover:border-white/30'
+                      isSoldOut ? 'border-white/5 bg-white/3 opacity-50 cursor-not-allowed'
+                      : isSelected ? 'border-accent bg-accent/10 shadow-lg shadow-accent/10'
+                      : 'border-white/10 bg-white/5 hover:border-white/30'
                     }`}
                   >
                     <div className="flex items-start justify-between mb-2">
                       <div>
-                        <h4 className="font-semibold text-white">{section.name}</h4>
-                        <p className="text-sm text-gray-400">{section.available} tickets available</p>
+                        <h4 className="font-semibold text-white flex items-center gap-2">
+                          {section.section_color && <div className="w-3 h-3 rounded-full" style={{ backgroundColor: section.section_color }} />}
+                          {section.section_name}
+                        </h4>
+                        <p className="text-sm text-gray-400">
+                          {isSoldOut ? 'Sold out' : `${section.available} tickets available`}
+                        </p>
                       </div>
-                      <span className="text-xl font-bold text-accent">${section.price}</span>
+                      <div className="text-right">
+                        <span className="text-xl font-bold text-accent">${parseFloat(section.price).toFixed(0)}</span>
+                        {parseFloat(section.fees) > 0 && (
+                          <p className="text-xs text-gray-500">+${parseFloat(section.fees).toFixed(0)} fee</p>
+                        )}
+                      </div>
                     </div>
-                    {/* Availability bar */}
-                    <div className="w-full bg-white/10 rounded-full h-1.5">
-                      <div
-                        className={`h-1.5 rounded-full transition-all ${isLow ? 'bg-red-400' : 'bg-accent'}`}
-                        style={{ width: `${pctLeft}%` }}
-                      />
-                    </div>
-                    {isLow && <p className="text-xs text-red-400 mt-1">Almost sold out</p>}
+                    {!isSoldOut && (
+                      <div className="w-full bg-white/10 rounded-full h-1.5">
+                        <div
+                          className={`h-1.5 rounded-full transition-all ${isLow ? 'bg-red-400' : 'bg-accent'}`}
+                          style={{ width: `${Math.min(pctLeft, 100)}%` }}
+                        />
+                      </div>
+                    )}
+                    {isLow && !isSoldOut && <p className="text-xs text-red-400 mt-1">Almost sold out</p>}
                     {isSelected && <Check className="w-4 h-4 text-accent mt-2" />}
                   </button>
                 );
@@ -530,8 +556,8 @@ function Tickets() {
             <div className="bg-primary-light border border-white/10 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h4 className="font-semibold text-white">{selectedSection.name}</h4>
-                  <p className="text-sm text-gray-400">${selectedSection.price} per ticket</p>
+                  <h4 className="font-semibold text-white">{selectedSection.section_name}</h4>
+                  <p className="text-sm text-gray-400">${parseFloat(selectedSection.price).toFixed(0)} per ticket</p>
                 </div>
                 <div className="flex items-center gap-3">
                   <label className="text-sm text-gray-400">Qty:</label>
@@ -540,7 +566,7 @@ function Tickets() {
                     onChange={(e) => setTicketQty(Number(e.target.value))}
                     className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white"
                   >
-                    {[1,2,3,4].filter(n => n <= selectedSection.available).map(n => (
+                    {[1,2,3,4].filter(n => n <= Math.min(selectedSection.available, selectedSection.max_per_order || 4)).map(n => (
                       <option key={n} value={n}>{n}</option>
                     ))}
                   </select>
@@ -549,20 +575,16 @@ function Tickets() {
 
               <div className="border-t border-white/10 pt-3 space-y-1 text-sm">
                 <div className="flex justify-between text-gray-400">
-                  <span>{ticketQty} × ${selectedSection.price}</span>
-                  <span>${selectedSection.price * ticketQty}</span>
+                  <span>{ticketQty} × ${parseFloat(selectedSection.price).toFixed(0)}</span>
+                  <span>${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}</span>
                 </div>
                 <div className="flex justify-between text-gray-400">
                   <span>Service fees</span>
-                  <span>${Math.round(selectedSection.price * ticketQty * 0.15)}</span>
-                </div>
-                <div className="flex justify-between text-gray-400">
-                  <span>Facility charge</span>
-                  <span>$5.00</span>
+                  <span>${(parseFloat(selectedSection.fees || selectedSection.price * 0.10) * ticketQty).toFixed(0)}</span>
                 </div>
                 <div className="flex justify-between text-white font-bold text-lg pt-2 border-t border-white/10">
                   <span>Total</span>
-                  <span>${selectedSection.price * ticketQty + Math.round(selectedSection.price * ticketQty * 0.15) + 5}</span>
+                  <span>${((parseFloat(selectedSection.price) + parseFloat(selectedSection.fees || selectedSection.price * 0.10)) * ticketQty).toFixed(0)}</span>
                 </div>
               </div>
 
@@ -576,11 +598,22 @@ function Tickets() {
               <p className="text-center text-xs text-gray-500 mt-2">Face value only. No markups. Equitable distribution.</p>
             </div>
           )}
+
+          {/* Exchange cross-link */}
+          <div className="bg-white/5 border border-white/10 rounded-xl p-4 flex items-center gap-4">
+            <div className="flex-1">
+              <h4 className="font-semibold text-white text-sm">Check our Ticket Exchange</h4>
+              <p className="text-xs text-gray-400">Other fans may be selling tickets at face value — no markups.</p>
+            </div>
+            <button onClick={() => setActiveTab('exchange')} className="px-4 py-2 bg-accent/20 text-accent border border-accent/30 rounded-lg text-sm hover:bg-accent/30 transition-colors">
+              Exchange
+            </button>
+          </div>
         </div>
       )}
 
-      {/* ============ CHECKOUT: REVIEW ============ */}
-      {activeTab === 'find' && checkoutStep === 'review' && (
+      {/* ============ CHECKOUT: REVIEW + PAYMENT ============ */}
+      {activeTab === 'find' && checkoutStep === 'review' && selectedEvent && (
         <div className="max-w-lg mx-auto space-y-6">
           <button onClick={() => setCheckoutStep(null)} className="text-accent text-sm hover:underline flex items-center gap-1">
             ← Back to event
@@ -593,30 +626,29 @@ function Tickets() {
 
           <div className="bg-white/5 border border-white/10 rounded-xl p-5">
             <div className="flex gap-4 mb-4">
-              <img src={selectedEvent.image} alt="" className="w-16 h-16 rounded-lg object-cover" />
+              <CoverImage src={selectedEvent.image_url} alt="" variant="event" iconSize="sm" showLabel={false} className="w-16 h-16 rounded-lg flex-shrink-0" />
               <div>
-                <h3 className="font-bold text-white">{selectedEvent.artist}</h3>
-                <p className="text-sm text-gray-400">{new Date(selectedEvent.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · {selectedEvent.time}</p>
-                <p className="text-sm text-gray-400">{selectedEvent.venue}</p>
+                <h3 className="font-bold text-white">{selectedEvent.artist_name || selectedEvent.title}</h3>
+                <p className="text-sm text-gray-400">
+                  {selectedEvent.event_date && new Date(selectedEvent.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                  {selectedEvent.start_time && ` · ${new Date('2000-01-01T' + selectedEvent.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`}
+                </p>
+                <p className="text-sm text-gray-400">{selectedEvent.venue_name}</p>
               </div>
             </div>
 
             <div className="border-t border-white/10 pt-3 space-y-2 text-sm">
               <div className="flex justify-between text-gray-300">
-                <span>{selectedSection.name} × {ticketQty}</span>
-                <span>${selectedSection.price * ticketQty}</span>
+                <span>{selectedSection.section_name} × {ticketQty}</span>
+                <span>${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}</span>
               </div>
               <div className="flex justify-between text-gray-400">
                 <span>Service fees</span>
-                <span>${Math.round(selectedSection.price * ticketQty * 0.15)}</span>
-              </div>
-              <div className="flex justify-between text-gray-400">
-                <span>Facility charge</span>
-                <span>$5.00</span>
+                <span>${(parseFloat(selectedSection.fees || selectedSection.price * 0.10) * ticketQty).toFixed(0)}</span>
               </div>
               <div className="flex justify-between text-white font-bold text-lg pt-2 border-t border-white/10">
                 <span>Total</span>
-                <span>${selectedSection.price * ticketQty + Math.round(selectedSection.price * ticketQty * 0.15) + 5}</span>
+                <span>${((parseFloat(selectedSection.price) + parseFloat(selectedSection.fees || selectedSection.price * 0.10)) * ticketQty).toFixed(0)}</span>
               </div>
             </div>
           </div>
@@ -627,35 +659,19 @@ function Tickets() {
               <CreditCard className="w-5 h-5 text-accent" />
               Payment Information
             </h3>
-            <input
-              type="text"
-              placeholder="Name on card"
-              value={paymentForm.name}
+            <input type="text" placeholder="Name on card" value={paymentForm.name}
               onChange={e => setPaymentForm(p => ({...p, name: e.target.value}))}
-              className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-            />
-            <input
-              type="text"
-              placeholder="Card number"
-              value={paymentForm.card}
+              className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent" />
+            <input type="text" placeholder="Card number" value={paymentForm.card}
               onChange={e => setPaymentForm(p => ({...p, card: e.target.value}))}
-              className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-            />
+              className="w-full bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent" />
             <div className="grid grid-cols-2 gap-3">
-              <input
-                type="text"
-                placeholder="MM/YY"
-                value={paymentForm.expiry}
+              <input type="text" placeholder="MM/YY" value={paymentForm.expiry}
                 onChange={e => setPaymentForm(p => ({...p, expiry: e.target.value}))}
-                className="bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-              />
-              <input
-                type="text"
-                placeholder="Billing ZIP"
-                value={paymentForm.zip}
+                className="bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent" />
+              <input type="text" placeholder="Billing ZIP" value={paymentForm.zip}
                 onChange={e => setPaymentForm(p => ({...p, zip: e.target.value}))}
-                className="bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-              />
+                className="bg-white/10 border border-white/20 rounded-lg px-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent" />
             </div>
           </div>
 
@@ -664,16 +680,14 @@ function Tickets() {
             className="w-full py-4 bg-green-600 hover:bg-green-500 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 text-lg"
           >
             <CreditCard className="w-5 h-5" />
-            Complete Purchase — ${selectedSection.price * ticketQty + Math.round(selectedSection.price * ticketQty * 0.15) + 5}
+            Complete Purchase — ${((parseFloat(selectedSection.price) + parseFloat(selectedSection.fees || selectedSection.price * 0.10)) * ticketQty).toFixed(0)}
           </button>
-          <p className="text-center text-xs text-gray-500">
-            Your payment is secured. Tickets will be delivered as mobile e-tickets.
-          </p>
+          <p className="text-center text-xs text-gray-500">Your payment is secured. Tickets will be delivered as mobile e-tickets.</p>
         </div>
       )}
 
       {/* ============ CHECKOUT: CONFIRMATION ============ */}
-      {activeTab === 'find' && checkoutStep === 'confirmation' && (
+      {activeTab === 'find' && checkoutStep === 'confirmation' && lastOrder && (
         <div className="max-w-lg mx-auto text-center space-y-6 py-8">
           <div className="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto">
             <Check className="w-10 h-10 text-green-400" />
@@ -681,43 +695,42 @@ function Tickets() {
           <h2 className="text-3xl font-bold text-white">You're Going!</h2>
           <p className="text-gray-400">Your tickets have been confirmed</p>
 
-          {/* Ticket Card */}
           <div className="bg-gradient-to-br from-accent/10 to-secondary/10 border border-accent/20 rounded-2xl p-6 text-left relative overflow-hidden">
             <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-full -translate-y-8 translate-x-8" />
             <div className="flex gap-4 mb-4">
-              <img src={selectedEvent.image} alt="" className="w-16 h-16 rounded-lg object-cover" />
+              <CoverImage src={selectedEvent.image_url} alt="" variant="event" iconSize="sm" showLabel={false} className="w-16 h-16 rounded-lg flex-shrink-0" />
               <div>
-                <h3 className="text-xl font-bold text-white">{selectedEvent.artist}</h3>
-                <p className="text-gray-400">{selectedEvent.tour}</p>
+                <h3 className="text-xl font-bold text-white">{lastOrder.event?.artist_name || lastOrder.event?.title}</h3>
+                <p className="text-gray-400">{selectedEvent.title}</p>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-3 text-sm mb-4">
               <div>
                 <p className="text-gray-500 text-xs">DATE</p>
-                <p className="text-white font-medium">{new Date(selectedEvent.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</p>
+                <p className="text-white font-medium">{lastOrder.event?.event_date && new Date(lastOrder.event.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}</p>
               </div>
               <div>
                 <p className="text-gray-500 text-xs">TIME</p>
-                <p className="text-white font-medium">{selectedEvent.time}</p>
+                <p className="text-white font-medium">{lastOrder.event?.start_time && new Date('2000-01-01T' + lastOrder.event.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</p>
               </div>
               <div>
                 <p className="text-gray-500 text-xs">VENUE</p>
-                <p className="text-white font-medium">{selectedEvent.venue}</p>
+                <p className="text-white font-medium">{lastOrder.event?.venue_name}</p>
               </div>
               <div>
                 <p className="text-gray-500 text-xs">SECTION</p>
-                <p className="text-white font-medium">{selectedSection.name}</p>
+                <p className="text-white font-medium">{lastOrder.event?.section_name}</p>
               </div>
               <div>
                 <p className="text-gray-500 text-xs">TICKETS</p>
-                <p className="text-white font-medium">{ticketQty}</p>
+                <p className="text-white font-medium">{lastOrder.order?.quantity}</p>
               </div>
               <div>
                 <p className="text-gray-500 text-xs">CONFIRMATION</p>
-                <p className="text-accent font-mono font-medium">{purchasedTickets[purchasedTickets.length - 1]?.confirmationCode}</p>
+                <p className="text-accent font-mono font-medium">{lastOrder.order?.confirmation_code}</p>
               </div>
             </div>
-            {/* Simulated QR Code */}
+            {/* QR Code */}
             <div className="flex items-center justify-center py-4 border-t border-white/10">
               <div className="bg-white rounded-lg p-3">
                 <div className="grid grid-cols-8 gap-0.5 w-24 h-24">
@@ -750,65 +763,61 @@ function Tickets() {
       {/* ============ MY TICKETS TAB ============ */}
       {activeTab === 'mytickets' && (
         <div className="space-y-4">
-          {purchasedTickets.length === 0 ? (
+          {myOrders.length === 0 ? (
             <div className="text-center py-16">
               <QrCode className="w-16 h-16 text-gray-600 mx-auto mb-4" />
               <h3 className="text-xl font-bold text-white mb-2">No Tickets Yet</h3>
               <p className="text-gray-400 mb-4">Find a show and grab your tickets!</p>
-              <button
-                onClick={() => setActiveTab('find')}
-                className="px-6 py-3 bg-accent text-white rounded-lg font-medium"
-              >
+              <button onClick={() => setActiveTab('find')} className="px-6 py-3 bg-accent text-white rounded-lg font-medium">
                 Find Shows
               </button>
             </div>
           ) : (
             <div className="space-y-4">
-              <h3 className="text-lg font-semibold text-white">{purchasedTickets.length} Upcoming {purchasedTickets.length === 1 ? 'Event' : 'Events'}</h3>
-              {purchasedTickets
-                .sort((a, b) => new Date(a.date) - new Date(b.date))
-                .map(order => (
-                  <div key={order.id} className="bg-white/5 border border-white/10 rounded-xl p-5 flex gap-4">
-                    {order.image && <img src={order.image} alt="" className="w-20 h-20 rounded-lg object-cover flex-shrink-0" />}
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-start justify-between">
-                        <div>
-                          <h4 className="font-bold text-white text-lg">{order.artist}</h4>
-                          <p className="text-sm text-gray-400">{order.venue} · {order.city}, {order.state}</p>
-                        </div>
-                        <span className="text-xs font-mono text-accent bg-accent/10 px-2 py-1 rounded">{order.confirmationCode}</span>
+              <h3 className="text-lg font-semibold text-white">{myOrders.length} Upcoming {myOrders.length === 1 ? 'Event' : 'Events'}</h3>
+              {myOrders.map(order => (
+                <div key={order.id} className="bg-white/5 border border-white/10 rounded-xl p-5 flex gap-4">
+                  <CoverImage src={order.event_image} alt="" variant="event" iconSize="sm" showLabel={false} className="w-20 h-20 rounded-lg flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <h4 className="font-bold text-white text-lg">{order.artist_name || order.event_title}</h4>
+                        <p className="text-sm text-gray-400">{order.venue_name} · {order.venue_city}, {order.venue_state}</p>
                       </div>
-                      <div className="flex items-center gap-4 mt-2 text-sm text-gray-400">
-                        <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5" />
-                          {new Date(order.date).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                        </span>
+                      <span className="text-xs font-mono text-accent bg-accent/10 px-2 py-1 rounded">{order.confirmation_code}</span>
+                    </div>
+                    <div className="flex items-center gap-4 mt-2 text-sm text-gray-400">
+                      <span className="flex items-center gap-1">
+                        <Calendar className="w-3.5 h-3.5" />
+                        {order.event_date && new Date(order.event_date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                      </span>
+                      {order.start_time && (
                         <span className="flex items-center gap-1">
                           <Clock className="w-3.5 h-3.5" />
-                          {order.time}
+                          {new Date('2000-01-01T' + order.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
                         </span>
-                        <span className="flex items-center gap-1">
-                          <Armchair className="w-3.5 h-3.5" />
-                          {order.section} × {order.quantity}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-3 mt-3">
-                        <span className="text-xs text-gray-500">Doors: {order.doors}</span>
-                        <span className="text-xs text-gray-500">Total: ${order.total}</span>
-                      </div>
+                      )}
+                      <span className="flex items-center gap-1">
+                        <Armchair className="w-3.5 h-3.5" />
+                        {order.section_name} × {order.quantity}
+                      </span>
                     </div>
-                    {/* Mini QR */}
-                    <div className="flex-shrink-0 self-center">
-                      <div className="bg-white rounded p-1.5">
-                        <div className="grid grid-cols-6 gap-px w-12 h-12">
-                          {Array.from({length: 36}, (_, i) => (
-                            <div key={i} className={`${Math.random() > 0.5 ? 'bg-black' : 'bg-white'}`} />
-                          ))}
-                        </div>
+                    <div className="flex items-center gap-3 mt-3">
+                      {order.doors_time && <span className="text-xs text-gray-500">Doors: {new Date('2000-01-01T' + order.doors_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>}
+                      <span className="text-xs text-gray-500">Total: ${parseFloat(order.total).toFixed(0)}</span>
+                    </div>
+                  </div>
+                  <div className="flex-shrink-0 self-center">
+                    <div className="bg-white rounded p-1.5">
+                      <div className="grid grid-cols-6 gap-px w-12 h-12">
+                        {Array.from({length: 36}, (_, i) => (
+                          <div key={i} className={`${Math.random() > 0.5 ? 'bg-black' : 'bg-white'}`} />
+                        ))}
                       </div>
                     </div>
                   </div>
-                ))}
+                </div>
+              ))}
             </div>
           )}
         </div>

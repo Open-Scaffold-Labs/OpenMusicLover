@@ -48,7 +48,7 @@ function Eras() {
 
     // Group artists by discovery year
     artists.forEach((artist) => {
-      const year = artist.discoveryYear || getYearFromDate(artist.createdAt);
+      const year = artist.discoveryYear || artist.discovery_year || getYearFromDate(artist.createdAt || artist.created_at);
       if (year) {
         if (!eraMap.has(year)) {
           eraMap.set(year, { artists: [], albums: [], stories: [], concerts: [] });
@@ -59,7 +59,7 @@ function Eras() {
 
     // Group albums by release year
     albums.forEach((album) => {
-      const year = album.year || album.releaseYear || getYearFromDate(album.discoveryDate);
+      const year = album.year || album.releaseYear || album.release_year || getYearFromDate(album.discoveryDate || album.discovery_date);
       if (year) {
         if (!eraMap.has(year)) {
           eraMap.set(year, { artists: [], albums: [], stories: [], concerts: [] });
@@ -70,7 +70,7 @@ function Eras() {
 
     // Group stories by creation year
     stories.forEach((story) => {
-      const year = getYearFromDate(story.createdAt);
+      const year = getYearFromDate(story.createdAt || story.created_at);
       if (year) {
         if (!eraMap.has(year)) {
           eraMap.set(year, { artists: [], albums: [], stories: [], concerts: [] });
@@ -81,7 +81,7 @@ function Eras() {
 
     // Group concerts by year
     concerts.forEach((concert) => {
-      const year = getYearFromDate(concert.date);
+      const year = getYearFromDate(concert.concertDate || concert.concert_date);
       if (year) {
         if (!eraMap.has(year)) {
           eraMap.set(year, { artists: [], albums: [], stories: [], concerts: [] });
@@ -183,7 +183,7 @@ function Eras() {
             <div className="space-y-1">
               {era.concerts.map((concert) => (
                 <div key={concert.id} className="text-sm text-gray-300 pl-6 line-clamp-1">
-                  {concert.artistName || 'Unknown'} @ {concert.venue}
+                  {concert.artistName || concert.artist_name || 'Unknown'} @ {concert.venue}
                 </div>
               ))}
             </div>

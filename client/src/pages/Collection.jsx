@@ -3,6 +3,7 @@ import { Plus, Search, LayoutGrid, List, Music, RotateCcw, ExternalLink, Heart, 
 import { get, post, put, del } from '../utils/api';
 import { formatDate, getFormatLabel } from '../utils/formatters';
 import Modal from '../components/Modal';
+import CoverImage from '../components/CoverImage';
 
 function Collection({ onSelectArtist }) {
   const [tab, setTab] = useState('artists');
@@ -332,13 +333,13 @@ function Collection({ onSelectArtist }) {
             >
               {viewMode === 'grid' ? (
                 <>
-                  {artist.imageUrl && (
-                    <img
-                      src={artist.imageUrl}
-                      alt={artist.name}
-                      className="w-full h-40 object-cover"
-                    />
-                  )}
+                  <CoverImage
+                    src={artist.imageUrl}
+                    alt={artist.name}
+                    variant="artist"
+                    fallbackLabel={artist.name}
+                    className="w-full h-40"
+                  />
                   <div className="p-4">
                     <h3 className="font-semibold text-white mb-1">{artist.name}</h3>
                     <p className="text-sm text-gray-400 mb-2">{artist.genre}</p>
@@ -388,14 +389,14 @@ function Collection({ onSelectArtist }) {
                     className="absolute inset-0 bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors cursor-pointer"
                     style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
                   >
-                    <div className="w-full h-40 bg-gradient-to-br from-accent to-accent-dark flex items-center justify-center relative overflow-hidden">
-                      {album.coverUrl ? (
-                        <img src={album.coverUrl} alt={album.title} className="w-full h-full object-cover absolute inset-0" />
-                      ) : (
-                        <span className="text-white text-sm font-semibold text-center px-4 relative z-10">
-                          {album.title}
-                        </span>
-                      )}
+                    <div className="w-full h-40 relative overflow-hidden">
+                      <CoverImage
+                        src={album.coverUrl}
+                        alt={album.title}
+                        variant="album"
+                        fallbackLabel={album.title}
+                        className="w-full h-full"
+                      />
                       <div className="absolute bottom-2 right-2 bg-black/60 rounded-full p-1.5 z-10" title="Flip to see tracks">
                         <RotateCcw className="w-3.5 h-3.5 text-white/70" />
                       </div>
@@ -1049,9 +1050,14 @@ function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave,
                     key={result.collection_id}
                     className="flex items-center gap-3 p-3 bg-white/5 border border-white/10 rounded-lg hover:border-pink-500/50 transition-colors"
                   >
-                    {result.image && (
-                      <img src={result.image} alt={result.name} className="w-12 h-12 rounded object-cover" />
-                    )}
+                    <CoverImage
+                      src={result.image}
+                      alt={result.name}
+                      variant="album"
+                      iconSize="sm"
+                      showLabel={false}
+                      className="w-12 h-12 rounded flex-shrink-0"
+                    />
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-white truncate">{result.name}</p>
                       <p className="text-xs text-gray-400">{result.artist} &middot; {result.total_tracks} tracks</p>

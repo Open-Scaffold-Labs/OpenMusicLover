@@ -192,6 +192,70 @@ router.post('/', async (req, res) => {
 });
 
 /**
+ * PUT /api/artifacts/:id
+ * Update artifact
+ */
+router.put('/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { type, story_id, artist_id, album_id, file_url, thumbnail_url, caption, artifact_date } = req.body;
+
+    // Verify ownership
+    const checkResult = await query(
+      `SELECT id FROM oml_artifacts WHERE id = $1 AND user_id = $2`,
+      [id, req.user.id]
+    );
+
+    if (checkResult.rows.length === 0) {
+      return res.status(404).json({ error: 'Artifact not found' });
+    }
+
+    if (type && !VALID_TYPES.includes(type)) {
+      return res.status(400).json({
+        error: `Invalid type. Must be one of: ${VALID_TYPES.join(', ')}`,
+      });
+    }
+
+    const result = await query(
+      `UPDATE oml_artifacts SET
+        type = COALESCE($1, type),
+        story_id = COALESCE($2, story_id),
+        artist_id = COALESCE($3, artist_id),
+        album_id = COALESCE($4, album_id),
+        file_url = COALESCE($5, file_url),
+        thumbnail_url = COALESCE($6, thumbnail_url),
+        caption = COALESCE($7, caption),
+        artifact_date = COALESCE($8, artifact_date),
+        updated_at = NOW()
+      WHERE id = $9 AND user_id = $10
+      RETURNING *`,
+      [
+        type || null,
+        story_id || null,
+        artist_id || null,
+        album_id || null,
+        file_url || null,
+        thumbnail_url || null,
+        caption || null,
+        artifact_date || null,
+        id,
+        req.user.id,
+      ]
+    );
+
+    const artifact = result.rows[0];
+    await logActivity(req.user.id, 'artifacts', artifact.id, 'update', {
+      fields: Object.keys(req.body),
+    });
+
+    res.json(artifact);
+  } catch (error) {
+    console.error('Error updating artifact:', error);
+    res.status(500).json({ error: 'Failed to update artifact' });
+  }
+});
+
+/**
  * DELETE /api/artifacts/:id
  * Delete artifact
  */

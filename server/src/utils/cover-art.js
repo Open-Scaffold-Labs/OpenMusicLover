@@ -1,12 +1,51 @@
 /**
- * Album Cover Art Lookup
+ * Album Cover Art Lookup — Hardened Edition
  * - Front covers: iTunes Search API (free, no key)
  * - Back covers: MusicBrainz + Cover Art Archive (free, no key)
+ * - Automatic retry with exponential backoff
+ * - URL validation before storing
  */
 
 const ITUNES_SEARCH_URL = 'https://itunes.apple.com/search';
 const MUSICBRAINZ_URL = 'https://musicbrainz.org/ws/2';
 const COVERART_URL = 'https://coverartarchive.org';
+
+/**
+ * Retry wrapper — retries a function up to maxRetries on failure
+ */
+async function withRetry(fn, maxRetries = 2, baseDelay = 1000) {
+  let lastError;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastError = err;
+      if (attempt < maxRetries) {
+        const delay = baseDelay * Math.pow(2, attempt);
+        await new Promise(r => setTimeout(r, delay));
+      }
+    }
+  }
+  throw lastError;
+}
+
+/**
+ * Validate that a URL is reachable (HEAD request with short timeout)
+ */
+export async function validateImageUrl(url) {
+  if (!url) return false;
+  try {
+    new URL(url); // throws if malformed
+    const res = await fetch(url, {
+      method: 'HEAD',
+      signal: AbortSignal.timeout(4000),
+    });
+    const contentType = res.headers.get('content-type') || '';
+    return res.ok && contentType.startsWith('image');
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Look up album front cover art from iTunes
@@ -21,9 +60,11 @@ export async function lookupCoverArt(artistName, albumTitle) {
       limit: '5',
     });
 
-    const response = await fetch(`${ITUNES_SEARCH_URL}?${params}`, {
-      signal: AbortSignal.timeout(5000),
-    });
+    const response = await withRetry(() =>
+      fetch(`${ITUNES_SEARCH_URL}?${params}`, {
+        signal: AbortSignal.timeout(8000),
+      })
+    );
 
     if (!response.ok) return null;
 

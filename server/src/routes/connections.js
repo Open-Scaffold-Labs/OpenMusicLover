@@ -13,19 +13,28 @@ router.get('/', async (req, res) => {
   try {
     const result = await query(
       `SELECT
-        c.id, c.inviter_id, c.invitee_id, c.status, c.invite_message,
-        c.created_at, c.updated_at,
+        c.id, c.inviter_id AS "inviterId", c.invitee_id AS "inviteeId",
+        c.status, c.invite_message AS "inviteMessage",
+        c.created_at AS "createdAt", c.updated_at AS "updatedAt",
         u_inviter.username as inviter_username,
         u_invitee.username as invitee_username
       FROM oml_connections c
       JOIN oml_users u_inviter ON c.inviter_id = u_inviter.id
       JOIN oml_users u_invitee ON c.invitee_id = u_invitee.id
-      WHERE c.inviter_id = $1 OR c.invitee_id = $1
+      WHERE (c.inviter_id = $1 OR c.invitee_id = $1) AND c.status = 'accepted'
       ORDER BY c.created_at DESC`,
       [req.user.id]
     );
 
-    res.json(result.rows);
+    // Reshape to include connectedUser object
+    const connections = result.rows.map(row => ({
+      ...row,
+      connectedUser: {
+        username: row.inviterId === req.user.id ? row.invitee_username : row.inviter_username,
+      },
+    }));
+
+    res.json(connections);
   } catch (error) {
     console.error('Error fetching connections:', error);
     res.status(500).json({ error: 'Failed to fetch connections' });
@@ -39,8 +48,9 @@ router.get('/pending', async (req, res) => {
   try {
     const result = await query(
       `SELECT
-        c.id, c.inviter_id, c.invitee_id, c.status, c.invite_message,
-        c.created_at, c.updated_at,
+        c.id, c.inviter_id AS "inviterId", c.invitee_id AS "inviteeId",
+        c.status, c.invite_message AS "message",
+        c.created_at AS "createdAt", c.updated_at AS "updatedAt",
         u_inviter.username as inviter_username,
         u_inviter.name as inviter_name
       FROM oml_connections c
@@ -49,7 +59,17 @@ router.get('/pending', async (req, res) => {
       ORDER BY c.created_at DESC`,
       [req.user.id]
     );
-    res.json(result.rows);
+
+    // Reshape to include invitingUser object
+    const invites = result.rows.map(row => ({
+      ...row,
+      invitingUser: {
+        username: row.inviter_username,
+        name: row.inviter_name,
+      },
+    }));
+
+    res.json(invites);
   } catch (error) {
     console.error('Error fetching pending invites:', error);
     res.status(500).json({ error: 'Failed to fetch pending invites' });
@@ -64,17 +84,28 @@ router.get('/sent', async (req, res) => {
   try {
     const result = await query(
       `SELECT
-        c.id, c.inviter_id, c.invitee_id, c.status, c.invite_message,
-        c.created_at, c.updated_at,
+        c.id, c.inviter_id AS "inviterId", c.invitee_id AS "inviteeId",
+        c.status, c.invite_message AS "message",
+        c.created_at AS "createdAt", c.updated_at AS "updatedAt",
         u_invitee.username as invitee_username,
         u_invitee.name as invitee_name
       FROM oml_connections c
       JOIN oml_users u_invitee ON c.invitee_id = u_invitee.id
-      WHERE c.inviter_id = $1
+      WHERE c.inviter_id = $1 AND c.status = 'pending'
       ORDER BY c.created_at DESC`,
       [req.user.id]
     );
-    res.json(result.rows);
+
+    // Reshape to include invitedUser object
+    const invites = result.rows.map(row => ({
+      ...row,
+      invitedUser: {
+        username: row.invitee_username,
+        name: row.invitee_name,
+      },
+    }));
+
+    res.json(invites);
   } catch (error) {
     console.error('Error fetching sent invites:', error);
     res.status(500).json({ error: 'Failed to fetch sent invites' });
@@ -88,16 +119,18 @@ router.get('/sent', async (req, res) => {
  */
 router.post('/invite', async (req, res) => {
   try {
-    const { invitee_username, invite_message } = req.body;
+    const { invitee_username, recipientUsername, invite_message, message } = req.body;
+    const effectiveUsername = invitee_username || recipientUsername;
+    const effectiveMessage = invite_message || message;
 
-    if (!invitee_username) {
-      return res.status(400).json({ error: 'invitee_username is required' });
+    if (!effectiveUsername) {
+      return res.status(400).json({ error: 'recipientUsername is required' });
     }
 
     // Look up invitee by username
     const inviteeResult = await query(
       `SELECT id FROM oml_users WHERE username = $1`,
-      [invitee_username]
+      [effectiveUsername]
     );
 
     if (inviteeResult.rows.length === 0) {
@@ -129,7 +162,7 @@ router.post('/invite', async (req, res) => {
         inviter_id, invitee_id, status, invite_message, created_at, updated_at
       ) VALUES ($1, $2, 'pending', $3, NOW(), NOW())
       RETURNING *`,
-      [req.user.id, invitee_id, invite_message || null]
+      [req.user.id, invitee_id, effectiveMessage || null]
     );
 
     const connection = result.rows[0];

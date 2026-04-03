@@ -89,8 +89,9 @@ export default function GenreTimeline() {
     // Group artists by discovery decade
     const decades = {};
     artistList.forEach((a) => {
-      if (a.discovery_year) {
-        const decade = Math.floor(a.discovery_year / 10) * 10;
+      const discoveryYear = a.discoveryYear || a.discovery_year;
+      if (discoveryYear) {
+        const decade = Math.floor(discoveryYear / 10) * 10;
         if (!decades[decade]) decades[decade] = { genres: new Set(), artists: [] };
         decades[decade].artists.push(a.name);
         if (a.genres) {
@@ -397,8 +398,9 @@ export default function GenreTimeline() {
                         <div className="flex flex-wrap gap-1">
                           {artists
                             .filter((a) => {
-                              if (!a.discovery_year) return false;
-                              const y = a.discovery_year;
+                              const dy = a.discoveryYear || a.discovery_year;
+                              if (!dy) return false;
+                              const y = dy;
                               const start = parseInt(phase.startYear) || 0;
                               const end = parseInt(phase.endYear) || 9999;
                               return y >= start && y <= end;

@@ -44,6 +44,7 @@ export async function initDb() {
         artist_id INT REFERENCES oml_artists(id) ON DELETE CASCADE,
         title VARCHAR(500) NOT NULL,
         cover_url TEXT,
+        back_cover_url TEXT,
         release_year INT,
         format VARCHAR(50),
         discogs_id VARCHAR(100),
@@ -243,6 +244,215 @@ export async function initDb() {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
+
+    // ─── Venues: the foundation for ticketing across verticals ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_venues (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(500) NOT NULL,
+        slug VARCHAR(200) UNIQUE,
+        city VARCHAR(200),
+        state VARCHAR(100),
+        country VARCHAR(100) DEFAULT 'US',
+        address VARCHAR(500),
+        zip VARCHAR(20),
+        lat DECIMAL(10,7),
+        lng DECIMAL(10,7),
+        capacity INT,
+        venue_type VARCHAR(100) DEFAULT 'arena',
+        description TEXT,
+        image_url TEXT,
+        seatmap_svg TEXT,
+        website VARCHAR(500),
+        phone VARCHAR(50),
+        parking_info TEXT,
+        accessibility_info TEXT,
+        age_policy VARCHAR(100),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Venue Sections: seating/standing areas within a venue ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_venue_sections (
+        id SERIAL PRIMARY KEY,
+        venue_id INT REFERENCES oml_venues(id) ON DELETE CASCADE,
+        name VARCHAR(200) NOT NULL,
+        section_type VARCHAR(50) DEFAULT 'seated',
+        capacity INT NOT NULL DEFAULT 0,
+        row_count INT,
+        seats_per_row INT,
+        color VARCHAR(20),
+        sort_order INT DEFAULT 0,
+        description TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Events: shows/games/etc. booked at venues ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_events (
+        id SERIAL PRIMARY KEY,
+        venue_id INT REFERENCES oml_venues(id) ON DELETE CASCADE,
+        title VARCHAR(500) NOT NULL,
+        artist_name VARCHAR(300),
+        event_type VARCHAR(50) DEFAULT 'concert',
+        event_date DATE NOT NULL,
+        doors_time TIME,
+        start_time TIME,
+        end_time TIME,
+        description TEXT,
+        image_url TEXT,
+        opener VARCHAR(300),
+        age_restriction VARCHAR(50),
+        status VARCHAR(20) DEFAULT 'on_sale',
+        is_sold_out BOOLEAN DEFAULT false,
+        created_by INT REFERENCES oml_users(id),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Event Sections: per-section pricing & availability for an event ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_event_sections (
+        id SERIAL PRIMARY KEY,
+        event_id INT REFERENCES oml_events(id) ON DELETE CASCADE,
+        venue_section_id INT REFERENCES oml_venue_sections(id) ON DELETE CASCADE,
+        price DECIMAL(10,2) NOT NULL,
+        fees DECIMAL(10,2) DEFAULT 0,
+        available INT NOT NULL DEFAULT 0,
+        max_per_order INT DEFAULT 4,
+        status VARCHAR(20) DEFAULT 'available',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Orders: ticket purchases ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_orders (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE SET NULL,
+        event_id INT REFERENCES oml_events(id) ON DELETE SET NULL,
+        event_section_id INT REFERENCES oml_event_sections(id) ON DELETE SET NULL,
+        quantity INT NOT NULL,
+        price_each DECIMAL(10,2) NOT NULL,
+        fees_each DECIMAL(10,2) DEFAULT 0,
+        total DECIMAL(10,2) NOT NULL,
+        confirmation_code VARCHAR(20) UNIQUE NOT NULL,
+        status VARCHAR(20) DEFAULT 'confirmed',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Promoters: book artists into venues, handle marketing & risk ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_promoters (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE SET NULL,
+        company_name VARCHAR(500) NOT NULL,
+        contact_name VARCHAR(300),
+        email VARCHAR(300),
+        phone VARCHAR(50),
+        website VARCHAR(500),
+        logo_url TEXT,
+        bio TEXT,
+        regions JSONB DEFAULT '[]',
+        genres_focus JSONB DEFAULT '[]',
+        commission_rate DECIMAL(5,2) DEFAULT 10.00,
+        verified BOOLEAN DEFAULT false,
+        status VARCHAR(20) DEFAULT 'active',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Agents/Managers: represent artists commercially ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_agents (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE SET NULL,
+        company_name VARCHAR(500),
+        contact_name VARCHAR(300) NOT NULL,
+        email VARCHAR(300),
+        phone VARCHAR(50),
+        website VARCHAR(500),
+        bio TEXT,
+        commission_rate DECIMAL(5,2) DEFAULT 15.00,
+        roster_size INT DEFAULT 0,
+        verified BOOLEAN DEFAULT false,
+        status VARCHAR(20) DEFAULT 'active',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Agent–Artist roster: which agents represent which artists ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_agent_artists (
+        id SERIAL PRIMARY KEY,
+        agent_id INT REFERENCES oml_agents(id) ON DELETE CASCADE,
+        artist_id INT REFERENCES oml_artists(id) ON DELETE CASCADE,
+        relationship_type VARCHAR(50) DEFAULT 'booking',
+        contract_start DATE,
+        contract_end DATE,
+        commission_override DECIMAL(5,2),
+        status VARCHAR(20) DEFAULT 'active',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(agent_id, artist_id)
+      )
+    `);
+
+    // ─── Venue Managers: link a user to the venue(s) they manage ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_venue_managers (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        venue_id INT REFERENCES oml_venues(id) ON DELETE CASCADE,
+        role VARCHAR(50) DEFAULT 'manager',
+        permissions JSONB DEFAULT '["events","sections","settings"]',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(user_id, venue_id)
+      )
+    `);
+
+    // ─── Promoter–Event deals: which promoter booked which event ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_event_promoters (
+        id SERIAL PRIMARY KEY,
+        event_id INT REFERENCES oml_events(id) ON DELETE CASCADE,
+        promoter_id INT REFERENCES oml_promoters(id) ON DELETE CASCADE,
+        deal_type VARCHAR(50) DEFAULT 'flat_fee',
+        guarantee_amount DECIMAL(10,2),
+        door_split_pct DECIMAL(5,2),
+        marketing_budget DECIMAL(10,2),
+        status VARCHAR(20) DEFAULT 'confirmed',
+        notes TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(event_id, promoter_id)
+      )
+    `);
+
+    // ─── Migrations: add columns that may be missing on existing DBs ───
+    await query(`
+      ALTER TABLE oml_albums ADD COLUMN IF NOT EXISTS back_cover_url TEXT
+    `).catch(() => {});
+
+    // Add user_type to users for multi-persona support
+    await query(`
+      ALTER TABLE oml_users ADD COLUMN IF NOT EXISTS user_type VARCHAR(50) DEFAULT 'music_lover'
+    `).catch(() => {});
+
+    // Add promoter_id to events for direct linkage
+    await query(`
+      ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS promoter_id INT REFERENCES oml_promoters(id) ON DELETE SET NULL
+    `).catch(() => {});
+
+    // Add agent_id to artists for primary agent linkage
+    await query(`
+      ALTER TABLE oml_artists ADD COLUMN IF NOT EXISTS agent_id INT REFERENCES oml_agents(id) ON DELETE SET NULL
+    `).catch(() => {});
 
     console.log('Database tables initialized successfully');
   } catch (err) {

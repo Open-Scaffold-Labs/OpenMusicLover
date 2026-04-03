@@ -25,6 +25,11 @@ import tracksRouter from './routes/tracks.js';
 import widgetsRouter from './routes/widgets.js';
 import notificationsRouter from './routes/notifications.js';
 import profileRouter from './routes/profile.js';
+import eventsRouter from './routes/events.js';
+import venuesRouter from './routes/venues.js';
+import promotersRouter from './routes/promoters.js';
+import agentsRouter from './routes/agents.js';
+import { seedVenuesAndEvents } from './seeds/venues-events.js';
 
 dotenv.config();
 
@@ -142,7 +147,7 @@ app.post('/api/auth/login', async (req, res) => {
 app.get('/api/auth/me', authMiddleware, async (req, res) => {
   try {
     const result = await query(
-      'SELECT id, username, name, email, role, avatar_url, bio, favorite_genres, created_at FROM oml_users WHERE id = $1',
+      'SELECT id, username, name, email, role, avatar_url AS "avatarUrl", bio, favorite_genres AS "favoriteGenres", created_at AS "createdAt" FROM oml_users WHERE id = $1',
       [req.user.id]
     );
 
@@ -181,6 +186,10 @@ app.use('/api/tracks', authMiddleware, tracksRouter);
 app.use('/api/widgets', authMiddleware, widgetsRouter);
 app.use('/api/notifications', authMiddleware, notificationsRouter);
 app.use('/api/profile', authMiddleware, profileRouter);
+app.use('/api/events', authMiddleware, eventsRouter);
+app.use('/api/venues', authMiddleware, venuesRouter);
+app.use('/api/promoters', authMiddleware, promotersRouter);
+app.use('/api/agents', authMiddleware, agentsRouter);
 
 // Production SPA fallback
 if (NODE_ENV === 'production') {
@@ -218,6 +227,7 @@ async function start() {
 
     // Background seeding (non-blocking), then backfill cover art
     seedDemoData()
+      .then(() => seedVenuesAndEvents())
       .then(() => {
         console.log('Seed complete — starting cover art backfill...');
         return backfillCoverArt(query);

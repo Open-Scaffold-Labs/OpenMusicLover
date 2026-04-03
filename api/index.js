@@ -22,6 +22,9 @@ import tracksRouter from '../server/src/routes/tracks.js';
 import widgetsRouter from '../server/src/routes/widgets.js';
 import notificationsRouter from '../server/src/routes/notifications.js';
 import profileRouter from '../server/src/routes/profile.js';
+import eventsRouter from '../server/src/routes/events.js';
+import venuesRouter from '../server/src/routes/venues.js';
+import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 
 dotenv.config();
 
@@ -58,6 +61,7 @@ function ensureDb() {
       await initDb();
       await seedUsers();
       await seedDemoData().catch(e => console.error('Seed error:', e));
+      await seedVenuesAndEvents().catch(e => console.error('Venue seed error:', e));
       console.log('DB initialized');
     })();
   }
@@ -120,7 +124,7 @@ app.get('/api/auth/me', authMiddleware, async (req, res) => {
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
     }
-    res.json(result.rows[0]);
+    res.json({ user: result.rows[0] });
   } catch (err) {
     console.error('Get user error:', err);
     res.status(500).json({ error: 'Internal server error' });
@@ -140,6 +144,8 @@ app.use('/api/tracks', authMiddleware, tracksRouter);
 app.use('/api/widgets', authMiddleware, widgetsRouter);
 app.use('/api/notifications', authMiddleware, notificationsRouter);
 app.use('/api/profile', authMiddleware, profileRouter);
+app.use('/api/events', authMiddleware, eventsRouter);
+app.use('/api/venues', authMiddleware, venuesRouter);
 
 // 404 handler
 app.use((req, res) => {

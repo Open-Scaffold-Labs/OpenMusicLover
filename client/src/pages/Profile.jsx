@@ -34,20 +34,21 @@ function Profile({ user }) {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const response = await get('/auth/me');
+        const res = await get('/auth/me');
+        const response = res.data || res;
         setProfileData({
           username: response.username || '',
           name: response.name || '',
           email: response.email || '',
           bio: response.bio || '',
-          favorite_genres: response.favorite_genres || '',
-          created_at: response.created_at || '',
+          favorite_genres: response.favoriteGenres || response.favorite_genres || '',
+          created_at: response.createdAt || response.created_at || '',
         });
         setEditData({
           name: response.name || '',
           email: response.email || '',
           bio: response.bio || '',
-          favorite_genres: response.favorite_genres || '',
+          favorite_genres: response.favoriteGenres || response.favorite_genres || '',
         });
       } catch (err) {
         console.error('Failed to fetch profile:', err);
@@ -77,14 +78,15 @@ function Profile({ user }) {
     setSuccessMessage('');
 
     try {
-      const response = await put('/profile', editData);
+      const res = await put('/profile', editData);
+      const response = res.data || res;
 
       setProfileData({
         ...profileData,
         name: response.name || '',
         email: response.email || '',
         bio: response.bio || '',
-        favorite_genres: response.favorite_genres || '',
+        favorite_genres: response.favoriteGenres || response.favorite_genres || '',
       });
 
       setSuccessMessage('Profile updated successfully!');

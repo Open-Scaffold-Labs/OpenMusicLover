@@ -13,6 +13,7 @@ function Dashboard({ user, onNavigate }) {
   });
   const [recentStories, setRecentStories] = useState([]);
   const [upcomingConcerts, setUpcomingConcerts] = useState([]);
+  const [liveEvents, setLiveEvents] = useState([]);
   const [recentArtists, setRecentArtists] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -42,10 +43,21 @@ function Dashboard({ user, onNavigate }) {
         // Find upcoming concerts (future dates)
         const now = new Date();
         const upcoming = concerts
-          .filter(c => new Date(c.concert_date) >= now)
-          .sort((a, b) => new Date(a.concert_date) - new Date(b.concert_date))
+          .filter(c => {
+            const d = c.concertDate || c.concert_date;
+            return d && new Date(d) >= now;
+          })
+          .sort((a, b) => new Date(a.concertDate || a.concert_date) - new Date(b.concertDate || b.concert_date))
           .slice(0, 3);
         setUpcomingConcerts(upcoming);
+
+        // Fetch venue-based events for collection artists
+        try {
+          const eventsRes = await get('/events/for-you');
+          setLiveEvents(Array.isArray(eventsRes) ? eventsRes : eventsRes.data || []);
+        } catch (e) {
+          // Non-critical — silently skip
+        }
       } catch (error) {
         console.error('Failed to fetch dashboard data:', error);
       } finally {
@@ -144,7 +156,7 @@ function Dashboard({ user, onNavigate }) {
                       <span className={`text-xs px-2 py-0.5 rounded-full ${getCategoryColor(story.category)}`}>
                         {story.category}
                       </span>
-                      <span className="text-xs text-gray-500">{formatDate(story.created_at)}</span>
+                      <span className="text-xs text-gray-500">{formatDate(story.createdAt || story.created_at)}</span>
                     </div>
                     <h3 className="font-semibold text-white text-sm mb-1">{story.title}</h3>
                     <p className="text-gray-400 text-xs line-clamp-2">
@@ -196,20 +208,41 @@ function Dashboard({ user, onNavigate }) {
         <div className="space-y-6">
           {/* Upcoming Concerts */}
           <div>
-            <SectionHeader title="Upcoming Shows" actionLabel="All Concerts" onAction={() => onNavigate('concerts')} />
-            {upcomingConcerts.length === 0 ? (
+            <SectionHeader title="Upcoming Shows" actionLabel="Find Tickets" onAction={() => onNavigate('tickets')} />
+            {upcomingConcerts.length === 0 && liveEvents.length === 0 ? (
               <div className="bg-white/5 border border-white/10 rounded-lg p-4 text-center text-gray-400 text-sm">
                 <Ticket className="w-8 h-8 mx-auto mb-2 opacity-50" />
                 <p>No upcoming shows</p>
               </div>
             ) : (
               <div className="space-y-2">
+                {/* Personal concert entries */}
                 {upcomingConcerts.map((concert) => (
                   <div key={concert.id} className="bg-white/5 border border-white/10 rounded-lg p-3 hover:bg-white/10 transition-colors">
                     <p className="text-white text-sm font-medium">{concert.venue}</p>
                     <p className="text-gray-400 text-xs">{concert.city}{concert.state ? `, ${concert.state}` : ''}</p>
-                    <p className="text-accent text-xs mt-1">{formatDate(concert.concert_date)}</p>
+                    <p className="text-accent text-xs mt-1">{formatDate(concert.concertDate || concert.concert_date)}</p>
                   </div>
+                ))}
+                {/* Venue-based events for your artists */}
+                {liveEvents.slice(0, 3).map((evt) => (
+                  <button
+                    key={evt.id}
+                    onClick={() => onNavigate('tickets')}
+                    className="w-full bg-white/5 border border-white/10 rounded-lg p-3 hover:bg-white/10 transition-colors text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      {evt.image_url && <img src={evt.image_url} alt="" className="w-8 h-8 rounded object-cover flex-shrink-0" />}
+                      <div className="min-w-0 flex-1">
+                        <p className="text-white text-sm font-medium truncate">{evt.artist_name || evt.title}</p>
+                        <p className="text-gray-400 text-xs truncate">{evt.venue_name}{evt.venue_city ? `, ${evt.venue_city}` : ''}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between mt-1">
+                      <p className="text-accent text-xs">{evt.event_date ? new Date(evt.event_date + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : 'TBA'}</p>
+                      {evt.min_price != null && <p className="text-gray-500 text-xs">from ${Math.round(parseFloat(evt.min_price))}</p>}
+                    </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -236,8 +269,8 @@ function Dashboard({ user, onNavigate }) {
                     </div>
                     <div className="min-w-0">
                       <p className="text-white text-sm font-medium truncate">{artist.name}</p>
-                      {artist.personal_rating && (
-                        <p className="text-amber-400 text-xs">{getRatingStars(artist.personal_rating)}</p>
+                      {(artist.personalRating || artist.personal_rating) && (
+                        <p className="text-amber-400 text-xs">{getRatingStars(artist.personalRating || artist.personal_rating)}</p>
                       )}
                     </div>
                   </button>

@@ -13,8 +13,11 @@ router.get('/', async (req, res) => {
     const { search } = req.query;
     let sql = `
       SELECT
-        id, user_id, name, image_url, genres, discogs_id, musicbrainz_id,
-        discovery_year, personal_rating, notes, sort_order, created_at, updated_at
+        id, user_id AS "userId", name, image_url AS "imageUrl",
+        genres, discogs_id AS "discogsId", musicbrainz_id AS "musicbrainzId",
+        discovery_year AS "discoveryYear", personal_rating AS "personalRating",
+        notes, sort_order AS "sortOrder",
+        created_at AS "createdAt", updated_at AS "updatedAt"
       FROM oml_artists
       WHERE user_id = $1
     `;
@@ -45,9 +48,12 @@ router.get('/:id', async (req, res) => {
 
     const result = await query(
       `SELECT
-        a.id, a.user_id, a.name, a.image_url, a.genres, a.discogs_id,
-        a.musicbrainz_id, a.discovery_year, a.personal_rating, a.notes,
-        a.sort_order, a.created_at, a.updated_at,
+        a.id, a.user_id AS "userId", a.name, a.image_url AS "imageUrl",
+        a.genres, a.discogs_id AS "discogsId",
+        a.musicbrainz_id AS "musicbrainzId", a.discovery_year AS "discoveryYear",
+        a.personal_rating AS "personalRating", a.notes,
+        a.sort_order AS "sortOrder",
+        a.created_at AS "createdAt", a.updated_at AS "updatedAt",
         (SELECT COUNT(*) FROM oml_stories WHERE user_id = $1 AND artist_id = a.id) as story_count,
         (SELECT COUNT(*) FROM oml_albums WHERE user_id = $1 AND artist_id = a.id) as album_count,
         (SELECT COUNT(*) FROM oml_concerts WHERE user_id = $1 AND artist_id = a.id) as concert_count

@@ -11,14 +11,16 @@ const router = Router();
  */
 router.get('/', async (req, res) => {
   try {
-    const { artist_id } = req.query;
+    const { artist_id, artistId } = req.query;
+    const effectiveArtistId = artist_id || artistId;
 
     let sql = `
       SELECT
-        c.id, c.user_id, c.artist_id, c.venue, c.concert_date, c.city,
+        c.id, c.user_id AS "userId", c.artist_id AS "artistId",
+        c.venue, c.concert_date AS "concertDate", c.city,
         c.state, c.country, c.setlist, c.companions, c.notes, c.rating,
-        c.created_at, c.updated_at,
-        a.name as artist_name
+        c.created_at AS "createdAt", c.updated_at AS "updatedAt",
+        a.name as "artistName"
       FROM oml_concerts c
       JOIN oml_artists a ON c.artist_id = a.id
       WHERE c.user_id = $1
@@ -26,13 +28,13 @@ router.get('/', async (req, res) => {
     const params = [req.user.id];
     let paramIndex = 2;
 
-    if (artist_id) {
+    if (effectiveArtistId) {
       sql += ` AND c.artist_id = $${paramIndex}`;
-      params.push(artist_id);
+      params.push(effectiveArtistId);
       paramIndex++;
     }
 
-    sql += ` ORDER BY c.concert_date DESC`;
+    sql += ` ORDER BY c.concert_date DESC NULLS LAST`;
 
     const result = await query(sql, params);
     res.json(result.rows);
@@ -50,10 +52,11 @@ router.get('/upcoming/list', async (req, res) => {
   try {
     const result = await query(
       `SELECT
-        c.id, c.user_id, c.artist_id, c.venue, c.concert_date, c.city,
+        c.id, c.user_id AS "userId", c.artist_id AS "artistId",
+        c.venue, c.concert_date AS "concertDate", c.city,
         c.state, c.country, c.setlist, c.companions, c.notes, c.rating,
-        c.created_at, c.updated_at,
-        a.name as artist_name
+        c.created_at AS "createdAt", c.updated_at AS "updatedAt",
+        a.name as "artistName"
       FROM oml_concerts c
       JOIN oml_artists a ON c.artist_id = a.id
       WHERE c.user_id = $1 AND c.concert_date >= CURRENT_DATE
@@ -78,11 +81,12 @@ router.get('/:id', async (req, res) => {
 
     const result = await query(
       `SELECT
-        c.id, c.user_id, c.artist_id, c.venue, c.concert_date, c.city,
+        c.id, c.user_id AS "userId", c.artist_id AS "artistId",
+        c.venue, c.concert_date AS "concertDate", c.city,
         c.state, c.country, c.setlist, c.companions, c.notes, c.rating,
-        c.created_at, c.updated_at,
-        a.name as artist_name,
-        (SELECT COUNT(*) FROM oml_stories WHERE user_id = $1 AND concert_id = c.id) as story_count
+        c.created_at AS "createdAt", c.updated_at AS "updatedAt",
+        a.name as "artistName",
+        (SELECT COUNT(*) FROM oml_stories WHERE user_id = $1 AND concert_id = c.id) as "storyCount"
       FROM oml_concerts c
       JOIN oml_artists a ON c.artist_id = a.id
       WHERE c.user_id = $1 AND c.id = $2`,

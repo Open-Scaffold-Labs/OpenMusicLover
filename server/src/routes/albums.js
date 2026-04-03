@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import { logActivity } from '../utils/activity.js';
-import { lookupCoverArt, backfillCoverArt } from '../utils/cover-art.js';
+import { lookupCoverArt, backfillCoverArt, validateImageUrl } from '../utils/cover-art.js';
 
 const router = Router();
 
@@ -85,6 +85,57 @@ router.post('/covers/backfill', async (req, res) => {
   } catch (error) {
     console.error('Cover backfill error:', error);
     res.status(500).json({ error: 'Cover backfill failed' });
+  }
+});
+
+/**
+ * POST /api/albums/covers/validate
+ * Validate & re-fetch broken cover URLs — self-healing endpoint
+ * Checks all albums with cover_url set, HEAD-verifies each, re-lookups broken ones
+ */
+router.post('/covers/validate', async (req, res) => {
+  try {
+    const result = await query(`
+      SELECT alb.id, alb.title, alb.cover_url AS "coverUrl", art.name AS "artistName"
+      FROM oml_albums alb
+      JOIN oml_artists art ON alb.artist_id = art.id
+      WHERE alb.cover_url IS NOT NULL
+      LIMIT 200
+    `);
+
+    let checked = 0, fixed = 0, broken = 0;
+
+    for (const album of result.rows) {
+      checked++;
+      const valid = await validateImageUrl(album.coverUrl);
+
+      if (!valid) {
+        // Try to re-fetch from iTunes
+        const newUrl = await lookupCoverArt(album.artistName, album.title);
+        if (newUrl) {
+          await query(
+            `UPDATE oml_albums SET cover_url = $1, updated_at = NOW() WHERE id = $2`,
+            [newUrl, album.id]
+          );
+          fixed++;
+          console.log(`  ♻ Re-fetched: ${album.artistName} - ${album.title}`);
+        } else {
+          // Clear the broken URL so fallback UI renders
+          await query(
+            `UPDATE oml_albums SET cover_url = NULL, updated_at = NOW() WHERE id = $1`,
+            [album.id]
+          );
+          broken++;
+          console.log(`  ✗ Cleared broken: ${album.artistName} - ${album.title}`);
+        }
+        await new Promise(r => setTimeout(r, 300));
+      }
+    }
+
+    res.json({ checked, fixed, broken, healthy: checked - fixed - broken });
+  } catch (error) {
+    console.error('Cover validation error:', error);
+    res.status(500).json({ error: 'Cover validation failed' });
   }
 });
 
