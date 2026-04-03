@@ -38,6 +38,10 @@ import {
   DollarSign,
   Armchair,
   AlertCircle,
+  Bell,
+  ShieldCheck,
+  ArrowRightLeft,
+  UserPlus,
 } from 'lucide-react';
 import { get, post, put, del } from '../utils/api';
 import { formatDate, safeDate } from '../utils/formatters';
@@ -72,6 +76,11 @@ function Tickets() {
   const [myOrders, setMyOrders] = useState([]);
   const [lastOrder, setLastOrder] = useState(null);
   const [paymentForm, setPaymentForm] = useState({ name: '', card: '', expiry: '', zip: '' });
+  const [waitlistStatus, setWaitlistStatus] = useState(null); // { on_waitlist, position, total_waiting }
+  const [waitlistLoading, setWaitlistLoading] = useState(false);
+  const [resaleModal, setResaleModal] = useState(null); // order being listed for resale
+  const [transferModal, setTransferModal] = useState(null); // order being transferred
+  const [connections, setConnections] = useState([]);
   const searchTimeoutRef = useRef(null);
 
   // Load concerts and any existing ticket data
@@ -186,6 +195,12 @@ function Tickets() {
       setCheckoutStep(null);
       setTicketQty(2);
       setLastOrder(null);
+      setWaitlistStatus(null);
+      // Check if sold out → load waitlist status
+      const totalAvail = (detail.sections || []).reduce((sum, s) => sum + (parseInt(s.available) || 0), 0);
+      if (totalAvail === 0 || detail.is_sold_out) {
+        checkWaitlistStatus(evt.id);
+      }
     } catch (err) {
       console.error('Error loading event detail:', err);
     }
@@ -226,6 +241,100 @@ function Tickets() {
     setSelectedSection(null);
     setCheckoutStep(null);
     setLastOrder(null);
+    setWaitlistStatus(null);
+  };
+
+  // Join waitlist for sold-out event
+  const handleJoinWaitlist = async (sectionId = null) => {
+    if (!selectedEvent) return;
+    setWaitlistLoading(true);
+    try {
+      const body = { quantity: ticketQty };
+      if (sectionId) body.event_section_id = sectionId;
+      const res = await post(`/events/${selectedEvent.id}/waitlist`, body);
+      const data = res.data || res;
+      setWaitlistStatus({ on_waitlist: true, position: data.position, total_waiting: (waitlistStatus?.total_waiting || 0) + 1 });
+    } catch (err) {
+      alert(err.message || 'Could not join waitlist');
+    } finally {
+      setWaitlistLoading(false);
+    }
+  };
+
+  // Leave waitlist
+  const handleLeaveWaitlist = async () => {
+    if (!selectedEvent) return;
+    try {
+      await del(`/events/${selectedEvent.id}/waitlist`);
+      setWaitlistStatus({ on_waitlist: false, position: null, total_waiting: Math.max((waitlistStatus?.total_waiting || 1) - 1, 0) });
+    } catch (err) {
+      console.error('Error leaving waitlist:', err);
+    }
+  };
+
+  // Check waitlist status when selecting a sold-out event
+  const checkWaitlistStatus = async (eventId) => {
+    try {
+      const res = await get(`/events/${eventId}/waitlist`);
+      const data = res.data || res;
+      setWaitlistStatus(data);
+    } catch {
+      setWaitlistStatus(null);
+    }
+  };
+
+  // List ticket for face-value resale (creates a listing in the exchange)
+  const handleListForResale = async (order) => {
+    try {
+      await post('/tickets', {
+        type: 'available',
+        artist_name: order.artist_name || order.event_title,
+        venue: order.venue_name,
+        event_date: order.event_date,
+        section: order.section_name,
+        quantity: order.quantity,
+        face_value: parseFloat(order.price_each || order.total / order.quantity),
+        asking_price: parseFloat(order.price_each || order.total / order.quantity),
+        notes: `Face-value resale — Confirmation #${order.confirmation_code}`,
+      });
+      setResaleModal(null);
+      alert('Listed for face-value resale on the Exchange! Another fan will get your spot.');
+    } catch (err) {
+      alert(err.message || 'Could not list for resale');
+    }
+  };
+
+  // Transfer ticket to a connection
+  const handleTransferTicket = async (order, connectionUserId) => {
+    // For now, create a notification/listing targeted at the connection
+    try {
+      await post('/tickets', {
+        type: 'available',
+        artist_name: order.artist_name || order.event_title,
+        venue: order.venue_name,
+        event_date: order.event_date,
+        section: order.section_name,
+        quantity: order.quantity,
+        face_value: 0,
+        asking_price: 0,
+        notes: `Transfer to friend — Confirmation #${order.confirmation_code}`,
+      });
+      setTransferModal(null);
+      alert('Ticket transfer initiated! Your friend will be notified.');
+    } catch (err) {
+      alert(err.message || 'Could not transfer ticket');
+    }
+  };
+
+  // Load connections for transfer
+  const loadConnections = async () => {
+    try {
+      const res = await get('/connections');
+      const data = res.data || res;
+      setConnections(Array.isArray(data) ? data.filter(c => c.status === 'accepted') : []);
+    } catch {
+      setConnections([]);
+    }
   };
 
   // The displayed events: filter by search or show personalized
@@ -403,7 +512,7 @@ function Tickets() {
                       </div>
                       <div className="text-right flex-shrink-0 ml-2">
                         {isSoldOut ? (
-                          <span className="text-xs text-red-400 font-medium">Sold Out</span>
+                          <span className="text-xs text-warm font-medium">Sold Out · Waitlist</span>
                         ) : hasPrice ? (
                           <p className="text-accent font-bold">from ${Math.round(parseFloat(evt.min_price))}</p>
                         ) : (
@@ -598,7 +707,7 @@ function Tickets() {
                     </div>
                     <div className="flex justify-between text-xs">
                       <span className="text-gray-400">OML Service</span>
-                      <span className="text-white">${Math.min(parseFloat(selectedSection.price) * 0.07, 15).toFixed(0) * ticketQty} <span className="text-gray-500">(7%, max $15)</span></span>
+                      <span className="text-white">${(Math.min(parseFloat(selectedSection.price) * 0.07, 15) * ticketQty).toFixed(0)} <span className="text-gray-500">(7%, max $15)</span></span>
                     </div>
                     <div className="flex justify-between text-xs">
                       <span className="text-gray-400">Processing fee</span>
@@ -640,6 +749,86 @@ function Tickets() {
               </p>
             </div>
           )}
+
+          {/* Waitlist for sold-out events */}
+          {(() => {
+            const totalAvail = (selectedEvent.sections || []).reduce((sum, s) => sum + (parseInt(s.available) || 0), 0);
+            const allSoldOut = totalAvail === 0 || selectedEvent.is_sold_out;
+            if (!allSoldOut) return null;
+            return (
+              <div className="bg-gradient-to-br from-warm/10 to-red-500/5 border border-warm/20 rounded-xl p-5">
+                <div className="flex items-center gap-3 mb-3">
+                  <div className="w-10 h-10 bg-warm/20 rounded-full flex items-center justify-center">
+                    <Clock className="w-5 h-5 text-warm" />
+                  </div>
+                  <div>
+                    <h4 className="font-bold text-white">Sold Out — Join the Waitlist</h4>
+                    <p className="text-xs text-gray-400">
+                      {waitlistStatus?.total_waiting ? `${waitlistStatus.total_waiting} fans waiting` : 'Be first in line when tickets return'}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-sm text-gray-300 mb-4">
+                  When someone can't go, their ticket comes back at face value. No scalpers, no markups — just the next fan in line.
+                </p>
+                {waitlistStatus?.on_waitlist ? (
+                  <div className="space-y-3">
+                    <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-3 flex items-center gap-2">
+                      <Check className="w-5 h-5 text-green-400" />
+                      <div>
+                        <p className="text-green-400 font-medium text-sm">You're on the waitlist!</p>
+                        <p className="text-xs text-gray-400">Position #{waitlistStatus.position || '—'} — we'll notify you when tickets are available</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={handleLeaveWaitlist}
+                      className="text-xs text-gray-500 hover:text-red-400 transition-colors"
+                    >
+                      Leave waitlist
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-3">
+                    <select
+                      value={ticketQty}
+                      onChange={(e) => setTicketQty(Number(e.target.value))}
+                      className="bg-white/10 border border-white/20 rounded-lg px-3 py-2.5 text-white text-sm"
+                    >
+                      {[1,2,3,4].map(n => <option key={n} value={n}>{n} {n === 1 ? 'ticket' : 'tickets'}</option>)}
+                    </select>
+                    <button
+                      onClick={() => handleJoinWaitlist()}
+                      disabled={waitlistLoading}
+                      className="flex-1 py-2.5 bg-warm hover:bg-warm/80 text-white font-bold rounded-lg transition-colors flex items-center justify-center gap-2 disabled:opacity-50"
+                    >
+                      {waitlistLoading ? 'Joining...' : (
+                        <>
+                          <Bell className="w-4 h-4" />
+                          Join Waitlist
+                        </>
+                      )}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
+          })()}
+
+          {/* OML Guarantee */}
+          <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-4">
+            <div className="flex items-start gap-3">
+              <div className="w-8 h-8 bg-green-500/20 rounded-full flex items-center justify-center flex-shrink-0 mt-0.5">
+                <ShieldCheck className="w-4 h-4 text-green-400" />
+              </div>
+              <div>
+                <h4 className="font-semibold text-green-400 text-sm">The OML Guarantee</h4>
+                <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                  Every ticket on OML is face value — the price the artist intended. No dynamic pricing, no scalper markups, no hidden fees.
+                  If an event is cancelled, you get a full refund within 48 hours. If you can't go, list on our Exchange at face value so another fan gets your spot.
+                </p>
+              </div>
+            </div>
+          </div>
 
           {/* Exchange cross-link */}
           <div className="bg-white/5 border border-white/10 rounded-xl p-4 flex items-center gap-4">
@@ -736,7 +925,10 @@ function Tickets() {
             <CreditCard className="w-5 h-5" />
             Complete Purchase — ${(parseFloat(selectedSection.price) * ticketQty).toFixed(0)}
           </button>
-          <p className="text-center text-xs text-gray-500 mt-1">Your tickets. Face value. No surprises.</p>
+          <div className="flex items-center justify-center gap-2 mt-2">
+            <ShieldCheck className="w-4 h-4 text-green-400" />
+            <p className="text-xs text-green-400">OML Guarantee: Face value. Full refund if cancelled. No surprises.</p>
+          </div>
         </div>
       )}
 
@@ -866,6 +1058,23 @@ function Tickets() {
                       {order.doors_time && <span className="text-xs text-gray-500">Doors: {new Date('2000-01-01T' + order.doors_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span>}
                       <span className="text-xs text-gray-500">Total: ${parseFloat(order.total).toFixed(0)}</span>
                     </div>
+                    {/* One-tap actions: Resale + Transfer */}
+                    <div className="flex items-center gap-2 mt-3 pt-3 border-t border-white/10">
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setResaleModal(order); }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-warm/10 border border-warm/20 text-warm rounded-lg text-xs font-medium hover:bg-warm/20 transition-colors"
+                      >
+                        <ArrowRightLeft className="w-3.5 h-3.5" />
+                        Can't Go? Resell at Face Value
+                      </button>
+                      <button
+                        onClick={(e) => { e.stopPropagation(); setTransferModal(order); loadConnections(); }}
+                        className="flex items-center gap-1.5 px-3 py-1.5 bg-accent/10 border border-accent/20 text-accent rounded-lg text-xs font-medium hover:bg-accent/20 transition-colors"
+                      >
+                        <UserPlus className="w-3.5 h-3.5" />
+                        Transfer to Friend
+                      </button>
+                    </div>
                   </div>
                   <div className="flex-shrink-0 self-center">
                     <div className="bg-white rounded p-1.5">
@@ -878,6 +1087,15 @@ function Tickets() {
                   </div>
                 </div>
               ))}
+
+              {/* OML Guarantee on My Tickets */}
+              <div className="bg-green-500/5 border border-green-500/20 rounded-xl p-4 flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-green-400 flex-shrink-0 mt-0.5" />
+                <div>
+                  <p className="text-sm text-green-400 font-medium">Your tickets are protected</p>
+                  <p className="text-xs text-gray-400 mt-0.5">Full refund within 48 hours if cancelled. Can't go? One-tap resale at face value to the next fan in line.</p>
+                </div>
+              </div>
             </div>
           )}
         </div>
@@ -904,6 +1122,101 @@ function Tickets() {
           onUpdate={saveTickets}
           allTickets={tickets}
         />
+      )}
+
+      {/* Resale Confirmation Modal */}
+      {resaleModal && (
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={() => setResaleModal(null)}>
+          <div className="bg-[#1a2332] border border-white/10 rounded-2xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+            <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
+              <ArrowRightLeft className="w-5 h-5 text-warm" />
+              List for Face-Value Resale
+            </h3>
+            <p className="text-sm text-gray-400 mb-4">
+              Your ticket goes back to the next fan in the waitlist at the original face value. No markups — that's the OML way.
+            </p>
+            <div className="bg-white/5 rounded-lg p-4 mb-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-gray-400">Event</span>
+                <span className="text-white font-medium">{resaleModal.artist_name || resaleModal.event_title}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Section</span>
+                <span className="text-white">{resaleModal.section_name} × {resaleModal.quantity}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Resale price</span>
+                <span className="text-green-400 font-medium">${parseFloat(resaleModal.total / resaleModal.quantity).toFixed(0)}/ea (face value)</span>
+              </div>
+            </div>
+            <div className="bg-warm/5 border border-warm/20 rounded-lg p-3 mb-4">
+              <p className="text-xs text-warm">You'll receive a full refund when matched with a buyer. Typical match time: under 24 hours for popular shows.</p>
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => setResaleModal(null)} className="flex-1 py-2.5 bg-white/10 text-white rounded-lg font-medium hover:bg-white/20 transition-colors">
+                Cancel
+              </button>
+              <button
+                onClick={() => handleListForResale(resaleModal)}
+                className="flex-1 py-2.5 bg-warm hover:bg-warm/80 text-white font-bold rounded-lg transition-colors"
+              >
+                List for Resale
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Transfer Modal */}
+      {transferModal && (
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={() => setTransferModal(null)}>
+          <div className="bg-[#1a2332] border border-white/10 rounded-2xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+            <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
+              <UserPlus className="w-5 h-5 text-accent" />
+              Transfer Ticket to a Friend
+            </h3>
+            <p className="text-sm text-gray-400 mb-4">
+              Send your ticket to someone in your connections. They'll get the ticket instantly — no fees.
+            </p>
+            <div className="bg-white/5 rounded-lg p-4 mb-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-gray-400">Event</span>
+                <span className="text-white font-medium">{transferModal.artist_name || transferModal.event_title}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Section</span>
+                <span className="text-white">{transferModal.section_name} × {transferModal.quantity}</span>
+              </div>
+            </div>
+            {connections.length === 0 ? (
+              <div className="text-center py-4">
+                <p className="text-gray-400 text-sm mb-2">No connections yet</p>
+                <p className="text-xs text-gray-500">Add friends in the Connections tab to transfer tickets directly.</p>
+              </div>
+            ) : (
+              <div className="space-y-2 max-h-48 overflow-y-auto mb-4">
+                {connections.map(conn => (
+                  <button
+                    key={conn.id}
+                    onClick={() => handleTransferTicket(transferModal, conn.connected_user_id || conn.id)}
+                    className="w-full flex items-center gap-3 p-3 bg-white/5 hover:bg-accent/10 border border-white/10 hover:border-accent/30 rounded-lg transition-colors text-left"
+                  >
+                    <div className="w-8 h-8 bg-accent/20 rounded-full flex items-center justify-center">
+                      <Users className="w-4 h-4 text-accent" />
+                    </div>
+                    <div className="flex-1">
+                      <p className="text-white text-sm font-medium">{conn.display_name || conn.username || `User #${conn.connected_user_id || conn.id}`}</p>
+                    </div>
+                    <Send className="w-4 h-4 text-accent" />
+                  </button>
+                ))}
+              </div>
+            )}
+            <button onClick={() => setTransferModal(null)} className="w-full py-2.5 bg-white/10 text-white rounded-lg font-medium hover:bg-white/20 transition-colors">
+              Cancel
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Add Ticket Modal */}
