@@ -61,7 +61,9 @@ function Dashboard({ user, onNavigate }) {
         // Fetch venue-based events
         try {
           const eventsRes = await get('/events/for-you');
-          setLiveEvents(Array.isArray(eventsRes) ? eventsRes : eventsRes.data || []);
+          const eventsPayload = eventsRes.data || eventsRes;
+          const eventsList = Array.isArray(eventsPayload) ? eventsPayload : eventsPayload.events || [];
+          setLiveEvents(eventsList);
         } catch (e) { /* non-critical */ }
       } catch (error) {
         console.error('Failed to fetch dashboard data:', error);
