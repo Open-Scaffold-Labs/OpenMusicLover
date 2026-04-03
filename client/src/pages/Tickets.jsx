@@ -747,6 +747,26 @@ function Tickets() {
               <p className="text-center text-xs text-green-400 mt-2 flex items-center justify-center gap-1">
                 <Check className="w-3 h-3" /> All-in price. No hidden fees. No dynamic pricing. Face value only.
               </p>
+
+              {/* Bring Friends prompt */}
+              {ticketQty >= 2 && (
+                <div className="mt-3 bg-accent/5 border border-accent/20 rounded-lg p-3 flex items-center gap-3">
+                  <Users className="w-5 h-5 text-accent flex-shrink-0" />
+                  <div className="flex-1">
+                    <p className="text-xs text-gray-300">Buying {ticketQty} tickets? Share this show with friends so they know you're going!</p>
+                  </div>
+                  <button
+                    onClick={() => {
+                      const text = `Going to see ${selectedEvent.artist_name || selectedEvent.title} at ${selectedEvent.venue_name}! Get face-value tickets on OML 🎵`;
+                      if (navigator.share) navigator.share({ text });
+                      else navigator.clipboard?.writeText(text).then(() => alert('Copied to clipboard!'));
+                    }}
+                    className="px-3 py-1.5 bg-accent/20 text-accent rounded text-xs font-medium hover:bg-accent/30 transition-colors flex-shrink-0"
+                  >
+                    Share
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -1026,6 +1046,38 @@ function Tickets() {
             </div>
           ) : (
             <div className="space-y-4">
+              {/* Savings Counter */}
+              {(() => {
+                const totalSpent = myOrders.reduce((sum, o) => sum + parseFloat(o.total || 0), 0);
+                const tmWouldCost = Math.round(totalSpent * 1.28);
+                const totalSaved = tmWouldCost - Math.round(totalSpent);
+                return totalSaved > 0 ? (
+                  <div className="bg-gradient-to-r from-green-500/10 via-accent/5 to-warm/10 border border-green-500/20 rounded-xl p-4">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-3">
+                        <div className="w-10 h-10 bg-green-500/20 rounded-full flex items-center justify-center">
+                          <DollarSign className="w-5 h-5 text-green-400" />
+                        </div>
+                        <div>
+                          <p className="text-green-400 font-bold text-lg">${totalSaved} saved with OML</p>
+                          <p className="text-xs text-gray-400">Across {myOrders.length} {myOrders.length === 1 ? 'event' : 'events'} vs Ticketmaster pricing</p>
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => {
+                          const text = `I've saved $${totalSaved} on concert tickets with Open Music Lover — face value, no hidden fees, no scalpers. 🎵`;
+                          if (navigator.share) navigator.share({ text });
+                          else navigator.clipboard?.writeText(text).then(() => alert('Copied to clipboard!'));
+                        }}
+                        className="flex items-center gap-1.5 px-3 py-2 bg-green-500/20 border border-green-500/30 text-green-400 rounded-lg text-xs font-medium hover:bg-green-500/30 transition-colors"
+                      >
+                        <Share2 className="w-3.5 h-3.5" />
+                        Share
+                      </button>
+                    </div>
+                  </div>
+                ) : null;
+              })()}
               <h3 className="text-lg font-semibold text-white">{myOrders.length} Upcoming {myOrders.length === 1 ? 'Event' : 'Events'}</h3>
               {myOrders.map(order => (
                 <div key={order.id} className="bg-white/5 border border-white/10 rounded-xl p-5 flex gap-4">
