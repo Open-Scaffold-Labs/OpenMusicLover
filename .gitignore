@@ -16,3 +16,4 @@ yarn-error.log*
 client/package-lock 2.json
 *.backup
 *.bak
+client/vite.config.js.timestamp-*

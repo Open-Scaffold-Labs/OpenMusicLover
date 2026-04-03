@@ -50,34 +50,184 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/events/for-you — events from OML's Catalog of Authority matching user's collection
+// GET /api/events/for-you — smart event recommendations using collection + genre DNA + SoundDNA
 router.get('/for-you', async (req, res) => {
   try {
     const userId = req.user.id;
-    const result = await query(
-      `SELECT e.*,
-        v.name AS venue_name, v.city AS venue_city, v.state AS venue_state,
-        v.address AS venue_address, v.image_url AS venue_image,
+    const { state, city, limit: queryLimit = 50 } = req.query;
+    const maxResults = Math.min(parseInt(queryLimit), 100);
+
+    // 1. Get user's collection artists + their genres
+    const collectionRes = await query(
+      `SELECT LOWER(a.name) AS name, a.genres
+       FROM oml_artists a WHERE a.user_id = $1`,
+      [userId]
+    );
+    const collectionNames = new Set(collectionRes.rows.map(r => r.name));
+
+    // Build user genre profile from collection
+    const genreCounts = {};
+    for (const row of collectionRes.rows) {
+      let genres = row.genres;
+      if (typeof genres === 'string') try { genres = JSON.parse(genres); } catch { genres = []; }
+      if (Array.isArray(genres)) {
+        for (const g of genres) {
+          const key = g.toLowerCase().trim();
+          if (key) genreCounts[key] = (genreCounts[key] || 0) + 1;
+        }
+      }
+    }
+    const topGenres = Object.entries(genreCounts)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 15)
+      .map(([g]) => g);
+
+    // 2. Fetch upcoming events with venue info
+    let locationFilter = '';
+    const evParams = [];
+    if (state) { evParams.push(state); locationFilter += ` AND v.state = $${evParams.length}`; }
+    if (city) { evParams.push(`%${city}%`); locationFilter += ` AND v.city ILIKE $${evParams.length}`; }
+
+    const eventsRes = await query(
+      `SELECT e.*, v.name AS venue_name, v.city AS venue_city, v.state AS venue_state,
+        v.address AS venue_address, v.image_url AS venue_image, v.venue_type,
         MIN(es.price) AS min_price, MAX(es.price) AS max_price,
-        COALESCE(SUM(es.available), 0) AS total_available,
-        TRUE AS in_collection
+        COALESCE(SUM(es.available), 0) AS total_available
        FROM oml_events e
-       LEFT JOIN oml_venues v ON v.id = e.venue_id
+       JOIN oml_venues v ON v.id = e.venue_id
        LEFT JOIN oml_event_sections es ON es.event_id = e.id AND es.status = 'available'
-       WHERE e.event_date >= CURRENT_DATE
-         AND EXISTS (
-           SELECT 1 FROM oml_artists a
-           WHERE a.user_id = $1
-             AND LOWER(a.name) = LOWER(e.artist_name)
-         )
+       WHERE e.event_date >= CURRENT_DATE AND e.is_sold_out IS NOT TRUE
+       ${locationFilter}
        GROUP BY e.id, v.id
        ORDER BY e.event_date ASC
-       LIMIT 50`,
-      [userId]
+       LIMIT 200`,
+      evParams
+    );
+
+    // 3. Enrich events with catalog genre data for scoring
+    const artistNames = [...new Set(eventsRes.rows.map(e => e.artist_name).filter(Boolean))];
+    let catalogGenres = {};
+    if (artistNames.length > 0) {
+      const placeholders = artistNames.map((_, i) => `$${i + 1}`).join(',');
+      const catalogRes = await query(
+        `SELECT LOWER(name) AS name, genre_tags, primary_genre
+         FROM oml_catalog_artists
+         WHERE LOWER(name) IN (${placeholders})`,
+        artistNames.map(n => n.toLowerCase())
+      );
+      for (const row of catalogRes.rows) {
+        let tags = row.genre_tags;
+        if (typeof tags === 'string') try { tags = JSON.parse(tags); } catch { tags = []; }
+        catalogGenres[row.name] = {
+          tags: Array.isArray(tags) ? tags.map(t => t.toLowerCase()) : [],
+          primary: (row.primary_genre || '').toLowerCase(),
+        };
+      }
+    }
+
+    // 4. Score each event
+    const scored = eventsRes.rows.map(event => {
+      const artistLower = (event.artist_name || '').toLowerCase();
+      let score = 0;
+      let matchType = 'discovery';
+      const reasons = [];
+
+      // Tier 1: Direct collection match (highest priority)
+      if (collectionNames.has(artistLower)) {
+        score += 100;
+        matchType = 'collection';
+        reasons.push('In your collection');
+      }
+
+      // Tier 2: Genre overlap with user profile
+      const eventGenres = catalogGenres[artistLower];
+      if (eventGenres && topGenres.length > 0) {
+        const allEventGenres = [...eventGenres.tags, eventGenres.primary].filter(Boolean);
+        let genreOverlap = 0;
+        for (const eg of allEventGenres) {
+          for (const ug of topGenres) {
+            if (eg.includes(ug) || ug.includes(eg)) {
+              genreOverlap++;
+            }
+          }
+        }
+        if (genreOverlap > 0) {
+          const genreScore = Math.min(genreOverlap * 12, 60);
+          score += genreScore;
+          if (matchType === 'discovery') matchType = 'genre';
+          reasons.push(`${genreOverlap} genre${genreOverlap > 1 ? 's' : ''} you like`);
+        }
+      }
+
+      // Tier 3: Proximity bonus (sooner events get a small boost)
+      const daysAway = Math.max(1, Math.ceil((new Date(event.event_date) - new Date()) / 86400000));
+      if (daysAway <= 14) score += 10;
+      else if (daysAway <= 30) score += 5;
+
+      // Tier 4: Availability bonus (not almost sold out)
+      if (event.total_available > 50) score += 3;
+
+      return {
+        ...event,
+        match_score: score,
+        match_type: matchType,
+        match_reasons: reasons,
+        in_collection: collectionNames.has(artistLower),
+      };
+    });
+
+    // 5. Filter out zero-score events, sort by score then date
+    const results = scored
+      .filter(e => e.match_score > 0)
+      .sort((a, b) => b.match_score - a.match_score || new Date(a.event_date) - new Date(b.event_date))
+      .slice(0, maxResults);
+
+    res.json({
+      events: results,
+      profile: {
+        collection_size: collectionRes.rows.length,
+        top_genres: topGenres.slice(0, 8),
+        match_counts: {
+          collection: results.filter(e => e.match_type === 'collection').length,
+          genre: results.filter(e => e.match_type === 'genre').length,
+          discovery: results.filter(e => e.match_type === 'discovery').length,
+        },
+      },
+    });
+  } catch (err) {
+    console.error('Error getting personalized events:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// GET /api/events/trending — popular upcoming events (no personalization)
+router.get('/trending', async (req, res) => {
+  try {
+    const { state, limit: queryLimit = 20 } = req.query;
+    const params = [];
+    let stateFilter = '';
+    if (state) { params.push(state); stateFilter = `AND v.state = $${params.length}`; }
+
+    params.push(Math.min(parseInt(queryLimit), 50));
+    const result = await query(
+      `SELECT e.*, v.name AS venue_name, v.city AS venue_city, v.state AS venue_state,
+        v.image_url AS venue_image, v.venue_type, v.capacity AS venue_capacity,
+        MIN(es.price) AS min_price, MAX(es.price) AS max_price,
+        COALESCE(SUM(es.available), 0) AS total_available,
+        (SELECT COUNT(*) FROM oml_orders o WHERE o.event_id = e.id AND o.status = 'confirmed') AS tickets_sold
+       FROM oml_events e
+       JOIN oml_venues v ON v.id = e.venue_id
+       LEFT JOIN oml_event_sections es ON es.event_id = e.id AND es.status = 'available'
+       WHERE e.event_date >= CURRENT_DATE AND e.is_sold_out IS NOT TRUE
+       ${stateFilter}
+       GROUP BY e.id, v.id
+       ORDER BY tickets_sold DESC, e.event_date ASC
+       LIMIT $${params.length}`,
+      params
     );
     res.json(result.rows);
   } catch (err) {
-    console.error('Error getting personalized events:', err);
+    console.error('Error getting trending events:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

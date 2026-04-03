@@ -1,6 +1,7 @@
-import React, { useState, useMemo, useCallback } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { get, post } from '../utils/api';
-import { Compass, ExternalLink, Search, Newspaper, Mic, Radio, Globe, BookOpen, Plug, Database, Activity, CheckCircle, Circle, Zap, Loader2, Plus, Check, Music, X } from 'lucide-react';
+import { Compass, ExternalLink, Search, Newspaper, Mic, Radio, Globe, BookOpen, Plug, Database, Activity, CheckCircle, Circle, Zap, Loader2, Plus, Check, Music, X, MapPin, Calendar, Ticket, TrendingUp, Star, ChevronRight, Filter } from 'lucide-react';
+import CoverImage from '../components/CoverImage';
 
 // MCP Connector definitions
 const MCP_CONNECTORS = [
@@ -104,7 +105,15 @@ const CATEGORIES = [
 function Discover({ onNavigate }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState('search');
+  const [activeTab, setActiveTab] = useState('shows');
+
+  // Shows / For-You state
+  const [forYouEvents, setForYouEvents] = useState([]);
+  const [trendingEvents, setTrendingEvents] = useState([]);
+  const [showsLoading, setShowsLoading] = useState(false);
+  const [userProfile, setUserProfile] = useState(null);
+  const [showsStateFilter, setShowsStateFilter] = useState('');
+  const [showsSubTab, setShowsSubTab] = useState('for-you');
 
   // MusicBrainz search state
   const [mbQuery, setMbQuery] = useState('');
@@ -243,6 +252,43 @@ function Discover({ onNavigate }) {
   // Check Spotify status on mount
   useState(() => { checkSpotifyStatus(); });
 
+  // Shows: fetch personalized + trending events
+  const fetchForYou = useCallback(async () => {
+    setShowsLoading(true);
+    try {
+      const params = new URLSearchParams({ limit: 40 });
+      if (showsStateFilter) params.append('state', showsStateFilter);
+      const res = await get(`/events/for-you?${params}`);
+      const data = res.data || res;
+      setForYouEvents(data.events || []);
+      setUserProfile(data.profile || null);
+    } catch (e) {
+      console.warn('For-you fetch failed:', e);
+      setForYouEvents([]);
+    } finally {
+      setShowsLoading(false);
+    }
+  }, [showsStateFilter]);
+
+  const fetchTrending = useCallback(async () => {
+    try {
+      const params = new URLSearchParams({ limit: 20 });
+      if (showsStateFilter) params.append('state', showsStateFilter);
+      const res = await get(`/events/trending?${params}`);
+      setTrendingEvents(Array.isArray(res) ? res : res.data || []);
+    } catch (e) {
+      console.warn('Trending fetch failed:', e);
+      setTrendingEvents([]);
+    }
+  }, [showsStateFilter]);
+
+  useEffect(() => {
+    if (activeTab === 'shows') {
+      fetchForYou();
+      fetchTrending();
+    }
+  }, [activeTab, showsStateFilter]);
+
   const filteredSources = useMemo(() => {
     return EDITORIAL_SOURCES.filter((source) => {
       const matchesCategory = selectedCategory === 'All' || source.category === selectedCategory;
@@ -271,6 +317,7 @@ function Discover({ onNavigate }) {
       {/* Tab Navigation */}
       <div className="flex gap-1 bg-white/5 rounded-lg p-1">
         {[
+          { id: 'shows', label: 'Shows For You', icon: Ticket },
           { id: 'search', label: 'Artist Search', icon: Search },
           { id: 'albums', label: 'Album Search', icon: Music },
           { id: 'editorial', label: 'Editorial', icon: Newspaper },
@@ -288,6 +335,222 @@ function Discover({ onNavigate }) {
           </button>
         ))}
       </div>
+
+      {/* ============ SHOWS FOR YOU TAB ============ */}
+      {activeTab === 'shows' && (
+        <div className="space-y-6">
+          {/* Profile summary + filters */}
+          <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+            {userProfile && (
+              <div className="flex items-center gap-4 text-sm">
+                <span className="text-gray-400">
+                  Based on <span className="text-white font-medium">{userProfile.collection_size}</span> artists in your collection
+                </span>
+                {userProfile.top_genres.length > 0 && (
+                  <div className="flex gap-1 flex-wrap">
+                    {userProfile.top_genres.slice(0, 5).map(g => (
+                      <span key={g} className="px-2 py-0.5 bg-accent/10 text-accent rounded text-xs">{g}</span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+            <div className="flex gap-2 items-center">
+              <Filter className="w-4 h-4 text-gray-500" />
+              <select
+                value={showsStateFilter}
+                onChange={(e) => setShowsStateFilter(e.target.value)}
+                className="bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-sm text-white focus:outline-none focus:border-accent/50"
+              >
+                <option value="">All States</option>
+                {['CA','NY','TX','FL','IL','PA','OH','GA','NC','MI','WA','CO','TN','OR','MA','AZ','MN','WI','MO','IN','LA','VA','NJ','MD','SC'].map(s => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Sub-tabs */}
+          <div className="flex gap-2">
+            {[
+              { id: 'for-you', label: 'For You', icon: Star, count: forYouEvents.length },
+              { id: 'trending', label: 'Trending', icon: TrendingUp, count: trendingEvents.length },
+            ].map(tab => (
+              <button
+                key={tab.id}
+                onClick={() => setShowsSubTab(tab.id)}
+                className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+                  showsSubTab === tab.id ? 'bg-accent/20 text-accent border border-accent/30' : 'bg-white/5 text-gray-400 border border-white/10 hover:text-white'
+                }`}
+              >
+                <tab.icon className="w-4 h-4" />
+                {tab.label}
+                {tab.count > 0 && <span className="bg-white/10 px-1.5 py-0.5 rounded text-xs">{tab.count}</span>}
+              </button>
+            ))}
+          </div>
+
+          {showsLoading ? (
+            <div className="flex items-center justify-center py-16">
+              <Loader2 className="w-8 h-8 text-accent animate-spin" />
+            </div>
+          ) : (
+            <>
+              {/* FOR YOU events */}
+              {showsSubTab === 'for-you' && (
+                <div className="space-y-3">
+                  {forYouEvents.length === 0 ? (
+                    <div className="text-center py-16">
+                      <Ticket className="w-16 h-16 text-gray-700 mx-auto mb-4" />
+                      <h2 className="text-xl font-bold text-white mb-2">No Matches Yet</h2>
+                      <p className="text-gray-400 max-w-md mx-auto">
+                        Add more artists to your collection so we can match you with upcoming shows. Try the Artist Search tab to get started.
+                      </p>
+                    </div>
+                  ) : (
+                    forYouEvents.map(event => (
+                      <div
+                        key={event.id}
+                        className="bg-white/5 border border-white/10 rounded-xl p-4 hover:border-accent/20 transition-all cursor-pointer group"
+                      >
+                        <div className="flex gap-4">
+                          {/* Date badge */}
+                          <div className="flex-shrink-0 w-14 text-center">
+                            <div className="text-xs text-accent font-semibold uppercase">
+                              {new Date(event.event_date).toLocaleDateString('en-US', { month: 'short' })}
+                            </div>
+                            <div className="text-2xl font-bold text-white leading-tight">
+                              {new Date(event.event_date).getDate()}
+                            </div>
+                            <div className="text-xs text-gray-500">
+                              {new Date(event.event_date).toLocaleDateString('en-US', { weekday: 'short' })}
+                            </div>
+                          </div>
+
+                          {/* Event info */}
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <h3 className="font-semibold text-white group-hover:text-accent transition-colors truncate">
+                                  {event.artist_name || event.title}
+                                </h3>
+                                {event.artist_name && event.title !== event.artist_name && (
+                                  <p className="text-gray-500 text-sm truncate">{event.title}</p>
+                                )}
+                              </div>
+
+                              {/* Match badge */}
+                              <div className={`flex-shrink-0 px-2 py-1 rounded text-xs font-medium ${
+                                event.match_type === 'collection'
+                                  ? 'bg-green-500/20 text-green-400 border border-green-500/30'
+                                  : event.match_type === 'genre'
+                                  ? 'bg-accent/20 text-accent border border-accent/30'
+                                  : 'bg-white/10 text-gray-400'
+                              }`}>
+                                {event.match_type === 'collection' ? 'Your Artist' : event.match_type === 'genre' ? 'Genre Match' : 'Discover'}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-3 mt-1.5 text-sm text-gray-400">
+                              <span className="flex items-center gap-1">
+                                <MapPin className="w-3.5 h-3.5" />
+                                {event.venue_name}, {event.venue_city}, {event.venue_state}
+                              </span>
+                              {event.start_time && (
+                                <span className="flex items-center gap-1">
+                                  <Calendar className="w-3.5 h-3.5" />
+                                  {event.start_time}
+                                </span>
+                              )}
+                            </div>
+
+                            <div className="flex items-center gap-3 mt-2">
+                              {event.match_reasons && event.match_reasons.length > 0 && (
+                                <div className="flex gap-1">
+                                  {event.match_reasons.map((r, i) => (
+                                    <span key={i} className="text-xs text-gray-500 bg-white/5 px-2 py-0.5 rounded">{r}</span>
+                                  ))}
+                                </div>
+                              )}
+                              <div className="ml-auto flex items-center gap-2 text-sm">
+                                {event.min_price && (
+                                  <span className="text-accent font-medium">
+                                    from ${parseFloat(event.min_price).toFixed(0)}
+                                  </span>
+                                )}
+                                {event.total_available > 0 && (
+                                  <span className="text-gray-500 text-xs">
+                                    {event.total_available} left
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+
+              {/* TRENDING events */}
+              {showsSubTab === 'trending' && (
+                <div className="space-y-3">
+                  {trendingEvents.length === 0 ? (
+                    <div className="text-center py-16">
+                      <TrendingUp className="w-16 h-16 text-gray-700 mx-auto mb-4" />
+                      <h2 className="text-xl font-bold text-white mb-2">No Trending Events</h2>
+                      <p className="text-gray-400">Check back soon — events will appear as tickets sell.</p>
+                    </div>
+                  ) : (
+                    trendingEvents.map((event, idx) => (
+                      <div
+                        key={event.id}
+                        className="bg-white/5 border border-white/10 rounded-xl p-4 hover:border-accent/20 transition-all group"
+                      >
+                        <div className="flex gap-4 items-center">
+                          <div className="flex-shrink-0 w-8 text-center">
+                            <span className={`text-lg font-bold ${idx < 3 ? 'text-accent' : 'text-gray-600'}`}>
+                              {idx + 1}
+                            </span>
+                          </div>
+                          <div className="flex-shrink-0 w-14 text-center">
+                            <div className="text-xs text-accent font-semibold uppercase">
+                              {new Date(event.event_date).toLocaleDateString('en-US', { month: 'short' })}
+                            </div>
+                            <div className="text-xl font-bold text-white leading-tight">
+                              {new Date(event.event_date).getDate()}
+                            </div>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <h3 className="font-semibold text-white group-hover:text-accent transition-colors truncate">
+                              {event.artist_name || event.title}
+                            </h3>
+                            <div className="flex items-center gap-2 text-sm text-gray-400 mt-0.5">
+                              <MapPin className="w-3.5 h-3.5 flex-shrink-0" />
+                              <span className="truncate">{event.venue_name}, {event.venue_city} {event.venue_state}</span>
+                            </div>
+                          </div>
+                          <div className="flex-shrink-0 text-right">
+                            {event.min_price && (
+                              <div className="text-accent font-medium text-sm">
+                                ${parseFloat(event.min_price).toFixed(0)}+
+                              </div>
+                            )}
+                            {event.tickets_sold > 0 && (
+                              <div className="text-xs text-gray-500">{event.tickets_sold} sold</div>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      )}
 
       {/* ============ ARTIST SEARCH TAB (MusicBrainz) ============ */}
       {activeTab === 'search' && (
