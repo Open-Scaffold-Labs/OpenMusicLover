@@ -1,8 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Headphones, Speaker, Disc3, Save, Plus, X, Clock, Settings, Check, Radio, Smartphone, Music, Monitor, Wifi } from 'lucide-react';
-
-const STORAGE_KEY = 'oml_gear_profile';
-const HISTORY_KEY = 'oml_tech_history';
+import { get, put } from '../utils/api';
+import { Headphones, Speaker, Disc3, Save, Plus, X, Clock, Settings, Check, Radio, Smartphone, Music, Monitor, Wifi, Loader2 } from 'lucide-react';
 
 // Music tech devices with era labels and icons
 const TECH_DEVICES = [
@@ -52,44 +50,69 @@ export default function Gear() {
   const [saveMessage, setSaveMessage] = useState('');
   const [techHistory, setTechHistory] = useState([]);
   const [activeTab, setActiveTab] = useState('history');
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem(STORAGE_KEY);
-    if (stored) {
-      try {
-        setGearProfile(JSON.parse(stored));
-      } catch (e) {
-        console.error('Failed to load gear profile:', e);
-      }
-    }
-    const historyStored = localStorage.getItem(HISTORY_KEY);
-    if (historyStored) {
-      try {
-        setTechHistory(JSON.parse(historyStored));
-      } catch (e) {}
-    }
+    loadFromServer();
   }, []);
+
+  const loadFromServer = async () => {
+    try {
+      const res = await get('/settings');
+      const data = res.data || res;
+      if (data.gear_profile && Object.keys(data.gear_profile).length > 0) {
+        setGearProfile({ ...defaultGearProfile, ...data.gear_profile });
+      } else {
+        // Migrate from localStorage if server has no data
+        const stored = localStorage.getItem('oml_gear_profile');
+        if (stored) {
+          try {
+            const parsed = JSON.parse(stored);
+            setGearProfile({ ...defaultGearProfile, ...parsed });
+          } catch (e) {}
+        }
+      }
+      if (Array.isArray(data.tech_history) && data.tech_history.length > 0) {
+        setTechHistory(data.tech_history);
+      } else {
+        // Migrate from localStorage
+        const historyStored = localStorage.getItem('oml_tech_history');
+        if (historyStored) {
+          try {
+            setTechHistory(JSON.parse(historyStored));
+          } catch (e) {}
+        }
+      }
+    } catch (e) {
+      console.error('Failed to load settings from server:', e);
+      // Fallback to localStorage
+      try {
+        const stored = localStorage.getItem('oml_gear_profile');
+        if (stored) setGearProfile({ ...defaultGearProfile, ...JSON.parse(stored) });
+        const historyStored = localStorage.getItem('oml_tech_history');
+        if (historyStored) setTechHistory(JSON.parse(historyStored));
+      } catch (e2) {}
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const toggleDevice = (deviceId) => {
     setTechHistory(prev => {
       const exists = prev.find(d => d.id === deviceId);
-      let updated;
       if (exists) {
-        updated = prev.filter(d => d.id !== deviceId);
+        return prev.filter(d => d.id !== deviceId);
       } else {
-        updated = [...prev, { id: deviceId, year: '', memory: '' }];
+        return [...prev, { id: deviceId, year: '', memory: '' }];
       }
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
-      return updated;
     });
   };
 
   const updateDeviceDetail = (deviceId, field, value) => {
-    setTechHistory(prev => {
-      const updated = prev.map(d => d.id === deviceId ? { ...d, [field]: value } : d);
-      localStorage.setItem(HISTORY_KEY, JSON.stringify(updated));
-      return updated;
-    });
+    setTechHistory(prev =>
+      prev.map(d => d.id === deviceId ? { ...d, [field]: value } : d)
+    );
   };
 
   const handleSetupChange = (field, value) => {
@@ -127,12 +150,36 @@ export default function Gear() {
     }));
   };
 
-  const handleSave = () => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(gearProfile));
-    localStorage.setItem(HISTORY_KEY, JSON.stringify(techHistory));
-    setSaveMessage('Gear profile saved!');
-    setTimeout(() => setSaveMessage(''), 3000);
+  const handleSave = async () => {
+    setSaving(true);
+    try {
+      await put('/settings', {
+        gear_profile: gearProfile,
+        tech_history: techHistory,
+      });
+      // Also keep localStorage as local cache
+      localStorage.setItem('oml_gear_profile', JSON.stringify(gearProfile));
+      localStorage.setItem('oml_tech_history', JSON.stringify(techHistory));
+      setSaveMessage('Saved to your account!');
+    } catch (e) {
+      console.error('Failed to save to server:', e);
+      // Fallback: save to localStorage
+      localStorage.setItem('oml_gear_profile', JSON.stringify(gearProfile));
+      localStorage.setItem('oml_tech_history', JSON.stringify(techHistory));
+      setSaveMessage('Saved locally (offline mode)');
+    } finally {
+      setSaving(false);
+      setTimeout(() => setSaveMessage(''), 3000);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-primary text-white flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-accent animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-primary text-white p-6">
@@ -252,7 +299,6 @@ export default function Gear() {
         {/* ============ CURRENT SETUP TAB ============ */}
         {activeTab === 'setup' && (
         <>
-        {/* Listening Setup Section */}
         <div className="bg-white/5 border border-white/10 rounded-lg p-6 mb-6">
           <div className="flex items-center gap-2 mb-4">
             <Speaker className="w-5 h-5 text-accent" />
@@ -260,60 +306,21 @@ export default function Gear() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <input
-              type="text"
-              placeholder="Turntable"
-              value={gearProfile.setup.turntable}
-              onChange={(e) => handleSetupChange('turntable', e.target.value)}
-              className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            />
-            <input
-              type="text"
-              placeholder="Speakers"
-              value={gearProfile.setup.speakers}
-              onChange={(e) => handleSetupChange('speakers', e.target.value)}
-              className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            />
-            <input
-              type="text"
-              placeholder="Amplifier/Receiver"
-              value={gearProfile.setup.amplifier}
-              onChange={(e) => handleSetupChange('amplifier', e.target.value)}
-              className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            />
-            <input
-              type="text"
-              placeholder="Headphones"
-              value={gearProfile.setup.headphones}
-              onChange={(e) => handleSetupChange('headphones', e.target.value)}
-              className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            />
+            <input type="text" placeholder="Turntable" value={gearProfile.setup.turntable} onChange={(e) => handleSetupChange('turntable', e.target.value)} className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" />
+            <input type="text" placeholder="Speakers" value={gearProfile.setup.speakers} onChange={(e) => handleSetupChange('speakers', e.target.value)} className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" />
+            <input type="text" placeholder="Amplifier/Receiver" value={gearProfile.setup.amplifier} onChange={(e) => handleSetupChange('amplifier', e.target.value)} className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" />
+            <input type="text" placeholder="Headphones" value={gearProfile.setup.headphones} onChange={(e) => handleSetupChange('headphones', e.target.value)} className="bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" />
           </div>
 
-          <textarea
-            placeholder="Room/Space description"
-            value={gearProfile.setup.roomDescription}
-            onChange={(e) => handleSetupChange('roomDescription', e.target.value)}
-            className="w-full mt-4 bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            rows="3"
-          />
-
-          <textarea
-            placeholder="Notes about the setup"
-            value={gearProfile.setup.setupNotes}
-            onChange={(e) => handleSetupChange('setupNotes', e.target.value)}
-            className="w-full mt-4 bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            rows="3"
-          />
+          <textarea placeholder="Room/Space description" value={gearProfile.setup.roomDescription} onChange={(e) => handleSetupChange('roomDescription', e.target.value)} className="w-full mt-4 bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" rows="3" />
+          <textarea placeholder="Notes about the setup" value={gearProfile.setup.setupNotes} onChange={(e) => handleSetupChange('setupNotes', e.target.value)} className="w-full mt-4 bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" rows="3" />
         </div>
-
         </>
         )}
 
         {/* ============ RITUALS & WISHLIST TAB ============ */}
         {activeTab === 'rituals' && (
         <>
-        {/* Listening Rituals Section */}
         <div className="bg-white/5 border border-white/10 rounded-lg p-6 mb-6">
           <div className="flex items-center gap-2 mb-4">
             <Clock className="w-5 h-5 text-accent" />
@@ -323,25 +330,16 @@ export default function Gear() {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-sm text-gray-400 mb-2">Favorite time to listen</label>
-              <select
-                value={gearProfile.rituals.favoriteTime}
-                onChange={(e) => handleRitualChange('favoriteTime', e.target.value)}
-                className="w-full bg-white/10 border border-white/20 rounded px-3 py-2 text-white"
-              >
+              <select value={gearProfile.rituals.favoriteTime} onChange={(e) => handleRitualChange('favoriteTime', e.target.value)} className="w-full bg-white/10 border border-white/20 rounded px-3 py-2 text-white">
                 <option value="morning">Morning</option>
                 <option value="afternoon">Afternoon</option>
                 <option value="evening">Evening</option>
                 <option value="late-night">Late Night</option>
               </select>
             </div>
-
             <div>
               <label className="block text-sm text-gray-400 mb-2">Preferred format</label>
-              <select
-                value={gearProfile.rituals.preferredFormat}
-                onChange={(e) => handleRitualChange('preferredFormat', e.target.value)}
-                className="w-full bg-white/10 border border-white/20 rounded px-3 py-2 text-white"
-              >
+              <select value={gearProfile.rituals.preferredFormat} onChange={(e) => handleRitualChange('preferredFormat', e.target.value)} className="w-full bg-white/10 border border-white/20 rounded px-3 py-2 text-white">
                 <option value="vinyl">Vinyl</option>
                 <option value="cd">CD</option>
                 <option value="cassette">Cassette</option>
@@ -351,24 +349,10 @@ export default function Gear() {
             </div>
           </div>
 
-          <textarea
-            placeholder="Cleaning routine notes"
-            value={gearProfile.rituals.cleaningRoutine}
-            onChange={(e) => handleRitualChange('cleaningRoutine', e.target.value)}
-            className="w-full mt-4 bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            rows="2"
-          />
-
-          <textarea
-            placeholder="Any listening rules or habits"
-            value={gearProfile.rituals.listeningHabits}
-            onChange={(e) => handleRitualChange('listeningHabits', e.target.value)}
-            className="w-full mt-4 bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            rows="3"
-          />
+          <textarea placeholder="Cleaning routine notes" value={gearProfile.rituals.cleaningRoutine} onChange={(e) => handleRitualChange('cleaningRoutine', e.target.value)} className="w-full mt-4 bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" rows="2" />
+          <textarea placeholder="Any listening rules or habits" value={gearProfile.rituals.listeningHabits} onChange={(e) => handleRitualChange('listeningHabits', e.target.value)} className="w-full mt-4 bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" rows="3" />
         </div>
 
-        {/* Wishlist Section */}
         <div className="bg-white/5 border border-white/10 rounded-lg p-6 mb-6">
           <div className="flex items-center gap-2 mb-4">
             <Disc3 className="w-5 h-5 text-accent" />
@@ -376,25 +360,9 @@ export default function Gear() {
           </div>
 
           <div className="space-y-3 mb-4">
-            <input
-              type="text"
-              placeholder="Item name (record, gear, etc.)"
-              value={wishlistInput}
-              onChange={(e) => setWishlistInput(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleAddWishlistItem()}
-              className="w-full bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-            />
-            <textarea
-              placeholder="Optional notes"
-              value={wishlistNotes}
-              onChange={(e) => setWishlistNotes(e.target.value)}
-              className="w-full bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500"
-              rows="2"
-            />
-            <button
-              onClick={handleAddWishlistItem}
-              className="flex items-center gap-2 bg-accent hover:bg-blue-600 text-white px-4 py-2 rounded font-medium transition"
-            >
+            <input type="text" placeholder="Item name (record, gear, etc.)" value={wishlistInput} onChange={(e) => setWishlistInput(e.target.value)} onKeyPress={(e) => e.key === 'Enter' && handleAddWishlistItem()} className="w-full bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" />
+            <textarea placeholder="Optional notes" value={wishlistNotes} onChange={(e) => setWishlistNotes(e.target.value)} className="w-full bg-white/10 border border-white/20 rounded px-3 py-2 text-white placeholder-gray-500" rows="2" />
+            <button onClick={handleAddWishlistItem} className="flex items-center gap-2 bg-accent hover:bg-blue-600 text-white px-4 py-2 rounded font-medium transition">
               <Plus className="w-4 h-4" />
               Add to Wishlist
             </button>
@@ -410,10 +378,7 @@ export default function Gear() {
                     <p className="font-medium">{item.name}</p>
                     {item.notes && <p className="text-sm text-gray-400 mt-1">{item.notes}</p>}
                   </div>
-                  <button
-                    onClick={() => handleRemoveWishlistItem(item.id)}
-                    className="text-gray-400 hover:text-red-400 ml-2"
-                  >
+                  <button onClick={() => handleRemoveWishlistItem(item.id)} className="text-gray-400 hover:text-red-400 ml-2">
                     <X className="w-4 h-4" />
                   </button>
                 </div>
@@ -421,18 +386,18 @@ export default function Gear() {
             )}
           </div>
         </div>
-
         </>
         )}
 
-        {/* Save Section — always visible */}
+        {/* Save Section */}
         <div className="flex items-center justify-between mt-6">
           <button
             onClick={handleSave}
-            className="flex items-center gap-2 bg-accent hover:bg-blue-600 text-white px-6 py-3 rounded-lg font-medium transition"
+            disabled={saving}
+            className="flex items-center gap-2 bg-accent hover:bg-blue-600 disabled:opacity-50 text-white px-6 py-3 rounded-lg font-medium transition"
           >
-            <Save className="w-5 h-5" />
-            Save Profile
+            {saving ? <Loader2 className="w-5 h-5 animate-spin" /> : <Save className="w-5 h-5" />}
+            {saving ? 'Saving...' : 'Save Profile'}
           </button>
           {saveMessage && (
             <div className="flex items-center gap-2 text-green-400">

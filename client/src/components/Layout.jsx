@@ -24,6 +24,7 @@ import {
   Flame,
   GitBranch,
   MapPin,
+  Heart,
 } from 'lucide-react';
 import Beacon from './Beacon';
 
@@ -272,6 +273,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
     {
       label: 'Community',
       items: [
+        { id: 'feed', label: 'Feed', icon: Heart },
         { id: 'connections', label: 'Connections', icon: Users },
         { id: 'discover', label: 'Discover', icon: Compass },
       ],

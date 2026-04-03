@@ -1,4 +1,5 @@
 import React, { useState, useRef, useCallback } from 'react';
+import { put } from '../utils/api';
 import {
   ChevronRight,
   ChevronLeft,
@@ -80,9 +81,10 @@ function SetupWizard({ user, onComplete }) {
   const goTo = (idx) => setCurrentStep(idx);
 
   const handleFinish = () => {
-    // Save wizard data to localStorage for now
+    // Persist wizard completion to server + localStorage fallback
     localStorage.setItem('oml_wizard_complete', 'true');
     localStorage.setItem('oml_wizard_data', JSON.stringify(wizardData));
+    put('/settings', { wizard_complete: true, wizard_data: wizardData }).catch(() => {});
     onComplete(wizardData);
   };
 

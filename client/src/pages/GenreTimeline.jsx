@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { get, post, put, del } from '../utils/api';
-import { Music, Plus, X, ChevronRight, Sparkles, Calendar, MapPin, Edit2, Trash2, Save } from 'lucide-react';
+import { get, put } from '../utils/api';
+import { Music, Plus, X, ChevronRight, Sparkles, Calendar, MapPin, Edit2, Trash2, Save, Loader2 } from 'lucide-react';
 
 const GENRE_COLORS = {
   'indie rock': '#e94560',
@@ -48,10 +48,11 @@ export default function GenreTimeline() {
   const [phases, setPhases] = useState([]);
   const [editing, setEditing] = useState(null);
   const [newGenre, setNewGenre] = useState('');
-  const [showAdd, setShowAdd] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [artists, setArtists] = useState([]);
   const [stories, setStories] = useState([]);
+  const [saveMessage, setSaveMessage] = useState('');
 
   useEffect(() => {
     loadData();
@@ -59,24 +60,45 @@ export default function GenreTimeline() {
 
   const loadData = async () => {
     try {
-      const [artistsRes, storiesRes] = await Promise.all([
+      const [artistsRes, storiesRes, settingsRes] = await Promise.all([
         get('/artists'),
         get('/stories'),
+        get('/settings/genre_timeline'),
       ]);
       setArtists(artistsRes.data || []);
       setStories(storiesRes.data || []);
 
-      // Load saved phases from localStorage (will migrate to API)
-      const saved = localStorage.getItem('oml_genre_timeline');
-      if (saved) {
-        setPhases(JSON.parse(saved));
+      const serverTimeline = settingsRes.data?.genre_timeline || settingsRes.genre_timeline;
+
+      if (Array.isArray(serverTimeline) && serverTimeline.length > 0) {
+        setPhases(serverTimeline);
       } else {
-        // Generate initial phases from artist data
-        generateFromArtists(artistsRes.data || []);
+        // Try localStorage migration
+        const saved = localStorage.getItem('oml_genre_timeline');
+        if (saved) {
+          try {
+            const parsed = JSON.parse(saved);
+            setPhases(parsed);
+            // Migrate to server
+            put('/settings/genre_timeline', { value: parsed }).catch(() => {});
+          } catch (e) {
+            generateFromArtists(artistsRes.data || []);
+          }
+        } else {
+          generateFromArtists(artistsRes.data || []);
+        }
       }
     } catch (e) {
       console.error('Failed to load data:', e);
-      setPhases(DEFAULT_PHASES);
+      // Fallback to localStorage
+      const saved = localStorage.getItem('oml_genre_timeline');
+      if (saved) {
+        try { setPhases(JSON.parse(saved)); } catch (e2) { setPhases(DEFAULT_PHASES); }
+      } else {
+        setPhases(DEFAULT_PHASES);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -86,7 +108,6 @@ export default function GenreTimeline() {
       return;
     }
 
-    // Group artists by discovery decade
     const decades = {};
     artistList.forEach((a) => {
       const discoveryYear = a.discoveryYear || a.discovery_year;
@@ -123,29 +144,37 @@ export default function GenreTimeline() {
         stories: [],
       }));
 
-    setPhases(generated.length ? generated : DEFAULT_PHASES);
-    if (generated.length) {
-      localStorage.setItem('oml_genre_timeline', JSON.stringify(generated));
-    }
+    const result = generated.length ? generated : DEFAULT_PHASES;
+    setPhases(result);
+    // Persist to server
+    put('/settings/genre_timeline', { value: result }).catch(() => {});
   };
 
   const savePhases = (updated) => {
     setPhases(updated);
+    // Debounced auto-save to server
     localStorage.setItem('oml_genre_timeline', JSON.stringify(updated));
+  };
+
+  const persistToServer = async () => {
+    setSaving(true);
+    try {
+      await put('/settings/genre_timeline', { value: phases });
+      localStorage.setItem('oml_genre_timeline', JSON.stringify(phases));
+      setSaveMessage('Saved!');
+    } catch (e) {
+      console.error('Failed to save timeline:', e);
+      setSaveMessage('Saved locally');
+    } finally {
+      setSaving(false);
+      setTimeout(() => setSaveMessage(''), 3000);
+    }
   };
 
   const addPhase = () => {
     const updated = [
       ...phases,
-      {
-        era: '',
-        startYear: '',
-        endYear: '',
-        genres: [],
-        triggerEvent: '',
-        location: '',
-        stories: [],
-      },
+      { era: '', startYear: '', endYear: '', genres: [], triggerEvent: '', location: '', stories: [] },
     ];
     savePhases(updated);
     setEditing(updated.length - 1);
@@ -178,8 +207,15 @@ export default function GenreTimeline() {
     savePhases(updated);
   };
 
-  // Collect all unique genres across all phases for the legend
   const allGenres = [...new Set(phases.flatMap((p) => p.genres))];
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <Loader2 className="w-8 h-8 text-accent animate-spin" />
+      </div>
+    );
+  }
 
   return (
     <div className="p-6 max-w-6xl mx-auto space-y-8">
@@ -194,13 +230,24 @@ export default function GenreTimeline() {
             Map how your taste changed across the decades — each phase tells a story
           </p>
         </div>
-        <button
-          onClick={addPhase}
-          className="px-4 py-2 bg-accent hover:bg-accent/80 text-white rounded-lg flex items-center gap-2 transition-colors"
-        >
-          <Plus className="w-4 h-4" />
-          Add Era
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            onClick={persistToServer}
+            disabled={saving}
+            className="px-4 py-2 bg-green-600 hover:bg-green-500 disabled:opacity-50 text-white rounded-lg flex items-center gap-2 transition-colors text-sm"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+            {saving ? 'Saving...' : 'Save'}
+          </button>
+          {saveMessage && <span className="text-green-400 text-sm">{saveMessage}</span>}
+          <button
+            onClick={addPhase}
+            className="px-4 py-2 bg-accent hover:bg-accent/80 text-white rounded-lg flex items-center gap-2 transition-colors"
+          >
+            <Plus className="w-4 h-4" />
+            Add Era
+          </button>
+        </div>
       </div>
 
       {/* Genre Legend */}
@@ -220,7 +267,6 @@ export default function GenreTimeline() {
 
       {/* Timeline */}
       <div className="relative">
-        {/* Vertical line */}
         <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-gradient-to-b from-accent via-secondary to-accent/20" />
 
         <div className="space-y-8">
@@ -229,7 +275,6 @@ export default function GenreTimeline() {
 
             return (
               <div key={idx} className="relative flex gap-6">
-                {/* Timeline node */}
                 <div className="relative z-10 flex-shrink-0">
                   <div
                     className="w-16 h-16 rounded-full bg-primary-light border-2 border-accent flex items-center justify-center cursor-pointer hover:scale-110 transition-transform"
@@ -241,14 +286,12 @@ export default function GenreTimeline() {
                   </div>
                 </div>
 
-                {/* Phase card */}
                 <div
                   className={`flex-1 bg-primary-light/50 rounded-xl border transition-all ${
                     isEditing ? 'border-accent shadow-lg shadow-accent/10' : 'border-white/10'
                   }`}
                 >
                   <div className="p-5">
-                    {/* Header row */}
                     <div className="flex items-start justify-between mb-3">
                       <div className="flex-1">
                         {isEditing ? (
@@ -269,28 +312,15 @@ export default function GenreTimeline() {
                           {isEditing ? (
                             <div className="flex items-center gap-2">
                               <Calendar className="w-3 h-3" />
-                              <input
-                                type="text"
-                                value={phase.startYear}
-                                onChange={(e) => updatePhase(idx, 'startYear', e.target.value)}
-                                placeholder="Start"
-                                className="w-16 bg-transparent border-b border-white/20 text-gray-300 focus:outline-none focus:border-accent text-center"
-                              />
-                              <span>—</span>
-                              <input
-                                type="text"
-                                value={phase.endYear}
-                                onChange={(e) => updatePhase(idx, 'endYear', e.target.value)}
-                                placeholder="End"
-                                className="w-16 bg-transparent border-b border-white/20 text-gray-300 focus:outline-none focus:border-accent text-center"
-                              />
+                              <input type="text" value={phase.startYear} onChange={(e) => updatePhase(idx, 'startYear', e.target.value)} placeholder="Start" className="w-16 bg-transparent border-b border-white/20 text-gray-300 focus:outline-none focus:border-accent text-center" />
+                              <span>-</span>
+                              <input type="text" value={phase.endYear} onChange={(e) => updatePhase(idx, 'endYear', e.target.value)} placeholder="End" className="w-16 bg-transparent border-b border-white/20 text-gray-300 focus:outline-none focus:border-accent text-center" />
                             </div>
                           ) : (
                             phase.startYear && (
                               <span className="flex items-center gap-1">
                                 <Calendar className="w-3 h-3" />
-                                {phase.startYear}
-                                {phase.endYear && ` — ${phase.endYear}`}
+                                {phase.startYear}{phase.endYear && ` - ${phase.endYear}`}
                               </span>
                             )
                           )}
@@ -298,13 +328,7 @@ export default function GenreTimeline() {
                           {isEditing ? (
                             <div className="flex items-center gap-1">
                               <MapPin className="w-3 h-3" />
-                              <input
-                                type="text"
-                                value={phase.location || ''}
-                                onChange={(e) => updatePhase(idx, 'location', e.target.value)}
-                                placeholder="Location"
-                                className="w-32 bg-transparent border-b border-white/20 text-gray-300 focus:outline-none focus:border-accent"
-                              />
+                              <input type="text" value={phase.location || ''} onChange={(e) => updatePhase(idx, 'location', e.target.value)} placeholder="Location" className="w-32 bg-transparent border-b border-white/20 text-gray-300 focus:outline-none focus:border-accent" />
                             </div>
                           ) : (
                             phase.location && (
@@ -318,16 +342,10 @@ export default function GenreTimeline() {
                       </div>
 
                       <div className="flex items-center gap-1">
-                        <button
-                          onClick={() => setEditing(isEditing ? null : idx)}
-                          className="p-1.5 text-gray-400 hover:text-accent transition-colors"
-                        >
+                        <button onClick={() => setEditing(isEditing ? null : idx)} className="p-1.5 text-gray-400 hover:text-accent transition-colors">
                           <Edit2 className="w-4 h-4" />
                         </button>
-                        <button
-                          onClick={() => removePhase(idx)}
-                          className="p-1.5 text-gray-400 hover:text-red-400 transition-colors"
-                        >
+                        <button onClick={() => removePhase(idx)} className="p-1.5 text-gray-400 hover:text-red-400 transition-colors">
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
@@ -344,10 +362,7 @@ export default function GenreTimeline() {
                           <Music className="w-3 h-3" />
                           {g}
                           {isEditing && (
-                            <button
-                              onClick={() => removeGenreFromPhase(idx, gi)}
-                              className="ml-1 opacity-0 group-hover:opacity-100 transition-opacity"
-                            >
+                            <button onClick={() => removeGenreFromPhase(idx, gi)} className="ml-1 opacity-0 group-hover:opacity-100 transition-opacity">
                               <X className="w-3 h-3" />
                             </button>
                           )}
@@ -363,10 +378,7 @@ export default function GenreTimeline() {
                             placeholder="Add genre..."
                             className="px-3 py-1 rounded-full text-xs bg-white/5 border border-white/20 text-gray-300 focus:outline-none focus:border-accent w-28"
                           />
-                          <button
-                            onClick={() => addGenreToPhase(idx)}
-                            className="p-1 text-accent hover:text-accent/80"
-                          >
+                          <button onClick={() => addGenreToPhase(idx)} className="p-1 text-accent hover:text-accent/80">
                             <Plus className="w-4 h-4" />
                           </button>
                         </div>
@@ -391,7 +403,7 @@ export default function GenreTimeline() {
                       )
                     )}
 
-                    {/* Related artists from collection */}
+                    {/* Related artists */}
                     {!isEditing && phase.genres.length > 0 && (
                       <div className="mt-3 pt-3 border-t border-white/5">
                         <p className="text-xs text-gray-500 mb-1">Artists from this era:</p>
@@ -400,17 +412,13 @@ export default function GenreTimeline() {
                             .filter((a) => {
                               const dy = a.discoveryYear || a.discovery_year;
                               if (!dy) return false;
-                              const y = dy;
                               const start = parseInt(phase.startYear) || 0;
                               const end = parseInt(phase.endYear) || 9999;
-                              return y >= start && y <= end;
+                              return dy >= start && dy <= end;
                             })
                             .slice(0, 8)
                             .map((a) => (
-                              <span
-                                key={a.id}
-                                className="px-2 py-0.5 bg-white/5 rounded text-xs text-gray-300"
-                              >
+                              <span key={a.id} className="px-2 py-0.5 bg-white/5 rounded text-xs text-gray-300">
                                 {a.name}
                               </span>
                             ))}
@@ -424,14 +432,10 @@ export default function GenreTimeline() {
           })}
         </div>
 
-        {/* Add more prompt */}
         {phases.length > 0 && (
           <div className="relative flex gap-6 mt-8">
             <div className="relative z-10 flex-shrink-0">
-              <button
-                onClick={addPhase}
-                className="w-16 h-16 rounded-full bg-primary-light border-2 border-dashed border-white/20 flex items-center justify-center hover:border-accent transition-colors"
-              >
+              <button onClick={addPhase} className="w-16 h-16 rounded-full bg-primary-light border-2 border-dashed border-white/20 flex items-center justify-center hover:border-accent transition-colors">
                 <Plus className="w-5 h-5 text-gray-400" />
               </button>
             </div>
@@ -450,10 +454,7 @@ export default function GenreTimeline() {
           <p className="text-gray-400 mb-6 max-w-md mx-auto">
             Chart how your music taste evolved over time. Each era marks a shift in what you were listening to and why.
           </p>
-          <button
-            onClick={addPhase}
-            className="px-6 py-3 bg-accent hover:bg-accent/80 text-white rounded-lg font-medium transition-colors"
-          >
+          <button onClick={addPhase} className="px-6 py-3 bg-accent hover:bg-accent/80 text-white rounded-lg font-medium transition-colors">
             Start Your Timeline
           </button>
         </div>

@@ -17,6 +17,7 @@ const Gear = lazy(() => import('./pages/Gear'));
 const GenreTimeline = lazy(() => import('./pages/GenreTimeline'));
 const Tickets = lazy(() => import('./pages/Tickets'));
 const Venues = lazy(() => import('./pages/Venues'));
+const Feed = lazy(() => import('./pages/Feed'));
 
 const LoadingFallback = () => (
   <div className="flex items-center justify-center h-screen bg-primary">
@@ -48,10 +49,17 @@ function App() {
         setUser(response.data || response.user || response);
         setIsAuthenticated(true);
 
-        // Show wizard for new users who haven't completed setup
-        const wizardComplete = localStorage.getItem('oml_wizard_complete');
-        if (!wizardComplete) {
-          setShowWizard(true);
+        // Check wizard completion from server first, then localStorage
+        try {
+          const settingsRes = await get('/settings/wizard_complete');
+          const serverWizard = settingsRes?.data?.wizard_complete ?? settingsRes?.wizard_complete;
+          if (!serverWizard && !localStorage.getItem('oml_wizard_complete')) {
+            setShowWizard(true);
+          }
+        } catch {
+          if (!localStorage.getItem('oml_wizard_complete')) {
+            setShowWizard(true);
+          }
         }
       } catch (error) {
         clearToken();
@@ -96,9 +104,8 @@ function App() {
       setUser(newUser);
       setIsAuthenticated(true);
 
-      // Show wizard for first login
-      const wizardComplete = localStorage.getItem('oml_wizard_complete');
-      if (!wizardComplete) {
+      // Check wizard on login — server check happens in checkAuth effect
+      if (!localStorage.getItem('oml_wizard_complete')) {
         setShowWizard(true);
       }
       setCurrentPage('dashboard');
@@ -125,6 +132,7 @@ function App() {
         {currentPage === 'gear' && <Gear />}
         {currentPage === 'genreTimeline' && <GenreTimeline />}
         {currentPage === 'venues' && <Venues onNavigate={handleNavigateTo} />}
+        {currentPage === 'feed' && <Feed />}
         {currentPage === 'profile' && <Profile user={user} />}
       </Suspense>
     </Layout>

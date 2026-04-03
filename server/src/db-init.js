@@ -451,6 +451,22 @@ export async function initDb() {
       )
     `);
 
+    // ─── User Settings: persisted preferences, gear, timeline, wizard data ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_user_settings (
+        id SERIAL PRIMARY KEY,
+        user_id INT UNIQUE REFERENCES oml_users(id) ON DELETE CASCADE,
+        gear_profile JSONB DEFAULT '{}',
+        tech_history JSONB DEFAULT '[]',
+        genre_timeline JSONB DEFAULT '[]',
+        preferences JSONB DEFAULT '{"compactView":false,"showAlbumArt":true,"connectionRequests":true,"sharedStories":true}',
+        wizard_complete BOOLEAN DEFAULT false,
+        wizard_data JSONB DEFAULT '{}',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
     // ─── Notifications: in-app notification system ───
     await query(`
       CREATE TABLE IF NOT EXISTS oml_notifications (

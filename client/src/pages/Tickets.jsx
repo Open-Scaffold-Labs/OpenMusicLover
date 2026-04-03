@@ -1076,12 +1076,48 @@ function Tickets() {
 
       {/* ============ CHECKOUT: CONFIRMATION ============ */}
       {activeTab === 'find' && checkoutStep === 'confirmation' && lastOrder && (
-        <div className="max-w-lg mx-auto text-center space-y-6 py-8">
-          <div className="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto">
+        <div className="max-w-lg mx-auto text-center space-y-6 py-8 relative">
+          {/* Confetti burst */}
+          <div className="absolute inset-0 pointer-events-none overflow-hidden">
+            {Array.from({length: 30}, (_, i) => (
+              <div
+                key={i}
+                className="absolute w-2 h-2 rounded-full"
+                style={{
+                  left: `${10 + Math.random() * 80}%`,
+                  top: '-10px',
+                  backgroundColor: ['#3B82F6', '#F59E0B', '#10B981', '#EC4899', '#8B5CF6', '#F43F5E'][i % 6],
+                  animation: `confetti-fall ${1.5 + Math.random() * 2}s ease-out ${Math.random() * 0.5}s forwards`,
+                  opacity: 0,
+                }}
+              />
+            ))}
+          </div>
+          <style>{`
+            @keyframes confetti-fall {
+              0% { transform: translateY(0) rotate(0deg) scale(0); opacity: 1; }
+              50% { opacity: 1; }
+              100% { transform: translateY(400px) rotate(${720}deg) scale(1); opacity: 0; }
+            }
+            @keyframes ticket-reveal {
+              0% { transform: translateY(40px) scale(0.95); opacity: 0; }
+              100% { transform: translateY(0) scale(1); opacity: 1; }
+            }
+            @keyframes check-pop {
+              0% { transform: scale(0); }
+              50% { transform: scale(1.2); }
+              100% { transform: scale(1); }
+            }
+            @keyframes glow-pulse {
+              0%, 100% { box-shadow: 0 0 20px rgba(16, 185, 129, 0.3); }
+              50% { box-shadow: 0 0 40px rgba(16, 185, 129, 0.6); }
+            }
+          `}</style>
+          <div className="w-20 h-20 bg-green-500/20 rounded-full flex items-center justify-center mx-auto" style={{ animation: 'check-pop 0.5s ease-out, glow-pulse 2s ease-in-out infinite' }}>
             <Check className="w-10 h-10 text-green-400" />
           </div>
-          <h2 className="text-3xl font-bold text-white">You're Going!</h2>
-          <p className="text-gray-400">Your tickets have been confirmed</p>
+          <h2 className="text-3xl font-bold text-white" style={{ animation: 'ticket-reveal 0.6s ease-out' }}>You're Going!</h2>
+          <p className="text-gray-400" style={{ animation: 'ticket-reveal 0.7s ease-out' }}>Your tickets have been confirmed</p>
 
           {/* Pipeline Success Message */}
           <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/30 rounded-full px-4 py-2">
@@ -1098,7 +1134,7 @@ function Tickets() {
             </span>
           </div>
 
-          <div className="bg-gradient-to-br from-accent/10 to-secondary/10 border border-accent/20 rounded-2xl p-6 text-left relative overflow-hidden">
+          <div className="bg-gradient-to-br from-accent/10 to-secondary/10 border border-accent/20 rounded-2xl p-6 text-left relative overflow-hidden" style={{ animation: 'ticket-reveal 0.8s ease-out' }}>
             <div className="absolute top-0 right-0 w-32 h-32 bg-accent/5 rounded-full -translate-y-8 translate-x-8" />
             <div className="flex gap-4 mb-4">
               <CoverImage src={selectedEvent.image_url} alt="" variant="event" iconSize="sm" showLabel={false} className="w-16 h-16 rounded-lg flex-shrink-0" />

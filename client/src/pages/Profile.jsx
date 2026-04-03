@@ -128,8 +128,11 @@ function Profile({ user }) {
   useEffect(() => {
     const fetchProfile = async () => {
       try {
-        const res = await get('/auth/me');
-        const response = res.data || res;
+        const [profileRes, settingsRes] = await Promise.all([
+          get('/auth/me'),
+          get('/settings/preferences').catch(() => null),
+        ]);
+        const response = profileRes.data || profileRes;
         setProfileData({
           username: response.username || '',
           name: response.name || '',
@@ -144,6 +147,13 @@ function Profile({ user }) {
           bio: response.bio || '',
           favorite_genres: response.favoriteGenres || response.favorite_genres || '',
         });
+
+        // Load server-side preferences if available
+        const serverPrefs = settingsRes?.data?.preferences || settingsRes?.preferences;
+        if (serverPrefs && Object.keys(serverPrefs).length > 0) {
+          setPrefs(serverPrefs);
+          localStorage.setItem('oml_prefs', JSON.stringify(serverPrefs));
+        }
       } catch (err) {
         console.error('Failed to fetch profile:', err);
         setError('Failed to load profile');
@@ -157,6 +167,8 @@ function Profile({ user }) {
     const updated = { ...prefs, [key]: value };
     setPrefs(updated);
     localStorage.setItem('oml_prefs', JSON.stringify(updated));
+    // Persist to server (fire-and-forget)
+    put('/settings/preferences', { value: updated }).catch(() => {});
   };
 
   const handleEditChange = (field, value) => {

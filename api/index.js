@@ -26,6 +26,7 @@ import eventsRouter from '../server/src/routes/events.js';
 import venuesRouter from '../server/src/routes/venues.js';
 import promotersRouter from '../server/src/routes/promoters.js';
 import agentsRouter from '../server/src/routes/agents.js';
+import settingsRouter from '../server/src/routes/settings.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 
 dotenv.config();
@@ -150,6 +151,7 @@ app.use('/api/events', authMiddleware, eventsRouter);
 app.use('/api/venues', authMiddleware, venuesRouter);
 app.use('/api/promoters', authMiddleware, promotersRouter);
 app.use('/api/agents', authMiddleware, agentsRouter);
+app.use('/api/settings', authMiddleware, settingsRouter);
 
 // 404 handler
 app.use((req, res) => {

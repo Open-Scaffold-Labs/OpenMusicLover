@@ -1,5 +1,6 @@
-import React, { useState, useMemo } from 'react';
-import { Compass, ExternalLink, Search, Newspaper, Mic, Radio, Globe, BookOpen, Plug, Database, Activity, CheckCircle, Circle, Zap } from 'lucide-react';
+import React, { useState, useMemo, useCallback } from 'react';
+import { get, post } from '../utils/api';
+import { Compass, ExternalLink, Search, Newspaper, Mic, Radio, Globe, BookOpen, Plug, Database, Activity, CheckCircle, Circle, Zap, Loader2, Plus, Check, Music, X } from 'lucide-react';
 
 // MCP Connector definitions
 const MCP_CONNECTORS = [
@@ -9,7 +10,7 @@ const MCP_CONNECTORS = [
     description: 'World\'s largest music database. Import your collection, get release details, market values.',
     status: 'available',
     capabilities: ['Collection Import', 'Release Data', 'Market Values', 'Label Info'],
-    icon: '📀',
+    icon: '\u{1F4C0}',
     color: '#333',
   },
   {
@@ -18,7 +19,7 @@ const MCP_CONNECTORS = [
     description: 'Open music encyclopedia. Accurate metadata, recording relationships, and credits.',
     status: 'available',
     capabilities: ['Artist Metadata', 'Recording Credits', 'Release Groups', 'Genre Tags'],
-    icon: '🎵',
+    icon: '\u{1F3B5}',
     color: '#BA478F',
   },
   {
@@ -27,7 +28,7 @@ const MCP_CONNECTORS = [
     description: 'Scrobbling and listening history. Import your play counts and discover patterns.',
     status: 'available',
     capabilities: ['Listening History', 'Play Counts', 'Similar Artists', 'Weekly Charts'],
-    icon: '📊',
+    icon: '\u{1F4CA}',
     color: '#D51007',
   },
   {
@@ -36,7 +37,7 @@ const MCP_CONNECTORS = [
     description: 'Sync your playlists, saved albums, and listening stats from Spotify.',
     status: 'coming_soon',
     capabilities: ['Playlist Sync', 'Saved Albums', 'Top Artists', 'Audio Features'],
-    icon: '🟢',
+    icon: '\u{1F7E2}',
     color: '#1DB954',
   },
   {
@@ -45,7 +46,7 @@ const MCP_CONNECTORS = [
     description: 'Concert tracking and live event discovery. Import past concerts.',
     status: 'coming_soon',
     capabilities: ['Concert History', 'Tour Alerts', 'Venue Info', 'Setlists'],
-    icon: '🎤',
+    icon: '\u{1F3A4}',
     color: '#F80046',
   },
   {
@@ -54,7 +55,7 @@ const MCP_CONNECTORS = [
     description: 'Live music alerts based on your collection artists. Never miss a show.',
     status: 'coming_soon',
     capabilities: ['Tour Tracking', 'RSVP Events', 'Local Shows', 'Artist Alerts'],
-    icon: '🎪',
+    icon: '\u{1F3AA}',
     color: '#00CEC8',
   },
   {
@@ -63,37 +64,28 @@ const MCP_CONNECTORS = [
     description: 'Search and import album data, track listings, and cover art from iTunes.',
     status: 'connected',
     capabilities: ['Album Search', 'Track Import', 'Cover Art', 'Preview URLs'],
-    icon: '🍎',
+    icon: '\u{1F34E}',
     color: '#FC3C44',
   },
 ];
 
 const EDITORIAL_SOURCES = [
-  // Discovery Blogs
   { id: 1, name: 'Obscure Sound', url: 'https://obscuresound.com', description: 'Underground and alternative music discovery', category: 'Discovery' },
   { id: 2, name: 'Indie Shuffle', url: 'https://www.indieshuffleblog.com', description: 'Curated indie and electronic tracks daily', category: 'Discovery' },
   { id: 3, name: 'The Line of Best Fit', url: 'https://www.thelineofbestfit.com', description: 'Independent music journalism and reviews', category: 'Discovery' },
   { id: 4, name: 'EARMILK', url: 'https://www.earmilk.com', description: 'Emerging artists and experimental sounds', category: 'Discovery' },
   { id: 5, name: 'Atwood Magazine', url: 'https://www.atwoodmagazine.com', description: 'Artist spotlights and music discovery magazine', category: 'Discovery' },
-
-  // Storytelling & Songwriting
   { id: 6, name: 'Two Story Melody', url: 'https://www.twostorymelody.com', description: 'Music narratives and behind-the-songs stories', category: 'Storytelling' },
   { id: 7, name: 'Song Exploder', url: 'https://www.songexploder.net', description: 'Artists breaking down their creative process', category: 'Storytelling' },
   { id: 8, name: 'Hype Machine', url: 'https://hypemachine.com', description: 'Music bloggers and editorial curation platform', category: 'Storytelling' },
-
-  // Live & Concert
   { id: 9, name: 'BrooklynVegan', url: 'https://www.brooklynvegan.com', description: 'Concert listings and live music coverage', category: 'Live' },
   { id: 10, name: 'Oh My Rockness', url: 'https://ohmyrockness.com', description: 'NYC concert guide and music discovery', category: 'Live' },
   { id: 11, name: 'Ones To Watch', url: 'https://www.onestowatch.com', description: 'Emerging artists and live performance coverage', category: 'Live' },
   { id: 12, name: 'Songkick Blog', url: 'https://www.songkick.com/articles', description: 'Concert announcements and tour insights', category: 'Live' },
-
-  // Artist Development
   { id: 13, name: 'Indie on the Move', url: 'https://www.indieonthemove.com', description: 'Independent artist resources and opportunities', category: 'Industry' },
   { id: 14, name: 'A&R Factory', url: 'https://www.arfactory.com', description: 'Music industry insight and talent development', category: 'Industry' },
   { id: 15, name: 'Kings of A&R', url: 'https://kingsofar.com', description: 'Artist development and music business strategy', category: 'Industry' },
   { id: 16, name: 'Indie Music Academy', url: 'https://www.indiemusicacademy.com', description: 'Education for independent artists and musicians', category: 'Industry' },
-
-  // Genre Niches
   { id: 17, name: 'Aquarium Drunkard', url: 'https://www.aquariumdrunkard.com', description: 'Psych, folk, and experimental music editorial', category: 'Genre' },
   { id: 18, name: 'No Depression', url: 'https://www.nodepression.com', description: 'Americana, country, and roots music coverage', category: 'Genre' },
   { id: 19, name: '2DopeBoyz', url: 'https://2dopeboyz.com', description: 'Hip-hop news, reviews, and mixtape releases', category: 'Genre' },
@@ -112,26 +104,88 @@ const CATEGORIES = [
 function Discover({ onNavigate }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [activeTab, setActiveTab] = useState('editorial');
-  const handleDiscogsImport = () => {
-    // Link to Discogs import flow
-    window.open('https://www.discogs.com/user/login', '_blank');
+  const [activeTab, setActiveTab] = useState('search');
+
+  // MusicBrainz search state
+  const [mbQuery, setMbQuery] = useState('');
+  const [mbResults, setMbResults] = useState([]);
+  const [mbSearching, setMbSearching] = useState(false);
+  const [mbError, setMbError] = useState('');
+  const [addedArtists, setAddedArtists] = useState(new Set());
+  const [addingId, setAddingId] = useState(null);
+
+  // iTunes album search state
+  const [itunesQuery, setItunesQuery] = useState('');
+  const [itunesResults, setItunesResults] = useState([]);
+  const [itunesSearching, setItunesSearching] = useState(false);
+
+  const searchMusicBrainz = useCallback(async () => {
+    if (!mbQuery.trim()) return;
+    setMbSearching(true);
+    setMbError('');
+    try {
+      const res = await fetch(
+        `https://musicbrainz.org/ws/2/artist/?query=${encodeURIComponent(mbQuery)}&fmt=json&limit=15`,
+        { headers: { 'User-Agent': 'OpenMusicLover/1.0 (https://open-music-lover.vercel.app)' } }
+      );
+      if (!res.ok) throw new Error('MusicBrainz API error');
+      const data = await res.json();
+      setMbResults(data.artists || []);
+    } catch (e) {
+      setMbError('Search failed. MusicBrainz may be rate-limiting. Try again in a moment.');
+      console.error('MusicBrainz search error:', e);
+    } finally {
+      setMbSearching(false);
+    }
+  }, [mbQuery]);
+
+  const addArtistToCollection = async (mbArtist) => {
+    setAddingId(mbArtist.id);
+    try {
+      const genres = (mbArtist.tags || [])
+        .sort((a, b) => (b.count || 0) - (a.count || 0))
+        .slice(0, 5)
+        .map(t => t.name);
+
+      const beginYear = mbArtist['life-span']?.begin
+        ? parseInt(mbArtist['life-span'].begin.split('-')[0])
+        : null;
+
+      await post('/artists', {
+        name: mbArtist.name,
+        genres: genres,
+        musicbrainz_id: mbArtist.id,
+        discovery_year: beginYear || new Date().getFullYear(),
+        notes: [
+          mbArtist.disambiguation ? mbArtist.disambiguation : '',
+          mbArtist.country ? `Country: ${mbArtist.country}` : '',
+          mbArtist.type ? `Type: ${mbArtist.type}` : '',
+        ].filter(Boolean).join(' | ') || null,
+      });
+
+      setAddedArtists(prev => new Set([...prev, mbArtist.id]));
+    } catch (e) {
+      console.error('Failed to add artist:', e);
+    } finally {
+      setAddingId(null);
+    }
   };
 
-  const handleMusicBrainzSearch = () => {
-    // Link to MusicBrainz search
-    window.open('https://musicbrainz.org/search', '_blank');
-  };
-
-  const handleLastfmImport = () => {
-    // Link to Last.fm import
-    window.open('https://www.last.fm', '_blank');
-  };
-
-  const handleAppleMusicSearch = () => {
-    // Link to Apple Music / iTunes search
-    window.open('https://music.apple.com', '_blank');
-  };
+  const searchItunes = useCallback(async () => {
+    if (!itunesQuery.trim()) return;
+    setItunesSearching(true);
+    try {
+      const res = await fetch(
+        `https://itunes.apple.com/search?term=${encodeURIComponent(itunesQuery)}&entity=album&limit=20`
+      );
+      const data = await res.json();
+      setItunesResults(data.results || []);
+    } catch (e) {
+      console.error('iTunes search error:', e);
+    } finally {
+      setItunesSearching(false);
+    }
+  }, [itunesQuery]);
 
   const filteredSources = useMemo(() => {
     return EDITORIAL_SOURCES.filter((source) => {
@@ -144,8 +198,7 @@ function Discover({ onNavigate }) {
 
   const getCategoryIcon = (category) => {
     const config = CATEGORIES.find((c) => c.value === category);
-    const Icon = config?.icon || Globe;
-    return Icon;
+    return config?.icon || Globe;
   };
 
   return (
@@ -156,14 +209,16 @@ function Discover({ onNavigate }) {
           <Compass className="w-8 h-8 text-accent" />
           <h1 className="text-4xl font-bold text-white">Discover</h1>
         </div>
-        <p className="text-gray-400">Curated editorial sources matched to your taste</p>
+        <p className="text-gray-400">Search, import, and discover music from real databases</p>
       </div>
 
       {/* Tab Navigation */}
       <div className="flex gap-1 bg-white/5 rounded-lg p-1">
         {[
-          { id: 'editorial', label: 'Editorial Sources', icon: Newspaper },
-          { id: 'connectors', label: 'MCP Connectors', icon: Plug },
+          { id: 'search', label: 'Artist Search', icon: Search },
+          { id: 'albums', label: 'Album Search', icon: Music },
+          { id: 'editorial', label: 'Editorial', icon: Newspaper },
+          { id: 'connectors', label: 'Connectors', icon: Plug },
         ].map(tab => (
           <button
             key={tab.id}
@@ -178,6 +233,198 @@ function Discover({ onNavigate }) {
         ))}
       </div>
 
+      {/* ============ ARTIST SEARCH TAB (MusicBrainz) ============ */}
+      {activeTab === 'search' && (
+        <div className="space-y-6">
+          <div className="bg-accent/10 border border-accent/30 rounded-lg p-4">
+            <p className="text-accent text-sm">
+              Search MusicBrainz — the open music encyclopedia — and add artists directly to your collection with real metadata, genres, and credits.
+            </p>
+          </div>
+
+          <div className="flex gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <input
+                type="text"
+                placeholder="Search for an artist (e.g., Radiohead, St. Vincent, Khruangbin)..."
+                value={mbQuery}
+                onChange={(e) => setMbQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && searchMusicBrainz()}
+                className="w-full bg-white/5 border border-white/10 rounded-lg pl-12 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent/50"
+              />
+            </div>
+            <button
+              onClick={searchMusicBrainz}
+              disabled={mbSearching || !mbQuery.trim()}
+              className="px-6 py-3 bg-accent hover:bg-accent/80 disabled:opacity-50 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
+            >
+              {mbSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+              Search
+            </button>
+          </div>
+
+          {mbError && (
+            <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-red-400 text-sm">{mbError}</div>
+          )}
+
+          {/* Results */}
+          <div className="space-y-3">
+            {mbResults.map(artist => {
+              const isAdded = addedArtists.has(artist.id);
+              const isAdding = addingId === artist.id;
+              const tags = (artist.tags || []).sort((a, b) => (b.count || 0) - (a.count || 0)).slice(0, 4);
+              const lifespan = artist['life-span'];
+
+              return (
+                <div key={artist.id} className="bg-white/5 border border-white/10 rounded-xl p-5 hover:border-accent/20 transition-colors">
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-3 mb-1">
+                        <h3 className="text-lg font-semibold text-white">{artist.name}</h3>
+                        {artist.score && (
+                          <span className="text-xs text-gray-500 bg-white/5 px-2 py-0.5 rounded">{artist.score}% match</span>
+                        )}
+                      </div>
+                      {artist.disambiguation && (
+                        <p className="text-gray-500 text-sm mb-1">{artist.disambiguation}</p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 mb-2">
+                        {artist.type && <span>{artist.type}</span>}
+                        {artist.country && <span>{artist.country}</span>}
+                        {lifespan?.begin && (
+                          <span>{lifespan.begin.split('-')[0]}{lifespan.ended ? ` - ${(lifespan.end || '').split('-')[0]}` : ' - present'}</span>
+                        )}
+                      </div>
+                      {tags.length > 0 && (
+                        <div className="flex flex-wrap gap-1">
+                          {tags.map(t => (
+                            <span key={t.name} className="px-2 py-0.5 bg-accent/10 text-accent rounded text-xs">{t.name}</span>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      onClick={() => addArtistToCollection(artist)}
+                      disabled={isAdded || isAdding}
+                      className={`flex-shrink-0 px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 ${
+                        isAdded
+                          ? 'bg-green-500/20 text-green-400 cursor-default'
+                          : 'bg-accent hover:bg-accent/80 text-white'
+                      }`}
+                    >
+                      {isAdding ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : isAdded ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          Added
+                        </>
+                      ) : (
+                        <>
+                          <Plus className="w-4 h-4" />
+                          Add to Collection
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {mbResults.length === 0 && mbQuery && !mbSearching && (
+              <div className="text-center py-12">
+                <Search className="w-12 h-12 text-gray-600 mx-auto mb-3" />
+                <p className="text-gray-400">Search for artists to see results here</p>
+              </div>
+            )}
+
+            {!mbQuery && mbResults.length === 0 && (
+              <div className="text-center py-12">
+                <Music className="w-16 h-16 text-gray-700 mx-auto mb-4" />
+                <h2 className="text-xl font-bold text-white mb-2">Find Your Artists</h2>
+                <p className="text-gray-400 max-w-md mx-auto">
+                  Search by name to discover artists and import them into your collection with genre tags, country, and metadata from MusicBrainz.
+                </p>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* ============ ALBUM SEARCH TAB (iTunes) ============ */}
+      {activeTab === 'albums' && (
+        <div className="space-y-6">
+          <div className="bg-accent/10 border border-accent/30 rounded-lg p-4">
+            <p className="text-accent text-sm">
+              Search the iTunes catalog for albums, cover art, and track listings. Find album details to add to your collection.
+            </p>
+          </div>
+
+          <div className="flex gap-3">
+            <div className="relative flex-1">
+              <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-500" />
+              <input
+                type="text"
+                placeholder="Search for albums (e.g., OK Computer, Punisher, Black Star)..."
+                value={itunesQuery}
+                onChange={(e) => setItunesQuery(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && searchItunes()}
+                className="w-full bg-white/5 border border-white/10 rounded-lg pl-12 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent/50"
+              />
+            </div>
+            <button
+              onClick={searchItunes}
+              disabled={itunesSearching || !itunesQuery.trim()}
+              className="px-6 py-3 bg-accent hover:bg-accent/80 disabled:opacity-50 text-white rounded-lg font-medium transition-colors flex items-center gap-2"
+            >
+              {itunesSearching ? <Loader2 className="w-4 h-4 animate-spin" /> : <Search className="w-4 h-4" />}
+              Search
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {itunesResults.map(album => (
+              <div key={album.collectionId} className="bg-white/5 border border-white/10 rounded-xl p-4 flex gap-4 hover:border-accent/20 transition-colors">
+                <img
+                  src={album.artworkUrl100?.replace('100x100', '200x200')}
+                  alt={album.collectionName}
+                  className="w-20 h-20 rounded-lg object-cover flex-shrink-0"
+                  onError={(e) => { e.target.style.display = 'none'; }}
+                />
+                <div className="flex-1 min-w-0">
+                  <h3 className="font-semibold text-white text-sm truncate">{album.collectionName}</h3>
+                  <p className="text-gray-400 text-xs truncate">{album.artistName}</p>
+                  <div className="flex items-center gap-2 mt-1 text-xs text-gray-500">
+                    {album.releaseDate && <span>{new Date(album.releaseDate).getFullYear()}</span>}
+                    {album.primaryGenreName && <span>{album.primaryGenreName}</span>}
+                    {album.trackCount && <span>{album.trackCount} tracks</span>}
+                  </div>
+                  <a
+                    href={album.collectionViewUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-accent text-xs mt-2 hover:underline"
+                  >
+                    View on Apple Music <ExternalLink className="w-3 h-3" />
+                  </a>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {itunesResults.length === 0 && !itunesSearching && (
+            <div className="text-center py-12">
+              <Music className="w-16 h-16 text-gray-700 mx-auto mb-4" />
+              <h2 className="text-xl font-bold text-white mb-2">Search Albums</h2>
+              <p className="text-gray-400 max-w-md mx-auto">
+                Find albums with cover art and track details from the iTunes catalog.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* ============ MCP CONNECTORS TAB ============ */}
       {activeTab === 'connectors' && (
         <div className="space-y-6">
@@ -187,103 +434,102 @@ function Discover({ onNavigate }) {
               <span className="text-accent font-medium text-sm">Model Context Protocol</span>
             </div>
             <p className="text-gray-300 text-sm leading-relaxed">
-              OML connects to external expertise hubs through MCP — the universal plug system for AI-native apps. Each connector enriches your collection with metadata, history, and recommendations without building proprietary databases.
+              OML connects to external music databases through MCP. Each connector enriches your collection with metadata, history, and recommendations.
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {MCP_CONNECTORS.map(connector => (
-                <div
-                  key={connector.id}
-                  className={`bg-white/5 border rounded-xl p-5 transition-all ${
-                    connector.status === 'connected'
-                      ? 'border-green-500/30 bg-green-500/5'
-                      : 'border-white/10 hover:border-accent/30'
-                  }`}
-                >
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <span className="text-3xl">{connector.icon}</span>
-                      <div>
-                        <h3 className="font-semibold text-white">{connector.name}</h3>
-                        <div className="flex items-center gap-1 mt-0.5">
-                          {connector.status === 'connected' && (
-                            <span className="flex items-center gap-1 text-xs text-green-400">
-                              <CheckCircle className="w-3 h-3" /> Connected
-                            </span>
-                          )}
-                          {connector.status === 'available' && (
-                            <span className="flex items-center gap-1 text-xs text-accent">
-                              <Circle className="w-3 h-3" /> Available
-                            </span>
-                          )}
-                          {connector.status === 'coming_soon' && (
-                            <span className="flex items-center gap-1 text-xs text-gray-500">
-                              <Circle className="w-3 h-3" /> Coming Soon
-                            </span>
-                          )}
-                        </div>
+              <div
+                key={connector.id}
+                className={`bg-white/5 border rounded-xl p-5 transition-all ${
+                  connector.status === 'connected'
+                    ? 'border-green-500/30 bg-green-500/5'
+                    : 'border-white/10 hover:border-accent/30'
+                }`}
+              >
+                <div className="flex items-start justify-between mb-3">
+                  <div className="flex items-center gap-3">
+                    <span className="text-3xl">{connector.icon}</span>
+                    <div>
+                      <h3 className="font-semibold text-white">{connector.name}</h3>
+                      <div className="flex items-center gap-1 mt-0.5">
+                        {connector.status === 'connected' && (
+                          <span className="flex items-center gap-1 text-xs text-green-400">
+                            <CheckCircle className="w-3 h-3" /> Connected
+                          </span>
+                        )}
+                        {connector.status === 'available' && (
+                          <span className="flex items-center gap-1 text-xs text-accent">
+                            <Circle className="w-3 h-3" /> Available
+                          </span>
+                        )}
+                        {connector.status === 'coming_soon' && (
+                          <span className="flex items-center gap-1 text-xs text-gray-500">
+                            <Circle className="w-3 h-3" /> Coming Soon
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
-
-                  <p className="text-gray-400 text-sm mb-3">{connector.description}</p>
-
-                  <div className="flex flex-wrap gap-1 mb-4">
-                    {connector.capabilities.map(cap => (
-                      <span key={cap} className="px-2 py-0.5 bg-white/5 border border-white/10 rounded text-xs text-gray-400">
-                        {cap}
-                      </span>
-                    ))}
-                  </div>
-
-                  {/* Discogs - Search & Import */}
-                  {connector.id === 'discogs' && (
-                    <button
-                      onClick={handleDiscogsImport}
-                      className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
-                    >
-                      <ExternalLink className="w-4 h-4" /> Search Discogs
-                    </button>
-                  )}
-
-                  {/* MusicBrainz - Search */}
-                  {connector.id === 'musicbrainz' && (
-                    <button
-                      onClick={handleMusicBrainzSearch}
-                      className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
-                    >
-                      <ExternalLink className="w-4 h-4" /> Search Metadata
-                    </button>
-                  )}
-
-                  {/* Last.fm - Import History */}
-                  {connector.id === 'lastfm' && (
-                    <button
-                      onClick={handleLastfmImport}
-                      className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
-                    >
-                      <ExternalLink className="w-4 h-4" /> Import History
-                    </button>
-                  )}
-
-                  {/* Apple Music - Search Albums */}
-                  {connector.id === 'apple_music' && (
-                    <button
-                      onClick={handleAppleMusicSearch}
-                      className="w-full py-2 bg-green-500/20 border border-green-500/30 hover:bg-green-500/30 text-green-400 text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
-                    >
-                      <CheckCircle className="w-4 h-4" /> Search iTunes
-                    </button>
-                  )}
-
-                  {/* Spotify, Songkick, Bandsintown - Coming Soon */}
-                  {['spotify', 'songkick', 'bandsintown'].includes(connector.id) && (
-                    <div className="w-full py-2 bg-white/5 text-gray-500 text-sm rounded-lg text-center cursor-not-allowed">
-                      Coming in Phase 2
-                    </div>
-                  )}
                 </div>
+
+                <p className="text-gray-400 text-sm mb-3">{connector.description}</p>
+
+                <div className="flex flex-wrap gap-1 mb-4">
+                  {connector.capabilities.map(cap => (
+                    <span key={cap} className="px-2 py-0.5 bg-white/5 border border-white/10 rounded text-xs text-gray-400">
+                      {cap}
+                    </span>
+                  ))}
+                </div>
+
+                {connector.id === 'musicbrainz' && (
+                  <button
+                    onClick={() => setActiveTab('search')}
+                    className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Search className="w-4 h-4" /> Search & Import Artists
+                  </button>
+                )}
+
+                {connector.id === 'apple_music' && (
+                  <button
+                    onClick={() => setActiveTab('albums')}
+                    className="w-full py-2 bg-green-500/20 border border-green-500/30 hover:bg-green-500/30 text-green-400 text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                  >
+                    <Search className="w-4 h-4" /> Search Albums
+                  </button>
+                )}
+
+                {connector.id === 'discogs' && (
+                  <a
+                    href="https://www.discogs.com"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                  >
+                    <ExternalLink className="w-4 h-4" /> Browse Discogs
+                  </a>
+                )}
+
+                {connector.id === 'lastfm' && (
+                  <a
+                    href="https://www.last.fm"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                  >
+                    <ExternalLink className="w-4 h-4" /> Visit Last.fm
+                  </a>
+                )}
+
+                {['spotify', 'songkick', 'bandsintown'].includes(connector.id) && (
+                  <div className="w-full py-2 bg-white/5 text-gray-500 text-sm rounded-lg text-center cursor-not-allowed">
+                    Coming in Phase 2
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         </div>
@@ -292,14 +538,12 @@ function Discover({ onNavigate }) {
       {/* ============ EDITORIAL SOURCES TAB ============ */}
       {activeTab === 'editorial' && (
       <>
-      {/* Callout */}
       <div className="bg-accent/10 border border-accent/30 rounded-lg p-4">
         <p className="text-accent text-sm leading-relaxed">
           Music discovery still flows through editorial niches, not just streaming algorithms. Build your taste graph from trusted voices.
         </p>
       </div>
 
-      {/* Search Bar */}
       <div className="relative">
         <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-500" />
         <input
@@ -311,7 +555,6 @@ function Discover({ onNavigate }) {
         />
       </div>
 
-      {/* Category Filter Tabs */}
       <div className="flex flex-wrap gap-2">
         {CATEGORIES.map(({ value, label, icon: Icon }) => (
           <button
@@ -329,7 +572,6 @@ function Discover({ onNavigate }) {
         ))}
       </div>
 
-      {/* Sources Grid */}
       <div>
         {filteredSources.length === 0 ? (
           <div className="bg-white/5 border border-white/10 rounded-lg p-12 text-center">
@@ -341,30 +583,16 @@ function Discover({ onNavigate }) {
             {filteredSources.map((source) => {
               const CategoryIcon = getCategoryIcon(source.category);
               return (
-                <div
-                  key={source.id}
-                  className="bg-white/5 border border-white/10 rounded-lg p-5 hover:bg-white/10 hover:border-accent/30 transition-all group"
-                >
+                <div key={source.id} className="bg-white/5 border border-white/10 rounded-lg p-5 hover:bg-white/10 hover:border-accent/30 transition-all group">
                   <div className="flex items-start justify-between mb-3">
                     <div className="flex items-center gap-2">
                       <CategoryIcon className="w-5 h-5 text-accent flex-shrink-0" />
-                      <span className="text-xs font-semibold text-accent bg-accent/10 px-2.5 py-1 rounded">
-                        {source.category}
-                      </span>
+                      <span className="text-xs font-semibold text-accent bg-accent/10 px-2.5 py-1 rounded">{source.category}</span>
                     </div>
                   </div>
-                  <h3 className="font-semibold text-white mb-2 group-hover:text-accent transition-colors">
-                    {source.name}
-                  </h3>
-                  <p className="text-gray-400 text-sm mb-4 line-clamp-2">
-                    {source.description}
-                  </p>
-                  <a
-                    href={source.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-2 text-accent hover:text-accent-dark text-sm font-medium transition-colors"
-                  >
+                  <h3 className="font-semibold text-white mb-2 group-hover:text-accent transition-colors">{source.name}</h3>
+                  <p className="text-gray-400 text-sm mb-4 line-clamp-2">{source.description}</p>
+                  <a href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 text-accent hover:text-accent-dark text-sm font-medium transition-colors">
                     Open <ExternalLink className="w-4 h-4" />
                   </a>
                 </div>
@@ -374,7 +602,6 @@ function Discover({ onNavigate }) {
         )}
       </div>
 
-      {/* Results Counter */}
       <div className="text-center text-gray-400 text-sm">
         Showing {filteredSources.length} of {EDITORIAL_SOURCES.length} sources
       </div>
