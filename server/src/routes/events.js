@@ -50,35 +50,87 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/events/for-you — personalized events matching user's collection artists
+// GET /api/events/for-you — live upcoming concerts from Bandsintown for user's collection artists
 router.get('/for-you', async (req, res) => {
   try {
     const userId = req.user.id;
-    const result = await query(
-      `SELECT e.*,
-        v.name AS venue_name, v.city AS venue_city, v.state AS venue_state,
-        v.address AS venue_address, v.image_url AS venue_image,
-        MIN(es.price) AS min_price, MAX(es.price) AS max_price,
-        COALESCE(SUM(es.available), 0) AS total_available,
-        TRUE AS in_collection
-       FROM oml_events e
-       JOIN oml_venues v ON v.id = e.venue_id
-       LEFT JOIN oml_event_sections es ON es.event_id = e.id AND es.status = 'available'
-       WHERE e.event_date >= CURRENT_DATE
-         AND e.status = 'on_sale'
-         AND EXISTS (
-           SELECT 1 FROM oml_artists a
-           WHERE a.user_id = $1
-             AND LOWER(a.name) = LOWER(e.artist_name)
-         )
-       GROUP BY e.id, v.id
-       ORDER BY e.event_date ASC
-       LIMIT 20`,
+
+    // Get ALL user's collection artists (not just top 5 — this is the real deal)
+    const artistsResult = await query(
+      'SELECT name FROM oml_artists WHERE user_id = $1 ORDER BY personal_rating DESC NULLS LAST, created_at DESC',
       [userId]
     );
-    res.json(result.rows);
+
+    if (artistsResult.rows.length === 0) {
+      return res.json([]);
+    }
+
+    const liveEvents = [];
+    let eventIdCounter = 100000; // High IDs to avoid collision with DB events
+
+    // Query Bandsintown for each artist — parallel with concurrency limit
+    const artistNames = artistsResult.rows.map(a => a.name);
+    const batchSize = 5;
+    for (let i = 0; i < artistNames.length; i += batchSize) {
+      const batch = artistNames.slice(i, i + batchSize);
+      const promises = batch.map(async (artistName) => {
+        try {
+          const encodedName = encodeURIComponent(artistName);
+          const bitRes = await fetch(
+            `https://rest.bandsintown.com/artists/${encodedName}/events?app_id=oml_open_music_lover&date=upcoming`,
+            { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(5000) }
+          );
+          if (!bitRes.ok) return [];
+          const data = await bitRes.json();
+          if (!Array.isArray(data)) return [];
+
+          return data.slice(0, 5).map(e => {
+            const eventDate = e.datetime ? e.datetime.split('T')[0] : null;
+            const startTime = e.datetime ? e.datetime.split('T')[1]?.substring(0, 5) : null;
+            return {
+              id: `bit-${eventIdCounter++}`,
+              artist_name: artistName,
+              title: e.title || `${artistName} live`,
+              event_date: eventDate,
+              start_time: startTime && startTime !== '00:00' ? startTime + ':00' : null,
+              venue_name: e.venue?.name || 'TBA',
+              venue_city: e.venue?.city || '',
+              venue_state: e.venue?.region || '',
+              venue_address: e.venue?.location || '',
+              min_price: null, // Bandsintown doesn't provide pricing
+              max_price: null,
+              total_available: null,
+              in_collection: true,
+              is_sold_out: false,
+              image_url: null,
+              opener: e.lineup?.length > 1 ? e.lineup.filter(l => l.toLowerCase() !== artistName.toLowerCase()).join(', ') : null,
+              bandsintown_url: e.url,
+              source: 'bandsintown',
+              offers: e.offers || [],
+            };
+          });
+        } catch (err) {
+          // Skip failures silently
+          return [];
+        }
+      });
+
+      const results = await Promise.all(promises);
+      for (const batch of results) {
+        liveEvents.push(...batch);
+      }
+    }
+
+    // Sort all events by date
+    liveEvents.sort((a, b) => {
+      const da = a.event_date || '9999-12-31';
+      const db = b.event_date || '9999-12-31';
+      return da.localeCompare(db);
+    });
+
+    res.json(liveEvents);
   } catch (err) {
-    console.error('Error getting personalized events:', err);
+    console.error('Error getting live events:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

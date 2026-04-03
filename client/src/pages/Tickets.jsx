@@ -186,7 +186,20 @@ function Tickets() {
 
   // Event helpers
   const handleSelectEvent = async (evt) => {
-    // Load full event detail with sections
+    // Live Bandsintown events → open detail view with external ticket links
+    if (evt.source === 'bandsintown') {
+      setSelectedEvent({
+        ...evt,
+        sections: [], // No internal sections for live events
+      });
+      setSelectedSection(null);
+      setCheckoutStep(null);
+      setTicketQty(2);
+      setLastOrder(null);
+      setWaitlistStatus(null);
+      return;
+    }
+    // DB events → load full event detail with sections
     try {
       const res = await get(`/events/${evt.id}`);
       const detail = res.data || res;
@@ -603,14 +616,18 @@ function Tickets() {
                         <p className="text-sm text-gray-400 truncate">{evt.title}</p>
                       </div>
                       <div className="text-right flex-shrink-0 ml-2">
-                        {isSoldOut ? (
+                        {evt.source === 'bandsintown' ? (
+                          <span className="text-accent font-medium text-sm flex items-center gap-1">
+                            <ExternalLink className="w-3 h-3" /> See tickets
+                          </span>
+                        ) : isSoldOut ? (
                           <span className="text-xs text-warm font-medium">Sold Out · Waitlist</span>
                         ) : hasPrice ? (
                           <p className="text-accent font-bold">from ${Math.round(parseFloat(evt.min_price))}</p>
                         ) : (
                           <p className="text-gray-500 text-sm">See prices</p>
                         )}
-                        {isLow && !isSoldOut && (
+                        {isLow && !isSoldOut && !evt.source && (
                           <span className="text-xs text-red-400 flex items-center gap-1 justify-end">
                             <AlertCircle className="w-3 h-3" /> Low supply
                           </span>
@@ -697,6 +714,54 @@ function Tickets() {
               </div>
             </div>
           </div>
+
+          {/* Bandsintown Live Event — External Ticket Links */}
+          {selectedEvent.source === 'bandsintown' && (
+            <div className="space-y-4">
+              <div className="bg-accent/10 border border-accent/30 rounded-xl p-5">
+                <div className="flex items-center gap-2 mb-3">
+                  <ExternalLink className="w-5 h-5 text-accent" />
+                  <h3 className="text-lg font-semibold text-white">Get Tickets</h3>
+                </div>
+                <p className="text-sm text-gray-300 mb-4">
+                  This is a live event from Bandsintown. Tickets are available through the artist's official channels.
+                </p>
+                {selectedEvent.offers && selectedEvent.offers.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedEvent.offers.map((offer, i) => (
+                      <a
+                        key={i}
+                        href={offer.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between bg-accent/20 hover:bg-accent/30 border border-accent/40 rounded-lg px-4 py-3 transition-all group"
+                      >
+                        <span className="text-white font-medium">{offer.type || 'Buy Tickets'}</span>
+                        <ExternalLink className="w-4 h-4 text-accent group-hover:translate-x-0.5 transition-transform" />
+                      </a>
+                    ))}
+                  </div>
+                ) : selectedEvent.bandsintown_url ? (
+                  <a
+                    href={selectedEvent.bandsintown_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 bg-accent hover:bg-accent/80 text-white font-semibold px-6 py-3 rounded-lg transition-all"
+                  >
+                    <TicketCheck className="w-5 h-5" />
+                    View on Bandsintown
+                    <ExternalLink className="w-4 h-4 ml-1" />
+                  </a>
+                ) : null}
+              </div>
+              {selectedEvent.opener && (
+                <div className="bg-white/5 border border-white/10 rounded-xl p-4">
+                  <p className="text-sm text-gray-400">Also performing:</p>
+                  <p className="text-white font-medium mt-1">{selectedEvent.opener}</p>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Demand Indicator */}
           {(() => {
