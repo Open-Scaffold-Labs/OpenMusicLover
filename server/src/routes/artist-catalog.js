@@ -3,7 +3,7 @@ import { query } from '../db.js';
 
 const router = Router();
 
-// Helper: fetch image from iTunes
+// Helper: fetch image + genre from iTunes
 async function fetchArtistImage(artistName) {
   try {
     const encoded = encodeURIComponent(artistName);
@@ -17,6 +17,37 @@ async function fetchArtistImage(artistName) {
   } catch (error) {
     console.error('Error fetching iTunes image:', error);
     return null;
+  }
+}
+
+// Helper: fetch genre info from iTunes (searches for artist entity)
+async function fetchArtistGenre(artistName) {
+  try {
+    const encoded = encodeURIComponent(artistName);
+    // Search for the artist entity to get primaryGenreName
+    const res = await fetch(`https://itunes.apple.com/search?term=${encoded}&entity=musicArtist&limit=1`);
+    if (!res.ok) return { genre: null, tags: [] };
+    const data = await res.json();
+    if (data.results && data.results.length > 0) {
+      const genre = data.results[0].primaryGenreName || null;
+      return { genre, tags: genre ? [genre.toLowerCase()] : [] };
+    }
+    // Fallback: try album results for genre
+    const albumRes = await fetch(`https://itunes.apple.com/search?term=${encoded}&entity=album&limit=5`);
+    if (!albumRes.ok) return { genre: null, tags: [] };
+    const albumData = await albumRes.json();
+    if (albumData.results && albumData.results.length > 0) {
+      const genres = new Set();
+      for (const album of albumData.results) {
+        if (album.primaryGenreName) genres.add(album.primaryGenreName);
+      }
+      const genreArr = Array.from(genres);
+      return { genre: genreArr[0] || null, tags: genreArr.map(g => g.toLowerCase()) };
+    }
+    return { genre: null, tags: [] };
+  } catch (error) {
+    console.error('Error fetching iTunes genre:', error);
+    return { genre: null, tags: [] };
   }
 }
 
@@ -163,13 +194,16 @@ router.post('/enrich-batch', async (req, res) => {
 
     for (const artist of artists) {
       try {
-        await new Promise(resolve => setTimeout(resolve, 200));
+        await new Promise(resolve => setTimeout(resolve, 300));
 
         const { bio, url, image } = await fetchWikipediaBio(artist.name);
         let imageUrl = image;
         if (!imageUrl) {
           imageUrl = await fetchArtistImage(artist.name);
         }
+
+        // Fetch genre from iTunes
+        const { genre, tags } = await fetchArtistGenre(artist.name);
 
         await query(`
           UPDATE oml_catalog_artists
@@ -178,11 +212,13 @@ router.post('/enrich-batch', async (req, res) => {
             bio_source = CASE WHEN $2 IS NOT NULL THEN 'wikipedia' ELSE bio_source END,
             wikipedia_url = COALESCE($3, wikipedia_url),
             image_url = COALESCE($4, image_url),
+            primary_genre = COALESCE($5, primary_genre),
+            genre_tags = CASE WHEN $6::jsonb != '[]'::jsonb THEN $6::jsonb ELSE genre_tags END,
             enrichment_status = 'complete',
             last_enriched = NOW(),
             updated_at = NOW()
           WHERE id = $1
-        `, [artist.id, bio, url, imageUrl]);
+        `, [artist.id, bio, url, imageUrl, genre, JSON.stringify(tags)]);
 
         enriched++;
       } catch (error) {
@@ -194,6 +230,49 @@ router.post('/enrich-batch', async (req, res) => {
   } catch (error) {
     console.error('Error batch enriching:', error);
     res.status(500).json({ error: 'Failed to batch enrich' });
+  }
+});
+
+// ─── POST /api/artist-catalog/enrich-genres — Add genre data to all artists ───
+router.post('/enrich-genres', async (req, res) => {
+  try {
+    const { limit = 50 } = req.body;
+
+    const result = await query(`
+      SELECT id, name FROM oml_catalog_artists
+      WHERE primary_genre IS NULL OR genre_tags = '[]'::jsonb
+      ORDER BY name ASC
+      LIMIT $1
+    `, [limit]);
+
+    const artists = result.rows;
+    let enriched = 0;
+
+    for (const artist of artists) {
+      try {
+        await new Promise(resolve => setTimeout(resolve, 300));
+        const { genre, tags } = await fetchArtistGenre(artist.name);
+
+        if (genre || tags.length > 0) {
+          await query(`
+            UPDATE oml_catalog_artists
+            SET
+              primary_genre = COALESCE($2, primary_genre),
+              genre_tags = CASE WHEN $3::jsonb != '[]'::jsonb THEN $3::jsonb ELSE genre_tags END,
+              updated_at = NOW()
+            WHERE id = $1
+          `, [artist.id, genre, JSON.stringify(tags)]);
+          enriched++;
+        }
+      } catch (error) {
+        console.error(`Error enriching genre for ${artist.name}:`, error);
+      }
+    }
+
+    res.json({ enriched, total: artists.length });
+  } catch (error) {
+    console.error('Error enriching genres:', error);
+    res.status(500).json({ error: 'Failed to enrich genres' });
   }
 });
 
