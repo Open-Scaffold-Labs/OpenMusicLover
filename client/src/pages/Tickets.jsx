@@ -63,10 +63,13 @@ function Tickets() {
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState('date-desc');
 
-  // Find Shows state — venue-based events
+  // Find Shows state — catalog events
   const [eventSearch, setEventSearch] = useState('');
   const [allEvents, setAllEvents] = useState([]);
   const [forYouEvents, setForYouEvents] = useState([]);
+  const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [submitForm, setSubmitForm] = useState({ artist_name: '', event_date: '', venue_name: '', city: '', state: '', start_time: '', ticket_url: '', opener: '' });
+  const [submitLoading, setSubmitLoading] = useState(false);
   const [eventsLoading, setEventsLoading] = useState(false);
   const [showMode, setShowMode] = useState('recommended'); // 'recommended' or 'search'
   const [selectedEvent, setSelectedEvent] = useState(null);
@@ -146,7 +149,7 @@ function Tickets() {
     fetchEvents();
   }, []);
 
-  // Search filtering — debounced live search via Ticketmaster, fallback to local filter
+  // Search filtering — debounced catalog search, fallback to local filter
   useEffect(() => {
     if (!eventSearch.trim()) {
       setShowMode('recommended');
@@ -154,20 +157,20 @@ function Tickets() {
     }
     setShowMode('search');
 
-    // Debounce live search
+    // Debounce catalog search
     if (searchTimeoutRef.current) clearTimeout(searchTimeoutRef.current);
     searchTimeoutRef.current = setTimeout(async () => {
       try {
-        const res = await get(`/events/search/live?q=${encodeURIComponent(eventSearch.trim())}`);
-        const liveResults = Array.isArray(res) ? res : res.data || [];
-        if (liveResults.length > 0) {
-          setAllEvents(liveResults);
+        const res = await get(`/catalog?search=${encodeURIComponent(eventSearch.trim())}&limit=30`);
+        const catalogResults = res.events || res.data?.events || [];
+        if (catalogResults.length > 0) {
+          setAllEvents(catalogResults);
         }
       } catch (err) {
-        // Live search unavailable — local filter still works on allEvents
-        console.log('Live search unavailable, using local filter');
+        // Catalog search unavailable — local filter still works on allEvents
+        console.log('Catalog search unavailable, using local filter');
       }
-    }, 500);
+    }, 400);
   }, [eventSearch]);
 
   // Save ticket extras to localStorage
@@ -201,11 +204,11 @@ function Tickets() {
 
   // Event helpers
   const handleSelectEvent = async (evt) => {
-    // Live events (Ticketmaster/Bandsintown) → detail view with external ticket links
-    if (evt.source === 'ticketmaster' || evt.source === 'bandsintown') {
+    // Catalog events without internal sections → detail view with external ticket links
+    if (evt.ticket_url || evt.source === 'community' || evt.source === 'venue_calendar' || evt.source === 'ai_discovery') {
       setSelectedEvent({
         ...evt,
-        sections: [], // No internal sections for live events
+        sections: evt.sections || [],
       });
       setSelectedSection(null);
       setCheckoutStep(null);
@@ -362,6 +365,25 @@ function Tickets() {
     setCheckoutStep(null);
     setLastOrder(null);
     setWaitlistStatus(null);
+  };
+
+  // Submit event to the community catalog
+  const handleSubmitEvent = async () => {
+    if (!submitForm.artist_name || !submitForm.event_date) return;
+    try {
+      setSubmitLoading(true);
+      await post('/catalog/submit', submitForm);
+      setShowSubmitModal(false);
+      setSubmitForm({ artist_name: '', event_date: '', venue_name: '', city: '', state: '', start_time: '', ticket_url: '', opener: '' });
+      // Refresh events
+      const [eventsRes, forYouRes] = await Promise.all([get('/events'), get('/events/for-you')]);
+      setAllEvents(Array.isArray(eventsRes) ? eventsRes : eventsRes.data || []);
+      setForYouEvents(Array.isArray(forYouRes) ? forYouRes : forYouRes.data || []);
+    } catch (err) {
+      console.error('Error submitting event:', err);
+    } finally {
+      setSubmitLoading(false);
+    }
   };
 
   // Join waitlist for sold-out event
@@ -577,6 +599,14 @@ function Tickets() {
             )}
           </div>
 
+          {/* Community Submit */}
+          <button
+            onClick={() => setShowSubmitModal(true)}
+            className="w-full bg-white/5 border border-dashed border-white/20 rounded-lg p-3 flex items-center justify-center gap-2 text-sm text-gray-400 hover:text-white hover:border-accent/40 hover:bg-accent/5 transition-all"
+          >
+            <Plus className="w-4 h-4" /> Know about a show? Add it to the catalog.
+          </button>
+
           {/* Callout */}
           <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-3 flex items-center gap-3">
             <Check className="w-5 h-5 text-green-400 flex-shrink-0" />
@@ -627,17 +657,17 @@ function Tickets() {
                           {evt.in_collection && (
                             <span className="text-xs bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full flex-shrink-0">In Collection</span>
                           )}
+                          {evt.verified && (
+                            <span className="text-xs bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded-full flex-shrink-0">Verified</span>
+                          )}
+                          {evt.source === 'community' && !evt.verified && (
+                            <span className="text-xs bg-purple-500/20 text-purple-400 px-2 py-0.5 rounded-full flex-shrink-0">Community</span>
+                          )}
                         </div>
                         <p className="text-sm text-gray-400 truncate">{evt.title}</p>
                       </div>
                       <div className="text-right flex-shrink-0 ml-2">
-                        {(evt.source === 'ticketmaster' || evt.source === 'bandsintown') && hasPrice ? (
-                          <p className="text-accent font-bold">from ${Math.round(parseFloat(evt.min_price))}</p>
-                        ) : (evt.source === 'ticketmaster' || evt.source === 'bandsintown') ? (
-                          <span className="text-accent font-medium text-sm flex items-center gap-1">
-                            <ExternalLink className="w-3 h-3" /> See tickets
-                          </span>
-                        ) : isSoldOut ? (
+                        {isSoldOut ? (
                           <span className="text-xs text-warm font-medium">Sold Out · Waitlist</span>
                         ) : hasPrice ? (
                           <p className="text-accent font-bold">from ${Math.round(parseFloat(evt.min_price))}</p>
@@ -733,7 +763,7 @@ function Tickets() {
           </div>
 
           {/* Bandsintown Live Event — External Ticket Links */}
-          {(selectedEvent.source === 'ticketmaster' || selectedEvent.source === 'bandsintown') && (
+          {(selectedEvent.ticket_url || (selectedEvent.source && selectedEvent.source !== 'seed')) && !(selectedEvent.sections?.length > 0) && (
             <div className="space-y-4">
               <div className="bg-accent/10 border border-accent/30 rounded-xl p-5">
                 <div className="flex items-center gap-2 mb-3">
@@ -1539,6 +1569,17 @@ function Tickets() {
             </button>
           </div>
         </div>
+      )}
+
+      {/* Submit Event to Catalog Modal */}
+      {showSubmitModal && (
+        <SubmitEventModal
+          form={submitForm}
+          setForm={setSubmitForm}
+          onSubmit={handleSubmitEvent}
+          onClose={() => setShowSubmitModal(false)}
+          loading={submitLoading}
+        />
       )}
 
       {/* Add Ticket Modal */}
@@ -2678,6 +2719,54 @@ function ScanStubModal({ onClose, onScanned }) {
         </button>
         <input ref={fileInputRef} type="file" accept="image/*" capture="environment" onChange={handleFile} className="hidden" />
         <button onClick={onClose} className="w-full px-6 py-2 text-gray-400 hover:text-white transition-colors text-sm">Cancel</button>
+      </div>
+    </div>
+  );
+}
+
+// ─── Submit Event Modal ───
+function SubmitEventModal({ form, setForm, onSubmit, onClose, loading }) {
+  const fields = [
+    { key: 'artist_name', label: 'Artist / Band', required: true, placeholder: 'e.g. Radiohead' },
+    { key: 'event_date', label: 'Date', required: true, type: 'date' },
+    { key: 'venue_name', label: 'Venue', placeholder: 'e.g. Madison Square Garden' },
+    { key: 'city', label: 'City', placeholder: 'e.g. New York' },
+    { key: 'state', label: 'State', placeholder: 'e.g. NY' },
+    { key: 'start_time', label: 'Start Time', type: 'time' },
+    { key: 'opener', label: 'Opening Act(s)', placeholder: 'e.g. Alvvays' },
+    { key: 'ticket_url', label: 'Ticket Link (optional)', placeholder: 'https://...' },
+  ];
+  return (
+    <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-50 p-4" onClick={onClose}>
+      <div className="bg-[#1a1f2e] border border-white/10 rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+        <h3 className="text-xl font-bold text-white mb-1">Add to the Catalog</h3>
+        <p className="text-sm text-gray-400 mb-4">Know about an upcoming show? Add it so everyone can find it.</p>
+        <div className="space-y-3">
+          {fields.map(f => (
+            <div key={f.key}>
+              <label className="text-xs text-gray-400 block mb-1">
+                {f.label} {f.required && <span className="text-red-400">*</span>}
+              </label>
+              <input
+                type={f.type || 'text'}
+                value={form[f.key]}
+                onChange={(e) => setForm(prev => ({ ...prev, [f.key]: e.target.value }))}
+                placeholder={f.placeholder}
+                className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white text-sm placeholder-gray-500 focus:outline-none focus:border-accent/50"
+              />
+            </div>
+          ))}
+        </div>
+        <div className="flex gap-3 mt-5">
+          <button onClick={onClose} className="flex-1 px-4 py-2.5 text-gray-400 hover:text-white text-sm transition-colors">Cancel</button>
+          <button
+            onClick={onSubmit}
+            disabled={loading || !form.artist_name || !form.event_date}
+            className="flex-1 bg-accent hover:bg-accent/80 disabled:opacity-40 text-white font-medium px-4 py-2.5 rounded-lg text-sm transition-all"
+          >
+            {loading ? 'Submitting...' : 'Submit Event'}
+          </button>
+        </div>
       </div>
     </div>
   );

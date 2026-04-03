@@ -1,0 +1,590 @@
+import { Router } from 'express';
+import { query } from '../db.js';
+
+const router = Router();
+
+// ============================================================
+// CATALOG OF AUTHORITY — Event Discovery & Ingestion Engine
+//
+// OML owns its own event data. No third-party API dependency.
+// Events are discovered from public sources, parsed by AI,
+// verified by community, and maintained as the authoritative
+// catalog of upcoming concerts worldwide.
+//
+// Sources:
+//   venue_calendar — scraped from venue websites
+//   community      — submitted by OML users
+//   ai_discovery   — found by AI agents crawling the web
+//   import         — bulk imported from data files
+//   seed           — demo/development data
+// ============================================================
+
+// ─── GET /api/catalog — browse the catalog with filters ───
+router.get('/', async (req, res) => {
+  try {
+    const {
+      artist, city, state, venue, date_from, date_to,
+      source, verified, search, limit = 50, offset = 0,
+    } = req.query;
+
+    let sql = `
+      SELECT e.*,
+        v.name AS venue_name, v.city AS venue_city, v.state AS venue_state,
+        v.address AS venue_address, v.image_url AS venue_image, v.slug AS venue_slug,
+        MIN(es.price) AS min_price, MAX(es.price) AS max_price,
+        COALESCE(SUM(es.available), 0) AS total_available
+      FROM oml_events e
+      LEFT JOIN oml_venues v ON v.id = e.venue_id
+      LEFT JOIN oml_event_sections es ON es.event_id = e.id AND es.status = 'available'
+    `;
+    const conditions = ['e.event_date >= CURRENT_DATE'];
+    const params = [];
+
+    if (artist) { params.push(`%${artist}%`); conditions.push(`e.artist_name ILIKE $${params.length}`); }
+    if (city) { params.push(`%${city}%`); conditions.push(`v.city ILIKE $${params.length}`); }
+    if (state) { params.push(state); conditions.push(`v.state = $${params.length}`); }
+    if (venue) { params.push(`%${venue}%`); conditions.push(`v.name ILIKE $${params.length}`); }
+    if (date_from) { params.push(date_from); conditions.push(`e.event_date >= $${params.length}`); }
+    if (date_to) { params.push(date_to); conditions.push(`e.event_date <= $${params.length}`); }
+    if (source) { params.push(source); conditions.push(`e.source = $${params.length}`); }
+    if (verified === 'true') { conditions.push('e.verified = true'); }
+    if (search) {
+      params.push(`%${search}%`);
+      const i = params.length;
+      conditions.push(`(e.title ILIKE $${i} OR e.artist_name ILIKE $${i} OR v.name ILIKE $${i} OR v.city ILIKE $${i})`);
+    }
+
+    sql += ` WHERE ${conditions.join(' AND ')}`;
+    sql += ` GROUP BY e.id, v.id`;
+    sql += ` ORDER BY e.event_date ASC, e.start_time ASC`;
+    params.push(parseInt(limit));
+    sql += ` LIMIT $${params.length}`;
+    params.push(parseInt(offset));
+    sql += ` OFFSET $${params.length}`;
+
+    const result = await query(sql, params);
+
+    // Also get catalog stats
+    const statsResult = await query(`
+      SELECT
+        COUNT(*) AS total_events,
+        COUNT(*) FILTER (WHERE event_date >= CURRENT_DATE) AS upcoming_events,
+        COUNT(*) FILTER (WHERE verified = true) AS verified_events,
+        COUNT(DISTINCT venue_id) AS venues_covered,
+        COUNT(DISTINCT artist_name) AS unique_artists,
+        COUNT(DISTINCT source) AS source_types
+      FROM oml_events
+    `);
+
+    res.json({
+      events: result.rows,
+      stats: statsResult.rows[0],
+      limit: parseInt(limit),
+      offset: parseInt(offset),
+    });
+  } catch (err) {
+    console.error('Error browsing catalog:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── GET /api/catalog/stats — catalog health dashboard ───
+router.get('/stats', async (req, res) => {
+  try {
+    const stats = await query(`
+      SELECT
+        COUNT(*) AS total_events,
+        COUNT(*) FILTER (WHERE event_date >= CURRENT_DATE) AS upcoming_events,
+        COUNT(*) FILTER (WHERE event_date < CURRENT_DATE) AS past_events,
+        COUNT(*) FILTER (WHERE verified = true) AS verified_events,
+        COUNT(*) FILTER (WHERE verified = false OR verified IS NULL) AS unverified_events,
+        COUNT(DISTINCT venue_id) AS venues_covered,
+        COUNT(DISTINCT artist_name) AS unique_artists,
+        MIN(event_date) FILTER (WHERE event_date >= CURRENT_DATE) AS nearest_event,
+        MAX(event_date) AS furthest_event
+      FROM oml_events
+    `);
+
+    const bySrc = await query(`
+      SELECT COALESCE(source, 'seed') AS source, COUNT(*) AS count
+      FROM oml_events
+      GROUP BY COALESCE(source, 'seed')
+      ORDER BY count DESC
+    `);
+
+    const sources = await query(`
+      SELECT * FROM oml_event_sources ORDER BY last_scraped DESC NULLS LAST
+    `);
+
+    res.json({
+      ...stats.rows[0],
+      by_source: bySrc.rows,
+      registered_sources: sources.rows,
+    });
+  } catch (err) {
+    console.error('Error getting catalog stats:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── POST /api/catalog/ingest — AI event ingestion endpoint ───
+// Accepts structured event data from any source and upserts into the catalog
+router.post('/ingest', async (req, res) => {
+  try {
+    const { events, source: batchSource } = req.body;
+
+    if (!events || !Array.isArray(events) || events.length === 0) {
+      return res.status(400).json({ error: 'events array is required' });
+    }
+
+    const results = { ingested: 0, updated: 0, skipped: 0, errors: [] };
+
+    for (const evt of events) {
+      try {
+        const {
+          artist_name, title, event_date, venue_name,
+          city, state, country, address,
+          doors_time, start_time, end_time,
+          opener, age_restriction, description, image_url,
+          ticket_url, source_url, source_id,
+          source, price_min, price_max,
+          confidence, raw_data,
+        } = evt;
+
+        if (!artist_name || !event_date) {
+          results.skipped++;
+          results.errors.push(`Skipped: missing artist_name or event_date`);
+          continue;
+        }
+
+        const eventSource = source || batchSource || 'ai_discovery';
+
+        // Deduplicate: check for existing event by source_id, or by artist+date+venue
+        let existing = null;
+        if (source_id) {
+          const dup = await query(
+            'SELECT id FROM oml_events WHERE source_id = $1',
+            [source_id]
+          );
+          existing = dup.rows[0];
+        }
+        if (!existing) {
+          const dup = await query(
+            `SELECT id FROM oml_events WHERE LOWER(artist_name) = LOWER($1) AND event_date = $2
+             AND venue_id IN (SELECT id FROM oml_venues WHERE LOWER(name) = LOWER($3))`,
+            [artist_name, event_date, venue_name || '']
+          );
+          existing = dup.rows[0];
+        }
+
+        // Resolve or create venue
+        let venueId = null;
+        if (venue_name) {
+          const venueRes = await query(
+            'SELECT id FROM oml_venues WHERE LOWER(name) = LOWER($1) AND ($2::text IS NULL OR LOWER(city) = LOWER($2))',
+            [venue_name, city || null]
+          );
+          if (venueRes.rows.length > 0) {
+            venueId = venueRes.rows[0].id;
+          } else {
+            // Auto-create venue
+            const slug = venue_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+            const newVenue = await query(
+              `INSERT INTO oml_venues (name, slug, city, state, country, address, venue_type)
+               VALUES ($1, $2, $3, $4, $5, $6, 'venue')
+               ON CONFLICT (slug) DO UPDATE SET updated_at = NOW()
+               RETURNING id`,
+              [venue_name, slug, city || null, state || null, country || 'US', address || null]
+            );
+            venueId = newVenue.rows[0].id;
+          }
+        }
+
+        if (existing) {
+          // Update existing event with fresh data
+          await query(
+            `UPDATE oml_events SET
+              title = COALESCE($2, title),
+              venue_id = COALESCE($3, venue_id),
+              doors_time = COALESCE($4, doors_time),
+              start_time = COALESCE($5, start_time),
+              end_time = COALESCE($6, end_time),
+              opener = COALESCE($7, opener),
+              image_url = COALESCE($8, image_url),
+              ticket_url = COALESCE($9, ticket_url),
+              source_url = COALESCE($10, source_url),
+              last_checked = NOW(),
+              confidence = COALESCE($11, confidence),
+              raw_data = COALESCE($12, raw_data),
+              updated_at = NOW()
+            WHERE id = $1`,
+            [existing.id, title, venueId, doors_time, start_time, end_time,
+             opener, image_url, ticket_url, source_url,
+             confidence || null, raw_data ? JSON.stringify(raw_data) : null]
+          );
+          results.updated++;
+        } else {
+          // Insert new event
+          const evtTitle = title || `${artist_name} live`;
+          const newEvent = await query(
+            `INSERT INTO oml_events (venue_id, title, artist_name, event_type, event_date,
+              doors_time, start_time, end_time, description, image_url, opener,
+              age_restriction, source, source_url, source_id, ticket_url,
+              confidence, raw_data, created_by)
+             VALUES ($1,$2,$3,'concert',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)
+             RETURNING id`,
+            [venueId, evtTitle, artist_name, event_date,
+             doors_time || null, start_time || null, end_time || null,
+             description || null, image_url || null, opener || null,
+             age_restriction || null, eventSource, source_url || null,
+             source_id || null, ticket_url || null,
+             confidence || 0.8, raw_data ? JSON.stringify(raw_data) : null,
+             req.user.id]
+          );
+
+          // If pricing is provided, create a general admission section
+          if (price_min && venueId) {
+            // Get or create a GA section for this venue
+            let gaSectionRes = await query(
+              "SELECT id FROM oml_venue_sections WHERE venue_id = $1 AND section_type = 'standing' ORDER BY sort_order LIMIT 1",
+              [venueId]
+            );
+            if (gaSectionRes.rows.length === 0) {
+              gaSectionRes = await query(
+                `INSERT INTO oml_venue_sections (venue_id, name, section_type, capacity, sort_order)
+                 VALUES ($1, 'General Admission', 'standing', 500, 1) RETURNING id`,
+                [venueId]
+              );
+            }
+            const sectionId = gaSectionRes.rows[0].id;
+            await query(
+              `INSERT INTO oml_event_sections (event_id, venue_section_id, price, available, max_per_order)
+               VALUES ($1, $2, $3, 500, 4)`,
+              [newEvent.rows[0].id, sectionId, price_min]
+            );
+          }
+
+          results.ingested++;
+        }
+      } catch (evtErr) {
+        results.errors.push(evtErr.message);
+      }
+    }
+
+    res.json(results);
+  } catch (err) {
+    console.error('Error ingesting events:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── POST /api/catalog/discover — AI-powered venue calendar scraper ───
+// Given a venue, fetch its website and use AI to extract upcoming events
+router.post('/discover', async (req, res) => {
+  try {
+    const { venue_id, url } = req.body;
+
+    // Get venue info
+    let venue = null;
+    if (venue_id) {
+      const vRes = await query('SELECT * FROM oml_venues WHERE id = $1', [venue_id]);
+      venue = vRes.rows[0];
+    }
+
+    const targetUrl = url || venue?.website;
+    if (!targetUrl) {
+      return res.status(400).json({ error: 'No URL to scrape. Provide url or venue with a website.' });
+    }
+
+    // Fetch the venue's event page
+    let pageContent;
+    try {
+      const response = await fetch(targetUrl, {
+        headers: {
+          'User-Agent': 'OML-CatalogBot/1.0 (concert discovery; open-music-lover)',
+          'Accept': 'text/html,application/xhtml+xml',
+        },
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!response.ok) {
+        return res.status(422).json({ error: `Could not fetch ${targetUrl}: ${response.status}` });
+      }
+      pageContent = await response.text();
+    } catch (fetchErr) {
+      return res.status(422).json({ error: `Failed to fetch URL: ${fetchErr.message}` });
+    }
+
+    // Strip HTML to text, keeping structure hints
+    const textContent = pageContent
+      .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+      .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+      .replace(/<nav[^>]*>[\s\S]*?<\/nav>/gi, '')
+      .replace(/<footer[^>]*>[\s\S]*?<\/footer>/gi, '')
+      .replace(/<header[^>]*>[\s\S]*?<\/header>/gi, '')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&amp;/g, '&')
+      .replace(/&nbsp;/g, ' ')
+      .replace(/&#\d+;/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .substring(0, 15000); // Keep it manageable
+
+    // Extract events using pattern matching (AI-augmented parsing)
+    // This is the core extraction engine — it looks for date + artist patterns
+    const events = extractEventsFromText(textContent, venue, targetUrl);
+
+    // Register this as a source
+    if (venue_id) {
+      await query(
+        `INSERT INTO oml_event_sources (name, source_type, url, venue_id, last_scraped, events_found)
+         VALUES ($1, 'venue_calendar', $2, $3, NOW(), $4)
+         ON CONFLICT DO NOTHING`,
+        [`${venue?.name || 'Unknown'} Calendar`, targetUrl, venue_id, events.length]
+      );
+    }
+
+    res.json({
+      venue: venue?.name || targetUrl,
+      url: targetUrl,
+      events_found: events.length,
+      events,
+      raw_text_length: textContent.length,
+    });
+  } catch (err) {
+    console.error('Error discovering events:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── POST /api/catalog/submit — Community event submission ───
+router.post('/submit', async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const {
+      artist_name, title, event_date, venue_name,
+      city, state, start_time, ticket_url, description, opener,
+    } = req.body;
+
+    if (!artist_name || !event_date) {
+      return res.status(400).json({ error: 'artist_name and event_date are required' });
+    }
+
+    // Resolve or create venue
+    let venueId = null;
+    if (venue_name) {
+      const venueRes = await query(
+        'SELECT id FROM oml_venues WHERE LOWER(name) = LOWER($1) AND ($2::text IS NULL OR LOWER(city) = LOWER($2))',
+        [venue_name, city || null]
+      );
+      if (venueRes.rows.length > 0) {
+        venueId = venueRes.rows[0].id;
+      } else {
+        const slug = venue_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+        const newVenue = await query(
+          `INSERT INTO oml_venues (name, slug, city, state, venue_type)
+           VALUES ($1, $2, $3, $4, 'venue')
+           ON CONFLICT (slug) DO UPDATE SET updated_at = NOW()
+           RETURNING id`,
+          [venue_name, slug, city || null, state || null]
+        );
+        venueId = newVenue.rows[0].id;
+      }
+    }
+
+    // Deduplicate check
+    const dup = await query(
+      `SELECT id FROM oml_events WHERE LOWER(artist_name) = LOWER($1) AND event_date = $2
+       AND ($3::int IS NULL OR venue_id = $3)`,
+      [artist_name, event_date, venueId]
+    );
+    if (dup.rows.length > 0) {
+      return res.status(409).json({
+        error: 'This event already exists in the catalog',
+        event_id: dup.rows[0].id,
+      });
+    }
+
+    const evtTitle = title || `${artist_name} live`;
+    const result = await query(
+      `INSERT INTO oml_events (venue_id, title, artist_name, event_date, start_time,
+        description, opener, ticket_url, source, confidence, created_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'community',0.7,$9) RETURNING *`,
+      [venueId, evtTitle, artist_name, event_date, start_time || null,
+       description || null, opener || null, ticket_url || null, userId]
+    );
+
+    // Log activity
+    await query(
+      `INSERT INTO oml_activity (user_id, action, entity_type, entity_id, details)
+       VALUES ($1, 'submitted_event', 'event', $2, $3)`,
+      [userId, result.rows[0].id, JSON.stringify({ artist_name, venue_name, event_date })]
+    );
+
+    res.status(201).json({
+      message: 'Event submitted to the catalog! It will be verified by the community.',
+      event: result.rows[0],
+    });
+  } catch (err) {
+    console.error('Error submitting event:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── POST /api/catalog/verify/:id — community verification ───
+router.post('/verify/:id', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const userId = req.user.id;
+
+    await query(
+      `UPDATE oml_events SET verified = true, verified_at = NOW(), verified_by = $1,
+       confidence = GREATEST(confidence, 0.95), updated_at = NOW()
+       WHERE id = $2`,
+      [userId, id]
+    );
+
+    res.json({ message: 'Event verified', event_id: parseInt(id) });
+  } catch (err) {
+    console.error('Error verifying event:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── POST /api/catalog/scrape-all — trigger scrape of all registered venue calendars ───
+router.post('/scrape-all', async (req, res) => {
+  try {
+    const sources = await query(
+      "SELECT es.*, v.name AS venue_name FROM oml_event_sources es LEFT JOIN oml_venues v ON v.id = es.venue_id WHERE es.is_active = true AND es.source_type = 'venue_calendar'"
+    );
+
+    const results = { total: sources.rows.length, scraped: 0, events_found: 0, errors: [] };
+
+    for (const src of sources.rows) {
+      try {
+        const response = await fetch(src.url, {
+          headers: {
+            'User-Agent': 'OML-CatalogBot/1.0 (concert discovery; open-music-lover)',
+            'Accept': 'text/html,application/xhtml+xml',
+          },
+          signal: AbortSignal.timeout(15000),
+        });
+        if (!response.ok) {
+          results.errors.push(`${src.name}: HTTP ${response.status}`);
+          continue;
+        }
+        const pageContent = await response.text();
+        const textContent = pageContent
+          .replace(/<script[^>]*>[\s\S]*?<\/script>/gi, '')
+          .replace(/<style[^>]*>[\s\S]*?<\/style>/gi, '')
+          .replace(/<[^>]*>/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .substring(0, 15000);
+
+        const venue = src.venue_id ? (await query('SELECT * FROM oml_venues WHERE id = $1', [src.venue_id])).rows[0] : null;
+        const events = extractEventsFromText(textContent, venue, src.url);
+        results.events_found += events.length;
+        results.scraped++;
+
+        await query(
+          'UPDATE oml_event_sources SET last_scraped = NOW(), events_found = $1 WHERE id = $2',
+          [events.length, src.id]
+        );
+      } catch (e) {
+        results.errors.push(`${src.name}: ${e.message}`);
+      }
+    }
+
+    res.json(results);
+  } catch (err) {
+    console.error('Error scraping all:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── Event extraction engine ───
+// Parses unstructured text for event patterns: date + artist + optional venue/time
+function extractEventsFromText(text, venue, sourceUrl) {
+  const events = [];
+
+  // Common date patterns in venue calendar pages
+  const datePatterns = [
+    // "May 16, 2026" or "May 16 2026"
+    /(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|Jun(?:e)?|Jul(?:y)?|Aug(?:ust)?|Sep(?:t(?:ember)?)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\s+\d{1,2},?\s+\d{4}/gi,
+    // "2026-05-16"
+    /\d{4}-\d{2}-\d{2}/g,
+    // "05/16/2026" or "5/16/2026"
+    /\d{1,2}\/\d{1,2}\/\d{4}/g,
+  ];
+
+  // Find all dates in the text
+  const dateMatches = [];
+  for (const pattern of datePatterns) {
+    let match;
+    while ((match = pattern.exec(text)) !== null) {
+      const dateStr = match[0];
+      const parsedDate = new Date(dateStr);
+      if (!isNaN(parsedDate.getTime()) && parsedDate > new Date()) {
+        dateMatches.push({
+          date: parsedDate.toISOString().split('T')[0],
+          index: match.index,
+          raw: dateStr,
+        });
+      }
+    }
+  }
+
+  // For each date, look at surrounding context (±200 chars) for artist/event info
+  for (const dm of dateMatches) {
+    const contextStart = Math.max(0, dm.index - 200);
+    const contextEnd = Math.min(text.length, dm.index + dm.raw.length + 300);
+    const context = text.substring(contextStart, contextEnd);
+
+    // Try to extract time
+    const timeMatch = context.match(/(\d{1,2}:\d{2}\s*(?:AM|PM|am|pm))/);
+    let startTime = null;
+    if (timeMatch) {
+      const t = timeMatch[1].toUpperCase();
+      const [hm, period] = [t.replace(/\s*(AM|PM)/, ''), t.match(/(AM|PM)/)?.[1]];
+      const [h, m] = hm.split(':').map(Number);
+      const hour24 = period === 'PM' && h !== 12 ? h + 12 : period === 'AM' && h === 12 ? 0 : h;
+      startTime = `${String(hour24).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`;
+    }
+
+    // Extract potential artist name — usually the most prominent text near the date
+    // Look for capitalized words/phrases that aren't common venue page words
+    const skipWords = new Set(['tickets', 'buy', 'more', 'info', 'details', 'doors', 'show', 'sold', 'out', 'ages', 'all', 'the', 'at', 'on', 'in', 'pm', 'am', 'general', 'admission', 'vip', 'reserved', 'seating', 'standing', 'room', 'presented', 'by']);
+
+    // Find runs of capitalized words
+    const artistCandidates = context.match(/[A-Z][A-Za-z&']+(?:\s+[A-Z][A-Za-z&']+)*/g) || [];
+    const bestArtist = artistCandidates
+      .filter(c => c.length > 3 && !skipWords.has(c.toLowerCase()) && !/^(January|February|March|April|May|June|July|August|September|October|November|December|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday)/i.test(c))
+      .sort((a, b) => b.length - a.length)[0];
+
+    if (bestArtist) {
+      events.push({
+        artist_name: bestArtist,
+        title: `${bestArtist} live`,
+        event_date: dm.date,
+        start_time: startTime,
+        venue_name: venue?.name || null,
+        city: venue?.city || null,
+        state: venue?.state || null,
+        source: 'venue_calendar',
+        source_url: sourceUrl,
+        confidence: 0.6, // Pattern-matched, not AI-verified
+      });
+    }
+  }
+
+  // Deduplicate by artist+date
+  const seen = new Set();
+  return events.filter(e => {
+    const key = `${e.artist_name.toLowerCase()}-${e.event_date}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+export default router;

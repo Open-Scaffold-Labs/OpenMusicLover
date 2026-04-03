@@ -50,235 +50,34 @@ router.get('/', async (req, res) => {
   }
 });
 
-// GET /api/events/for-you — live upcoming concerts via Ticketmaster Discovery API
-// Requires TICKETMASTER_API_KEY env var (free at developer.ticketmaster.com)
+// GET /api/events/for-you — events from OML's Catalog of Authority matching user's collection
 router.get('/for-you', async (req, res) => {
   try {
     const userId = req.user.id;
-    const TM_KEY = process.env.TICKETMASTER_API_KEY;
-
-    // If no API key configured, fall back to DB events
-    if (!TM_KEY) {
-      const result = await query(
-        `SELECT e.*,
-          v.name AS venue_name, v.city AS venue_city, v.state AS venue_state,
-          v.address AS venue_address, v.image_url AS venue_image,
-          MIN(es.price) AS min_price, MAX(es.price) AS max_price,
-          COALESCE(SUM(es.available), 0) AS total_available,
-          TRUE AS in_collection
-         FROM oml_events e
-         JOIN oml_venues v ON v.id = e.venue_id
-         LEFT JOIN oml_event_sections es ON es.event_id = e.id AND es.status = 'available'
-         WHERE e.event_date >= CURRENT_DATE
-           AND e.status = 'on_sale'
-           AND EXISTS (
-             SELECT 1 FROM oml_artists a
-             WHERE a.user_id = $1
-               AND LOWER(a.name) = LOWER(e.artist_name)
-           )
-         GROUP BY e.id, v.id
-         ORDER BY e.event_date ASC
-         LIMIT 20`,
-        [userId]
-      );
-      return res.json(result.rows);
-    }
-
-    // Get user's collection artists
-    const artistsResult = await query(
-      'SELECT name FROM oml_artists WHERE user_id = $1 ORDER BY personal_rating DESC NULLS LAST, created_at DESC',
+    const result = await query(
+      `SELECT e.*,
+        v.name AS venue_name, v.city AS venue_city, v.state AS venue_state,
+        v.address AS venue_address, v.image_url AS venue_image,
+        MIN(es.price) AS min_price, MAX(es.price) AS max_price,
+        COALESCE(SUM(es.available), 0) AS total_available,
+        TRUE AS in_collection
+       FROM oml_events e
+       LEFT JOIN oml_venues v ON v.id = e.venue_id
+       LEFT JOIN oml_event_sections es ON es.event_id = e.id AND es.status = 'available'
+       WHERE e.event_date >= CURRENT_DATE
+         AND EXISTS (
+           SELECT 1 FROM oml_artists a
+           WHERE a.user_id = $1
+             AND LOWER(a.name) = LOWER(e.artist_name)
+         )
+       GROUP BY e.id, v.id
+       ORDER BY e.event_date ASC
+       LIMIT 50`,
       [userId]
     );
-
-    if (artistsResult.rows.length === 0) {
-      return res.json([]);
-    }
-
-    const liveEvents = [];
-    let eventIdCounter = 100000;
-
-    // Query Ticketmaster Discovery API per artist — batched with concurrency limit
-    const artistNames = artistsResult.rows.map(a => a.name);
-    const batchSize = 5;
-    const seenEventIds = new Set(); // Deduplicate
-
-    for (let i = 0; i < artistNames.length; i += batchSize) {
-      const batch = artistNames.slice(i, i + batchSize);
-      const promises = batch.map(async (artistName) => {
-        try {
-          const params = new URLSearchParams({
-            apikey: TM_KEY,
-            keyword: artistName,
-            classificationName: 'music',
-            sort: 'date,asc',
-            size: '5',
-          });
-          const tmRes = await fetch(
-            `https://app.ticketmaster.com/discovery/v2/events.json?${params}`,
-            { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(8000) }
-          );
-          if (!tmRes.ok) return [];
-          const data = await tmRes.json();
-          const events = data?._embedded?.events || [];
-
-          return events.map(e => {
-            // Skip duplicates (same TM event found via different artist keywords)
-            if (seenEventIds.has(e.id)) return null;
-            seenEventIds.add(e.id);
-
-            const venue = e._embedded?.venues?.[0] || {};
-            const priceRanges = e.priceRanges || [];
-            const minPrice = priceRanges.length > 0 ? Math.min(...priceRanges.map(p => p.min)) : null;
-            const maxPrice = priceRanges.length > 0 ? Math.max(...priceRanges.map(p => p.max)) : null;
-            const eventDate = e.dates?.start?.localDate || null;
-            const startTime = e.dates?.start?.localTime || null;
-
-            // Get best image (prefer 16:9 ratio, largest)
-            const images = e.images || [];
-            const bestImage = images.find(img => img.ratio === '16_9' && img.width >= 640)
-              || images.find(img => img.ratio === '16_9')
-              || images[0];
-
-            // Attractions = artists on the bill
-            const attractions = e._embedded?.attractions || [];
-            const headliner = attractions[0]?.name || artistName;
-            const openers = attractions.slice(1).map(a => a.name).join(', ');
-
-            return {
-              id: `tm-${eventIdCounter++}`,
-              tm_id: e.id,
-              artist_name: headliner,
-              title: e.name || `${headliner} live`,
-              event_date: eventDate,
-              start_time: startTime,
-              venue_name: venue.name || 'TBA',
-              venue_city: venue.city?.name || '',
-              venue_state: venue.state?.stateCode || '',
-              venue_address: venue.address?.line1 || '',
-              min_price: minPrice,
-              max_price: maxPrice,
-              total_available: null,
-              in_collection: true,
-              is_sold_out: e.dates?.status?.code === 'offsale',
-              image_url: bestImage?.url || null,
-              opener: openers || null,
-              ticket_url: e.url,
-              source: 'ticketmaster',
-              offers: e.url ? [{ type: 'Tickets', url: e.url }] : [],
-            };
-          }).filter(Boolean);
-        } catch (err) {
-          console.error(`TM lookup failed for ${artistName}:`, err.message);
-          return [];
-        }
-      });
-
-      const results = await Promise.all(promises);
-      for (const batch of results) {
-        liveEvents.push(...batch);
-      }
-    }
-
-    // Sort by date
-    liveEvents.sort((a, b) => {
-      const da = a.event_date || '9999-12-31';
-      const db = b.event_date || '9999-12-31';
-      return da.localeCompare(db);
-    });
-
-    res.json(liveEvents);
+    res.json(result.rows);
   } catch (err) {
-    console.error('Error getting live events:', err);
-    res.status(500).json({ error: 'Internal server error' });
-  }
-});
-
-// GET /api/events/search/live — search Ticketmaster for any keyword (not just collection artists)
-router.get('/search/live', async (req, res) => {
-  try {
-    const TM_KEY = process.env.TICKETMASTER_API_KEY;
-    const { q, city, stateCode, size = 20 } = req.query;
-
-    if (!TM_KEY) {
-      return res.json([]);
-    }
-    if (!q || q.trim().length < 2) {
-      return res.status(400).json({ error: 'Search query (q) is required' });
-    }
-
-    const params = new URLSearchParams({
-      apikey: TM_KEY,
-      keyword: q.trim(),
-      classificationName: 'music',
-      sort: 'date,asc',
-      size: String(Math.min(parseInt(size), 50)),
-    });
-    if (city) params.set('city', city);
-    if (stateCode) params.set('stateCode', stateCode);
-
-    const tmRes = await fetch(
-      `https://app.ticketmaster.com/discovery/v2/events.json?${params}`,
-      { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) }
-    );
-
-    if (!tmRes.ok) {
-      const errText = await tmRes.text();
-      console.error('TM search error:', tmRes.status, errText);
-      return res.json([]);
-    }
-
-    const data = await tmRes.json();
-    const events = data?._embedded?.events || [];
-    let idCounter = 200000;
-
-    // Check which artists are in user's collection for badge
-    const userId = req.user.id;
-    const artistsResult = await query(
-      'SELECT LOWER(name) AS name FROM oml_artists WHERE user_id = $1',
-      [userId]
-    );
-    const collectionNames = new Set(artistsResult.rows.map(a => a.name));
-
-    const results = events.map(e => {
-      const venue = e._embedded?.venues?.[0] || {};
-      const priceRanges = e.priceRanges || [];
-      const minPrice = priceRanges.length > 0 ? Math.min(...priceRanges.map(p => p.min)) : null;
-      const maxPrice = priceRanges.length > 0 ? Math.max(...priceRanges.map(p => p.max)) : null;
-      const attractions = e._embedded?.attractions || [];
-      const headliner = attractions[0]?.name || q;
-      const openers = attractions.slice(1).map(a => a.name).join(', ');
-      const images = e.images || [];
-      const bestImage = images.find(img => img.ratio === '16_9' && img.width >= 640)
-        || images.find(img => img.ratio === '16_9')
-        || images[0];
-
-      return {
-        id: `tm-${idCounter++}`,
-        tm_id: e.id,
-        artist_name: headliner,
-        title: e.name || `${headliner} live`,
-        event_date: e.dates?.start?.localDate || null,
-        start_time: e.dates?.start?.localTime || null,
-        venue_name: venue.name || 'TBA',
-        venue_city: venue.city?.name || '',
-        venue_state: venue.state?.stateCode || '',
-        venue_address: venue.address?.line1 || '',
-        min_price: minPrice,
-        max_price: maxPrice,
-        total_available: null,
-        in_collection: collectionNames.has(headliner.toLowerCase()),
-        is_sold_out: e.dates?.status?.code === 'offsale',
-        image_url: bestImage?.url || null,
-        opener: openers || null,
-        ticket_url: e.url,
-        source: 'ticketmaster',
-        offers: e.url ? [{ type: 'Tickets', url: e.url }] : [],
-      };
-    });
-
-    res.json(results);
-  } catch (err) {
-    console.error('Error searching live events:', err);
+    console.error('Error getting personalized events:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

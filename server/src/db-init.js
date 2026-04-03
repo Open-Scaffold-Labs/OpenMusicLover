@@ -326,8 +326,47 @@ export async function initDb() {
         status VARCHAR(20) DEFAULT 'on_sale',
         is_sold_out BOOLEAN DEFAULT false,
         created_by INT REFERENCES oml_users(id),
+        -- Catalog of Authority provenance fields
+        source VARCHAR(50) DEFAULT 'seed',
+        source_url TEXT,
+        source_id VARCHAR(300),
+        ticket_url TEXT,
+        verified BOOLEAN DEFAULT false,
+        verified_at TIMESTAMPTZ,
+        verified_by INT REFERENCES oml_users(id),
+        last_checked TIMESTAMPTZ,
+        confidence DECIMAL(3,2) DEFAULT 1.00,
+        raw_data JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // Migration: add catalog fields to existing oml_events tables
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS source VARCHAR(50) DEFAULT 'seed'`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS source_url TEXT`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS source_id VARCHAR(300)`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS ticket_url TEXT`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS verified BOOLEAN DEFAULT false`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS verified_at TIMESTAMPTZ`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS verified_by INT`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS last_checked TIMESTAMPTZ`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS confidence DECIMAL(3,2) DEFAULT 1.00`);
+    await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS raw_data JSONB`);
+
+    // ─── Event Sources: track where we discover events ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_event_sources (
+        id SERIAL PRIMARY KEY,
+        name VARCHAR(200) NOT NULL,
+        source_type VARCHAR(50) NOT NULL,
+        url TEXT,
+        venue_id INT REFERENCES oml_venues(id) ON DELETE SET NULL,
+        scrape_config JSONB DEFAULT '{}',
+        last_scraped TIMESTAMPTZ,
+        events_found INT DEFAULT 0,
+        is_active BOOLEAN DEFAULT true,
+        created_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
 
