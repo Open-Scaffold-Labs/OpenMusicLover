@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, MapPin, Calendar, Users, Pencil, Trash2 } from 'lucide-react';
+import { Plus, MapPin, Calendar, Users, Pencil, Trash2, Music, MapIcon } from 'lucide-react';
 import { get, post, put, del } from '../utils/api';
 import { formatDate, getRatingStars } from '../utils/formatters';
 import Modal from '../components/Modal';
@@ -132,6 +132,52 @@ function Concerts() {
   const upcomingConcerts = concerts.filter((c) => new Date(c.concertDate || c.concert_date) > new Date());
   const pastConcerts = concerts.filter((c) => new Date(c.concertDate || c.concert_date) <= new Date());
 
+  const computeStats = () => {
+    const uniqueVenues = new Set(pastConcerts.map((c) => c.venue)).size;
+    const uniqueCities = new Set(pastConcerts.map((c) => c.city)).size;
+    const avgRating = pastConcerts.length > 0
+      ? (pastConcerts.reduce((sum, c) => sum + (c.rating || 0), 0) / pastConcerts.length).toFixed(1)
+      : 0;
+
+    return {
+      total: pastConcerts.length,
+      venues: uniqueVenues,
+      cities: uniqueCities,
+      avgRating,
+    };
+  };
+
+  const computeConcertBuddies = () => {
+    const buddyMap = {};
+    pastConcerts.forEach((concert) => {
+      if (concert.companions && Array.isArray(concert.companions)) {
+        concert.companions.forEach((companion) => {
+          const trimmed = companion.trim();
+          buddyMap[trimmed] = (buddyMap[trimmed] || 0) + 1;
+        });
+      }
+    });
+
+    return Object.entries(buddyMap)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 5);
+  };
+
+  const computeConcertHeatmap = () => {
+    const heatmap = {};
+    pastConcerts.forEach((concert) => {
+      const date = new Date(concert.concertDate || concert.concert_date);
+      const yearMonth = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      heatmap[yearMonth] = (heatmap[yearMonth] || 0) + 1;
+    });
+    return heatmap;
+  };
+
+  const stats = computeStats();
+  const buddies = computeConcertBuddies();
+  const heatmap = computeConcertHeatmap();
+
   const ConcertCard = ({ concert, upcoming = false }) => {
     const artist = artists.find((a) => a.id === (concert.artistId || concert.artist_id));
 
@@ -227,6 +273,70 @@ function Concerts() {
         <div className="text-center py-12 text-gray-400">Loading concerts...</div>
       ) : (
         <>
+          {/* Concert Stats */}
+          {pastConcerts.length > 0 && (
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
+                <div className="text-accent text-2xl font-bold">{stats.total}</div>
+                <p className="text-gray-400 text-sm mt-1">Total Concerts</p>
+              </div>
+              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
+                <div className="text-accent text-2xl font-bold">{stats.venues}</div>
+                <p className="text-gray-400 text-sm mt-1">Unique Venues</p>
+              </div>
+              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
+                <div className="text-accent text-2xl font-bold">{stats.cities}</div>
+                <p className="text-gray-400 text-sm mt-1">Unique Cities</p>
+              </div>
+              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
+                <div className="text-accent text-2xl font-bold">{stats.avgRating}</div>
+                <p className="text-gray-400 text-sm mt-1">Average Rating</p>
+              </div>
+            </div>
+          )}
+
+          {/* Concert Heatmap */}
+          {pastConcerts.length > 0 && Object.keys(heatmap).length > 0 && (
+            <div className="bg-white/5 border border-white/10 rounded-lg p-4">
+              <h3 className="text-white font-semibold mb-3">Concert Activity</h3>
+              <div className="flex flex-wrap gap-2">
+                {Object.entries(heatmap)
+                  .sort((a, b) => a[0].localeCompare(b[0]))
+                  .map(([yearMonth, count]) => {
+                    const intensity = Math.min(count / 5, 1);
+                    const bgColor = `rgba(59, 130, 246, ${0.1 + intensity * 0.5})`;
+                    return (
+                      <div
+                        key={yearMonth}
+                        className="px-2 py-1 rounded text-xs text-gray-300 border border-accent/30"
+                        style={{ backgroundColor: bgColor }}
+                        title={`${count} concert${count !== 1 ? 's' : ''} in ${yearMonth}`}
+                      >
+                        {yearMonth}
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
+
+          {/* Concert Buddies */}
+          {buddies.length > 0 && (
+            <div className="bg-white/5 border border-white/10 rounded-lg p-4">
+              <h3 className="text-white font-semibold mb-3">Concert Buddies</h3>
+              <div className="space-y-2">
+                {buddies.map((buddy) => (
+                  <div key={buddy.name} className="flex items-center justify-between text-sm">
+                    <span className="text-gray-300">{buddy.name}</span>
+                    <span className="bg-accent/20 text-accent px-2 py-1 rounded text-xs font-medium">
+                      {buddy.count} show{buddy.count !== 1 ? 's' : ''}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* Upcoming Concerts */}
           {upcomingConcerts.length > 0 && (
             <div>

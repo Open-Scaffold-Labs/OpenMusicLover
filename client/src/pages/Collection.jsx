@@ -19,6 +19,7 @@ function Collection({ onSelectArtist }) {
   const [albumTracks, setAlbumTracks] = useState({});
   const [showTrackModal, setShowTrackModal] = useState(null);
   const [importAllProgress, setImportAllProgress] = useState(null); // { current, total, currentAlbum }
+  const [showRecentOnly, setShowRecentOnly] = useState(false); // Filter for recently added
   const [formData, setFormData] = useState({
     name: '',
     genre: '',
@@ -176,9 +177,43 @@ function Collection({ onSelectArtist }) {
     setTimeout(() => setImportAllProgress(null), 3000);
   };
 
-  const filteredArtists = artists.filter((a) =>
-    a.name.toLowerCase().includes(searchQuery.toLowerCase())
-  );
+  // Calculate collection stats
+  const calculateStats = () => {
+    const genres = artists.map(a => a.genre).filter(g => g);
+    const genreCount = {};
+    genres.forEach(g => { genreCount[g] = (genreCount[g] || 0) + 1; });
+    const topGenre = Object.keys(genreCount).reduce((a, b) => genreCount[a] > genreCount[b] ? a : b, null);
+
+    const discoveryYears = artists.map(a => a.discoveryYear).filter(y => y);
+    const earliestYear = discoveryYears.length > 0 ? Math.min(...discoveryYears) : null;
+    const latestYear = discoveryYears.length > 0 ? Math.max(...discoveryYears) : null;
+
+    return {
+      totalArtists: artists.length,
+      totalAlbums: albums.length,
+      topGenre,
+      earliestYear,
+      latestYear,
+    };
+  };
+
+  // Filter artists for "Recently Added" (last 30 days)
+  const getRecentlyAddedArtists = () => {
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+    return artists.filter(a => a.createdAt && new Date(a.createdAt) >= thirtyDaysAgo);
+  };
+
+  const filteredArtists = artists.filter((a) => {
+    const matchesSearch = a.name.toLowerCase().includes(searchQuery.toLowerCase());
+    if (showRecentOnly) {
+      const thirtyDaysAgo = new Date();
+      thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+      const isRecent = a.createdAt && new Date(a.createdAt) >= thirtyDaysAgo;
+      return matchesSearch && isRecent;
+    }
+    return matchesSearch;
+  });
 
   const filteredAlbums = albums.filter((a) =>
     a.title.toLowerCase().includes(searchQuery.toLowerCase())
@@ -192,6 +227,9 @@ function Collection({ onSelectArtist }) {
     }
     return a.title.localeCompare(b.title);
   });
+
+  const stats = calculateStats();
+  const recentlyAdded = getRecentlyAddedArtists();
 
   return (
     <div className="p-6 space-y-6">
@@ -215,6 +253,32 @@ function Collection({ onSelectArtist }) {
           Add {tab === 'artists' ? 'Artist' : 'Album'}
         </button>
       </div>
+
+      {/* Collection Stats */}
+      {!loading && (
+        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+          <div className="bg-white/5 border border-white/10 rounded-lg p-3">
+            <p className="text-xs text-gray-400 uppercase">Artists</p>
+            <p className="text-2xl font-bold text-white">{stats.totalArtists}</p>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-lg p-3">
+            <p className="text-xs text-gray-400 uppercase">Albums</p>
+            <p className="text-2xl font-bold text-white">{stats.totalAlbums}</p>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-lg p-3">
+            <p className="text-xs text-gray-400 uppercase">Top Genre</p>
+            <p className="text-lg font-bold text-accent truncate">{stats.topGenre || '—'}</p>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-lg p-3">
+            <p className="text-xs text-gray-400 uppercase">Earliest</p>
+            <p className="text-2xl font-bold text-white">{stats.earliestYear || '—'}</p>
+          </div>
+          <div className="bg-white/5 border border-white/10 rounded-lg p-3">
+            <p className="text-xs text-gray-400 uppercase">Latest</p>
+            <p className="text-2xl font-bold text-white">{stats.latestYear || '—'}</p>
+          </div>
+        </div>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-2 border-b border-white/10">
@@ -241,8 +305,8 @@ function Collection({ onSelectArtist }) {
       </div>
 
       {/* Controls */}
-      <div className="flex gap-4 items-center">
-        <div className="flex-1 relative">
+      <div className="flex gap-4 items-center flex-wrap">
+        <div className="flex-1 relative min-w-[250px]">
           <Search className="absolute left-3 top-3 w-5 h-5 text-gray-500" />
           <input
             type="text"
@@ -252,6 +316,20 @@ function Collection({ onSelectArtist }) {
             className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-accent transition-colors"
           />
         </div>
+
+        {/* Recently Added Filter (Artists only) */}
+        {tab === 'artists' && (
+          <button
+            onClick={() => setShowRecentOnly(!showRecentOnly)}
+            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap ${
+              showRecentOnly
+                ? 'bg-accent text-white'
+                : 'bg-white/5 border border-white/10 text-gray-300 hover:bg-white/10'
+            }`}
+          >
+            Recently Added ({recentlyAdded.length})
+          </button>
+        )}
 
         {tab === 'albums' && (
           <div className="flex gap-2 items-center">
@@ -324,47 +402,77 @@ function Collection({ onSelectArtist }) {
       {loading ? (
         <div className="text-center py-12 text-gray-400">Loading...</div>
       ) : tab === 'artists' ? (
-        <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-3'}>
-          {filteredArtists.map((artist) => (
-            <div
-              key={artist.id}
-              onClick={() => onSelectArtist('artistDetail', artist.id)}
-              className="bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors cursor-pointer"
-            >
-              {viewMode === 'grid' ? (
-                <>
-                  <CoverImage
-                    src={artist.imageUrl}
-                    alt={artist.name}
-                    variant="artist"
-                    fallbackLabel={artist.name}
-                    className="w-full h-40"
-                  />
-                  <div className="p-4">
-                    <h3 className="font-semibold text-white mb-1">{artist.name}</h3>
-                    <p className="text-sm text-gray-400 mb-2">{artist.genre}</p>
-                    <div className="flex gap-2">
-                      <span className="text-xs bg-accent/20 text-accent px-2 py-1 rounded">
-                        Discovered {artist.discoveryYear}
-                      </span>
-                    </div>
-                  </div>
-                </>
-              ) : (
-                <div className="p-4 flex items-center justify-between">
-                  <div>
-                    <h3 className="font-semibold text-white">{artist.name}</h3>
-                    <p className="text-sm text-gray-400">{artist.genre}</p>
-                  </div>
-                  <span className="text-sm text-gray-500">{artist.discoveryYear}</span>
-                </div>
+        <>
+          {filteredArtists.length === 0 ? (
+            <div className="text-center py-12">
+              <Music className="w-12 h-12 mx-auto mb-4 text-gray-600" />
+              <p className="text-gray-400 mb-2">No artists match your search</p>
+              {showRecentOnly && (
+                <button
+                  onClick={() => setShowRecentOnly(false)}
+                  className="text-sm text-accent hover:text-accent-dark transition-colors mt-2"
+                >
+                  Clear filters
+                </button>
               )}
             </div>
-          ))}
-        </div>
+          ) : (
+            <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-3'}>
+              {filteredArtists.map((artist) => (
+                <div
+                  key={artist.id}
+                  onClick={() => onSelectArtist('artistDetail', artist.id)}
+                  className="bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors cursor-pointer"
+                >
+                  {viewMode === 'grid' ? (
+                    <>
+                      <CoverImage
+                        src={artist.imageUrl}
+                        alt={artist.name}
+                        variant="artist"
+                        fallbackLabel={artist.name}
+                        className="w-full h-40"
+                      />
+                      <div className="p-4">
+                        <h3 className="font-semibold text-white mb-1">{artist.name}</h3>
+                        <p className="text-sm text-gray-400 mb-2">{artist.genre}</p>
+                        <div className="flex gap-2 flex-wrap">
+                          {artist.discoveryYear && (
+                            <span className="text-xs bg-accent/20 text-accent px-2 py-1 rounded">
+                              Discovered {artist.discoveryYear}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="p-4 flex items-center justify-between gap-3">
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-white">{artist.name}</h3>
+                        <p className="text-sm text-gray-400">{artist.genre}</p>
+                      </div>
+                      {artist.discoveryYear && (
+                        <span className="text-xs bg-accent/20 text-accent px-2 py-1 rounded whitespace-nowrap">
+                          Discovered {artist.discoveryYear}
+                        </span>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       ) : (
-        <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-3'}>
-          {sortedAlbums.map((album) => {
+        <>
+          {filteredAlbums.length === 0 ? (
+            <div className="text-center py-12">
+              <Music className="w-12 h-12 mx-auto mb-4 text-gray-600" />
+              <p className="text-gray-400">No albums match your search</p>
+            </div>
+          ) : (
+            <div className={viewMode === 'grid' ? 'grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4' : 'space-y-3'}>
+              {sortedAlbums.map((album) => {
             const artist = artists.find((a) => a.id === album.artistId);
             const isFlipped = flippedAlbums[album.id];
             const tracks = albumTracks[album.id] || [];
@@ -556,9 +664,11 @@ function Collection({ onSelectArtist }) {
                   </div>
                 )}
               </div>
-            );
-          })}
-        </div>
+              );
+            })}
+            </div>
+          )}
+        </>
       )}
 
       {/* Modal */}

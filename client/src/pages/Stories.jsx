@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, Bookmark, Pencil, Trash2 } from 'lucide-react';
+import { Plus, Search, Bookmark, Pencil, Trash2, Lock } from 'lucide-react';
 import { get, post, put, del } from '../utils/api';
 import { formatDate, getCategoryColor, getCategoryIcon } from '../utils/formatters';
 import Modal from '../components/Modal';
@@ -80,6 +80,24 @@ function Stories() {
     setFilteredStories(filtered);
   };
 
+  const getStoriesFromThisDay = () => {
+    const today = new Date();
+    const monthDay = `${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+
+    const thisDay = stories.filter((s) => {
+      const storyDate = new Date(s.createdAt);
+      const storyMonthDay = `${String(storyDate.getMonth() + 1).padStart(2, '0')}-${String(storyDate.getDate()).padStart(2, '0')}`;
+      return storyMonthDay === monthDay && storyDate.getFullYear() < today.getFullYear();
+    });
+
+    return thisDay;
+  };
+
+  const calculateWordCount = (content) => {
+    if (!content) return 0;
+    return content.trim().split(/\s+/).length;
+  };
+
   const resetForm = () => {
     setFormData({
       title: '',
@@ -152,7 +170,9 @@ function Stories() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-4xl font-bold text-white">Your Stories</h1>
-          <p className="text-gray-400 mt-1">{filteredStories.length} stories</p>
+          <p className="text-gray-400 mt-1">
+            {stories.length === 0 ? '0 stories' : `${filteredStories.length} of ${stories.length} stories`}
+          </p>
         </div>
         <button
           onClick={() => {
@@ -198,13 +218,32 @@ function Stories() {
         </div>
       </div>
 
+      {/* "On This Day" Section */}
+      {!loading && filteredStories.length > 0 && selectedCategory === 'all' && searchQuery === '' && getStoriesFromThisDay().length > 0 && (
+        <div className="bg-accent/10 border border-accent/30 rounded-lg p-4">
+          <p className="text-accent font-medium mb-3">On This Day</p>
+          <div className="space-y-2">
+            {getStoriesFromThisDay().map((story) => {
+              const yearsAgo = new Date().getFullYear() - new Date(story.createdAt).getFullYear();
+              return (
+                <div key={story.id} className="text-gray-300 text-sm">
+                  <span className="text-accent font-medium">{yearsAgo} year{yearsAgo !== 1 ? 's' : ''} ago</span>, you wrote: <em>{story.title}</em>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       {/* Stories List */}
       {loading ? (
         <div className="text-center py-12 text-gray-400">Loading...</div>
       ) : filteredStories.length === 0 ? (
         <div className="text-center py-12">
           <Bookmark className="w-12 h-12 mx-auto mb-3 text-gray-600" />
-          <p className="text-gray-400">No stories found. Create your first one!</p>
+          <p className="text-gray-400">
+            {searchQuery || selectedCategory !== 'all' ? 'No stories match your search. Try adjusting your filters.' : 'No stories found. Create your first one!'}
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -229,9 +268,10 @@ function Stories() {
                           {story.category}
                         </span>
                         {story.isPrivate && (
-                          <span className="text-xs px-2 py-1 rounded bg-gray-600/20 text-gray-300 font-medium">
-                            Private
-                          </span>
+                          <div className="flex items-center gap-1 text-xs px-2 py-1 rounded bg-gray-600/20 text-gray-300 font-medium group relative" title="This story is private and not shared with others">
+                            <Lock className="w-3 h-3" />
+                            <span>Private</span>
+                          </div>
                         )}
                       </div>
                       <h3 className="font-semibold text-white text-lg">{story.title}</h3>
@@ -289,6 +329,11 @@ function Stories() {
                 {/* Expanded Content */}
                 {isExpanded && (
                   <div className="mt-4 pt-4 border-t border-white/10">
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-xs text-gray-500">
+                        {calculateWordCount(story.content)} words
+                      </span>
+                    </div>
                     <div className="text-gray-300 whitespace-pre-wrap">{story.content}</div>
                   </div>
                 )}
