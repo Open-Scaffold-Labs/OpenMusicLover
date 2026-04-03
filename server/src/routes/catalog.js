@@ -264,6 +264,16 @@ router.post('/ingest', async (req, res) => {
             );
           }
 
+          // Auto-fetch image if none was provided
+          if (!image_url && artist_name) {
+            fetchArtistImage(artist_name).then(autoImg => {
+              if (autoImg) {
+                query('UPDATE oml_events SET image_url = $1 WHERE id = $2 AND image_url IS NULL',
+                  [autoImg, newEvent.rows[0].id]).catch(() => {});
+              }
+            }).catch(() => {});
+          }
+
           results.ingested++;
         }
       } catch (evtErr) {
@@ -274,6 +284,105 @@ router.post('/ingest', async (req, res) => {
     res.json(results);
   } catch (err) {
     console.error('Error ingesting events:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ─── Helper: fetch artist image from iTunes Search API ───
+async function fetchArtistImage(artistName) {
+  try {
+    const searchUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(artistName)}&entity=musicArtist&limit=1`;
+    const res = await fetch(searchUrl, {
+      headers: { 'User-Agent': 'OML-Catalog/1.0' },
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!res.ok) return null;
+    const data = await res.json();
+    if (data.results && data.results.length > 0) {
+      // iTunes returns artworkUrl100 — scale up to 600x600
+      const art = data.results[0];
+      // Verify the name is a reasonable match (fuzzy)
+      const itunesName = (art.artistName || '').toLowerCase();
+      const searchName = artistName.toLowerCase();
+      if (!itunesName.includes(searchName.split(' ')[0]) && !searchName.includes(itunesName.split(' ')[0])) {
+        return null; // Bad match — skip
+      }
+      // Use the artist's artwork or fall back to a top album search
+      if (art.artistLinkUrl) {
+        // Search for a top album to get a high-quality image
+        const albumUrl = `https://itunes.apple.com/search?term=${encodeURIComponent(artistName)}&entity=album&limit=1`;
+        const albumRes = await fetch(albumUrl, {
+          headers: { 'User-Agent': 'OML-Catalog/1.0' },
+          signal: AbortSignal.timeout(8000),
+        });
+        if (albumRes.ok) {
+          const albumData = await albumRes.json();
+          if (albumData.results && albumData.results.length > 0) {
+            const artwork = albumData.results[0].artworkUrl100;
+            if (artwork) {
+              return artwork.replace('100x100bb', '600x600bb');
+            }
+          }
+        }
+      }
+    }
+    return null;
+  } catch (err) {
+    console.warn(`Failed to fetch image for ${artistName}:`, err.message);
+    return null;
+  }
+}
+
+// ─── POST /api/catalog/backfill-images — Fetch images for events missing them ───
+router.post('/backfill-images', async (req, res) => {
+  try {
+    // Get distinct artist names where events have no image
+    const orphans = await query(`
+      SELECT DISTINCT artist_name
+      FROM oml_events
+      WHERE image_url IS NULL
+        AND artist_name IS NOT NULL
+        AND LENGTH(TRIM(artist_name)) > 2
+        AND artist_name !~ '^(Buy|Get|PM |Fri |Sat |Sun |Mon |Tue |Wed |Thu |New |Our |Venues|Seating|First Name|ABOUT)'
+      ORDER BY artist_name
+    `);
+
+    if (orphans.rows.length === 0) {
+      return res.json({ message: 'All events already have images', updated: 0 });
+    }
+
+    let updated = 0;
+    const results = [];
+
+    for (const row of orphans.rows) {
+      const artistName = row.artist_name;
+      const imageUrl = await fetchArtistImage(artistName);
+
+      if (imageUrl) {
+        const upd = await query(
+          `UPDATE oml_events SET image_url = $1, updated_at = NOW()
+           WHERE artist_name = $2 AND image_url IS NULL`,
+          [imageUrl, artistName]
+        );
+        updated += upd.rowCount;
+        results.push({ artist: artistName, image: imageUrl, events_updated: upd.rowCount });
+      } else {
+        results.push({ artist: artistName, image: null, events_updated: 0 });
+      }
+
+      // Rate limit: small delay between iTunes API calls
+      await new Promise(r => setTimeout(r, 300));
+    }
+
+    res.json({
+      message: `Updated images for ${updated} events`,
+      artists_searched: orphans.rows.length,
+      artists_found: results.filter(r => r.image).length,
+      events_updated: updated,
+      details: results,
+    });
+  } catch (err) {
+    console.error('Error backfilling images:', err);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

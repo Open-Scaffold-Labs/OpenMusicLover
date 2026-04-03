@@ -240,36 +240,32 @@ function Tickets() {
 
   // Event helpers
   const handleSelectEvent = async (evt) => {
-    // Catalog events without internal sections → detail view with external ticket links
-    if (evt.ticket_url || evt.source === 'community' || evt.source === 'venue_calendar' || evt.source === 'ai_discovery') {
-      setSelectedEvent({
-        ...evt,
-        sections: evt.sections || [],
-      });
-      setSelectedSection(null);
-      setCheckoutStep(null);
-      setTicketQty(2);
-      setLastOrder(null);
-      setWaitlistStatus(null);
-      return;
-    }
-    // DB events → load full event detail with sections
+    // Always fetch full event detail with sections from the API
     try {
       const res = await get(`/events/${evt.id}`);
       const detail = res.data || res;
-      setSelectedEvent(detail);
+      // Merge list-level fields (ticket_url, source, etc.) with full detail
+      const merged = { ...evt, ...detail, sections: detail.sections || [] };
+      setSelectedEvent(merged);
       setSelectedSection(null);
       setCheckoutStep(null);
       setTicketQty(2);
       setLastOrder(null);
       setWaitlistStatus(null);
       // Check if sold out → load waitlist status
-      const totalAvail = (detail.sections || []).reduce((sum, s) => sum + (parseInt(s.available) || 0), 0);
-      if (totalAvail === 0 || detail.is_sold_out) {
+      const totalAvail = (merged.sections || []).reduce((sum, s) => sum + (parseInt(s.available) || 0), 0);
+      if (totalAvail === 0 || merged.is_sold_out) {
         checkWaitlistStatus(evt.id);
       }
     } catch (err) {
       console.error('Error loading event detail:', err);
+      // Fallback: use list data if API call fails
+      setSelectedEvent({ ...evt, sections: evt.sections || [] });
+      setSelectedSection(null);
+      setCheckoutStep(null);
+      setTicketQty(2);
+      setLastOrder(null);
+      setWaitlistStatus(null);
     }
   };
 
