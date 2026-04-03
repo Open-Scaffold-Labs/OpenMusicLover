@@ -20,31 +20,54 @@ async function fetchArtistImage(artistName) {
   }
 }
 
-// Helper: fetch genre info from iTunes (searches for artist entity)
+// Helper: fetch genre info from iTunes (gathers from artist + albums for rich tags)
 async function fetchArtistGenre(artistName) {
   try {
     const encoded = encodeURIComponent(artistName);
-    // Search for the artist entity to get primaryGenreName
-    const res = await fetch(`https://itunes.apple.com/search?term=${encoded}&entity=musicArtist&limit=1`);
-    if (!res.ok) return { genre: null, tags: [] };
-    const data = await res.json();
-    if (data.results && data.results.length > 0) {
-      const genre = data.results[0].primaryGenreName || null;
-      return { genre, tags: genre ? [genre.toLowerCase()] : [] };
-    }
-    // Fallback: try album results for genre
-    const albumRes = await fetch(`https://itunes.apple.com/search?term=${encoded}&entity=album&limit=5`);
-    if (!albumRes.ok) return { genre: null, tags: [] };
-    const albumData = await albumRes.json();
-    if (albumData.results && albumData.results.length > 0) {
-      const genres = new Set();
-      for (const album of albumData.results) {
-        if (album.primaryGenreName) genres.add(album.primaryGenreName);
+    const genres = new Set();
+    let primaryGenre = null;
+
+    // 1. Get artist primary genre
+    try {
+      const res = await fetch(`https://itunes.apple.com/search?term=${encoded}&entity=musicArtist&limit=1`);
+      if (res.ok) {
+        const data = await res.json();
+        if (data.results?.[0]?.primaryGenreName) {
+          primaryGenre = data.results[0].primaryGenreName;
+          genres.add(primaryGenre.toLowerCase());
+        }
       }
-      const genreArr = Array.from(genres);
-      return { genre: genreArr[0] || null, tags: genreArr.map(g => g.toLowerCase()) };
-    }
-    return { genre: null, tags: [] };
+    } catch (e) { /* continue */ }
+
+    // 2. Gather genre tags from albums (up to 10 for diversity)
+    try {
+      const albumRes = await fetch(`https://itunes.apple.com/search?term=${encoded}&entity=album&limit=10`);
+      if (albumRes.ok) {
+        const albumData = await albumRes.json();
+        for (const album of (albumData.results || [])) {
+          if (album.primaryGenreName) {
+            genres.add(album.primaryGenreName.toLowerCase());
+            if (!primaryGenre) primaryGenre = album.primaryGenreName;
+          }
+        }
+      }
+    } catch (e) { /* continue */ }
+
+    // 3. Also gather from songs for even more tags
+    try {
+      const songRes = await fetch(`https://itunes.apple.com/search?term=${encoded}&entity=song&limit=10`);
+      if (songRes.ok) {
+        const songData = await songRes.json();
+        for (const song of (songData.results || [])) {
+          if (song.primaryGenreName) {
+            genres.add(song.primaryGenreName.toLowerCase());
+          }
+        }
+      }
+    } catch (e) { /* continue */ }
+
+    const tags = Array.from(genres);
+    return { genre: primaryGenre, tags };
   } catch (error) {
     console.error('Error fetching iTunes genre:', error);
     return { genre: null, tags: [] };
@@ -238,9 +261,10 @@ router.post('/enrich-genres', async (req, res) => {
   try {
     const { limit = 50 } = req.body;
 
+    const { force } = req.body;
     const result = await query(`
       SELECT id, name FROM oml_catalog_artists
-      WHERE primary_genre IS NULL OR genre_tags = '[]'::jsonb
+      ${force ? '' : "WHERE primary_genre IS NULL OR genre_tags = '[]'::jsonb OR jsonb_array_length(genre_tags) < 2"}
       ORDER BY name ASC
       LIMIT $1
     `, [limit]);
