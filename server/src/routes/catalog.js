@@ -611,9 +611,38 @@ function extractEventsFromText(text, venue, sourceUrl) {
       })[0];
 
     if (bestArtist) {
+      // Post-process: strip trailing day names, truncate concatenated lineups
+      let cleanName = bestArtist
+        .replace(/\s+(Monday|Tuesday|Wednesday|Thursday|Friday|Saturday|Sunday|Mon|Tue|Wed|Thu|Fri|Sat|Sun)$/i, '')
+        .replace(/\s+(Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s*$/i, '')
+        .replace(/\s+Termin(al)?$/i, '')
+        .trim();
+
+      // Skip if artist name matches the venue name
+      if (venue?.name && cleanName.toLowerCase() === venue.name.toLowerCase()) {
+        continue;
+      }
+
+      // If name is too long (>50 chars), it's likely a concatenated lineup — take first artist
+      if (cleanName.length > 50) {
+        // Try to split on common delimiters
+        const splits = cleanName.split(/\s+(?:with|and|&|feat\.?|ft\.?|w\/|,)\s+/i);
+        if (splits.length > 1) {
+          cleanName = splits[0].trim();
+        } else {
+          // Take first 3-4 words as the headliner
+          const words = cleanName.split(/\s+/);
+          cleanName = words.slice(0, 4).join(' ');
+        }
+      }
+
+      // Skip generic/noisy extractions
+      if (cleanName.length <= 3) continue;
+      if (/^(over on|info|newsletter|seating|full live|constellation|presents)/i.test(cleanName)) continue;
+
       events.push({
-        artist_name: bestArtist,
-        title: `${bestArtist} live`,
+        artist_name: cleanName,
+        title: `${cleanName} live`,
         event_date: dm.date,
         start_time: startTime,
         venue_name: venue?.name || null,
