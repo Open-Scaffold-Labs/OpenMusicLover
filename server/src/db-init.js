@@ -462,8 +462,32 @@ export async function initDb() {
         preferences JSONB DEFAULT '{"compactView":false,"showAlbumArt":true,"connectionRequests":true,"sharedStories":true}',
         wizard_complete BOOLEAN DEFAULT false,
         wizard_data JSONB DEFAULT '{}',
+        spotify_tokens JSONB,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Feed Reactions: likes/cheers on activity items ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_feed_reactions (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        activity_id INT REFERENCES oml_activity(id) ON DELETE CASCADE,
+        reaction_type VARCHAR(20) DEFAULT 'like',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(user_id, activity_id)
+      )
+    `);
+
+    // ─── Feed Comments: comments on activity items ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_feed_comments (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        activity_id INT REFERENCES oml_activity(id) ON DELETE CASCADE,
+        content TEXT NOT NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW()
       )
     `);
 
@@ -484,6 +508,10 @@ export async function initDb() {
     // ─── Migrations: add columns that may be missing on existing DBs ───
     await query(`
       ALTER TABLE oml_artifacts ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW()
+    `).catch(() => {});
+
+    await query(`
+      ALTER TABLE oml_user_settings ADD COLUMN IF NOT EXISTS spotify_tokens JSONB
     `).catch(() => {});
 
     await query(`

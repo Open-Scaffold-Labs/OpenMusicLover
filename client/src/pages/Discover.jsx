@@ -34,9 +34,9 @@ const MCP_CONNECTORS = [
   {
     id: 'spotify',
     name: 'Spotify',
-    description: 'Sync your playlists, saved albums, and listening stats from Spotify.',
-    status: 'coming_soon',
-    capabilities: ['Playlist Sync', 'Saved Albums', 'Top Artists', 'Audio Features'],
+    description: 'Connect your Spotify account to import top artists, saved albums, and listening history.',
+    status: 'available',
+    capabilities: ['Top Artists Import', 'Saved Albums', 'Recently Played', 'Playlist Sync'],
     icon: '\u{1F7E2}',
     color: '#1DB954',
   },
@@ -52,9 +52,9 @@ const MCP_CONNECTORS = [
   {
     id: 'bandsintown',
     name: 'Bandsintown',
-    description: 'Live music alerts based on your collection artists. Never miss a show.',
-    status: 'coming_soon',
-    capabilities: ['Tour Tracking', 'RSVP Events', 'Local Shows', 'Artist Alerts'],
+    description: 'Live concert alerts based on artists in your collection. Check your Feed for upcoming shows.',
+    status: 'connected',
+    capabilities: ['Tour Tracking', 'Upcoming Shows', 'Local Concerts', 'Artist Alerts'],
     icon: '\u{1F3AA}',
     color: '#00CEC8',
   },
@@ -118,6 +118,13 @@ function Discover({ onNavigate }) {
   const [itunesQuery, setItunesQuery] = useState('');
   const [itunesResults, setItunesResults] = useState([]);
   const [itunesSearching, setItunesSearching] = useState(false);
+
+  // Spotify state
+  const [spotifyStatus, setSpotifyStatus] = useState({ connected: false, configured: false });
+  const [spotifyTopArtists, setSpotifyTopArtists] = useState([]);
+  const [spotifyLoading, setSpotifyLoading] = useState(false);
+  const [spotifyImporting, setSpotifyImporting] = useState(false);
+  const [spotifyImportResult, setSpotifyImportResult] = useState(null);
 
   const searchMusicBrainz = useCallback(async () => {
     if (!mbQuery.trim()) return;
@@ -186,6 +193,55 @@ function Discover({ onNavigate }) {
       setItunesSearching(false);
     }
   }, [itunesQuery]);
+
+  // Spotify handlers
+  const checkSpotifyStatus = useCallback(async () => {
+    try {
+      const res = await get('/spotify/status');
+      setSpotifyStatus(res.data || res);
+    } catch (e) {
+      setSpotifyStatus({ connected: false, configured: false });
+    }
+  }, []);
+
+  const connectSpotify = async () => {
+    try {
+      const res = await get('/spotify/auth-url');
+      const data = res.data || res;
+      if (data.url) {
+        window.open(data.url, '_blank');
+      }
+    } catch (e) {
+      console.error('Failed to get Spotify auth URL:', e);
+    }
+  };
+
+  const loadSpotifyTopArtists = async () => {
+    setSpotifyLoading(true);
+    try {
+      const res = await get('/spotify/top-artists?time_range=long_term&limit=30');
+      setSpotifyTopArtists(Array.isArray(res) ? res : res.data || []);
+    } catch (e) {
+      console.error('Failed to load Spotify top artists:', e);
+    } finally {
+      setSpotifyLoading(false);
+    }
+  };
+
+  const importSpotifyArtists = async () => {
+    setSpotifyImporting(true);
+    try {
+      const res = await post('/spotify/import-top-artists', { time_range: 'long_term' });
+      setSpotifyImportResult(res.data || res);
+    } catch (e) {
+      console.error('Failed to import Spotify artists:', e);
+    } finally {
+      setSpotifyImporting(false);
+    }
+  };
+
+  // Check Spotify status on mount
+  useState(() => { checkSpotifyStatus(); });
 
   const filteredSources = useMemo(() => {
     return EDITORIAL_SOURCES.filter((source) => {
@@ -524,10 +580,45 @@ function Discover({ onNavigate }) {
                   </a>
                 )}
 
-                {['spotify', 'songkick', 'bandsintown'].includes(connector.id) && (
-                  <div className="w-full py-2 bg-white/5 text-gray-500 text-sm rounded-lg text-center cursor-not-allowed">
-                    Coming in Phase 2
-                  </div>
+                {connector.id === 'spotify' && (
+                  spotifyStatus.connected ? (
+                    <button
+                      onClick={importSpotifyArtists}
+                      disabled={spotifyImporting}
+                      className="w-full py-2 bg-green-500/20 border border-green-500/30 hover:bg-green-500/30 text-green-400 text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      {spotifyImporting ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle className="w-4 h-4" />}
+                      {spotifyImporting ? 'Importing...' : spotifyImportResult ? `Imported ${spotifyImportResult.imported} artists` : 'Import Top Artists'}
+                    </button>
+                  ) : spotifyStatus.configured ? (
+                    <button
+                      onClick={connectSpotify}
+                      className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      Connect Spotify
+                    </button>
+                  ) : (
+                    <div className="w-full py-2 bg-white/5 text-gray-500 text-sm rounded-lg text-center">
+                      Requires Spotify API credentials
+                    </div>
+                  )
+                )}
+
+                {['songkick', 'bandsintown'].includes(connector.id) && (
+                  connector.id === 'bandsintown' ? (
+                    <a
+                      href="https://www.bandsintown.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      <ExternalLink className="w-4 h-4" /> Browse Shows
+                    </a>
+                  ) : (
+                    <div className="w-full py-2 bg-white/5 text-gray-500 text-sm rounded-lg text-center cursor-not-allowed">
+                      Requires partnership license
+                    </div>
+                  )
                 )}
               </div>
             ))}

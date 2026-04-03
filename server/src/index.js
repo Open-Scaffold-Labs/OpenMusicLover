@@ -30,6 +30,8 @@ import venuesRouter from './routes/venues.js';
 import promotersRouter from './routes/promoters.js';
 import agentsRouter from './routes/agents.js';
 import settingsRouter from './routes/settings.js';
+import spotifyRouter from './routes/spotify.js';
+import feedRouter from './routes/feed.js';
 import { seedVenuesAndEvents } from './seeds/venues-events.js';
 
 dotenv.config();
@@ -192,6 +194,8 @@ app.use('/api/venues', authMiddleware, venuesRouter);
 app.use('/api/promoters', authMiddleware, promotersRouter);
 app.use('/api/agents', authMiddleware, agentsRouter);
 app.use('/api/settings', authMiddleware, settingsRouter);
+app.use('/api/spotify', authMiddleware, spotifyRouter);
+app.use('/api/feed', authMiddleware, feedRouter);
 
 // Production SPA fallback
 if (NODE_ENV === 'production') {

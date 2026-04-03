@@ -27,6 +27,8 @@ import venuesRouter from '../server/src/routes/venues.js';
 import promotersRouter from '../server/src/routes/promoters.js';
 import agentsRouter from '../server/src/routes/agents.js';
 import settingsRouter from '../server/src/routes/settings.js';
+import spotifyRouter from '../server/src/routes/spotify.js';
+import feedRouter from '../server/src/routes/feed.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 
 dotenv.config();
@@ -152,6 +154,8 @@ app.use('/api/venues', authMiddleware, venuesRouter);
 app.use('/api/promoters', authMiddleware, promotersRouter);
 app.use('/api/agents', authMiddleware, agentsRouter);
 app.use('/api/settings', authMiddleware, settingsRouter);
+app.use('/api/spotify', authMiddleware, spotifyRouter);
+app.use('/api/feed', authMiddleware, feedRouter);
 
 // 404 handler
 app.use((req, res) => {
