@@ -1,6 +1,100 @@
 import React, { useState, useEffect } from 'react';
-import { Settings, LogOut } from 'lucide-react';
+import { Settings, LogOut, Eye, EyeOff, Check } from 'lucide-react';
 import { get, put } from '../utils/api.js';
+
+function PasswordChangeForm() {
+  const [form, setForm] = useState({ current: '', newPass: '', confirm: '' });
+  const [showPass, setShowPass] = useState(false);
+  const [status, setStatus] = useState(null); // 'saving' | 'success' | 'error'
+  const [errorMsg, setErrorMsg] = useState('');
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg('');
+    if (form.newPass.length < 6) {
+      setErrorMsg('New password must be at least 6 characters');
+      return;
+    }
+    if (form.newPass !== form.confirm) {
+      setErrorMsg('Passwords do not match');
+      return;
+    }
+    setStatus('saving');
+    try {
+      await put('/profile/password', {
+        current_password: form.current,
+        new_password: form.newPass,
+      });
+      setStatus('success');
+      setForm({ current: '', newPass: '', confirm: '' });
+      setTimeout(() => setStatus(null), 3000);
+    } catch (err) {
+      setStatus('error');
+      setErrorMsg(err.message || 'Failed to change password. Check your current password.');
+    }
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3">
+      {status === 'success' && (
+        <div className="bg-green-500/10 border border-green-500/30 rounded-lg p-3 text-green-200 text-sm flex items-center gap-2">
+          <Check className="w-4 h-4" /> Password updated successfully
+        </div>
+      )}
+      {errorMsg && (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 text-red-200 text-sm">
+          {errorMsg}
+        </div>
+      )}
+      <div>
+        <label className="block text-sm font-medium text-gray-300 mb-1">Current Password</label>
+        <div className="relative">
+          <input
+            type={showPass ? 'text' : 'password'}
+            value={form.current}
+            onChange={e => setForm(f => ({ ...f, current: e.target.value }))}
+            className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:border-accent focus:outline-none pr-10"
+            placeholder="Enter current password"
+            required
+          />
+          <button type="button" onClick={() => setShowPass(!showPass)} className="absolute right-3 top-2.5 text-gray-500 hover:text-white">
+            {showPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+          </button>
+        </div>
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-300 mb-1">New Password</label>
+        <input
+          type={showPass ? 'text' : 'password'}
+          value={form.newPass}
+          onChange={e => setForm(f => ({ ...f, newPass: e.target.value }))}
+          className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:border-accent focus:outline-none"
+          placeholder="At least 6 characters"
+          required
+          minLength={6}
+        />
+      </div>
+      <div>
+        <label className="block text-sm font-medium text-gray-300 mb-1">Confirm New Password</label>
+        <input
+          type={showPass ? 'text' : 'password'}
+          value={form.confirm}
+          onChange={e => setForm(f => ({ ...f, confirm: e.target.value }))}
+          className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:border-accent focus:outline-none"
+          placeholder="Confirm new password"
+          required
+        />
+      </div>
+      <button
+        type="submit"
+        disabled={status === 'saving'}
+        className="px-4 py-2 bg-accent hover:bg-accent-dark disabled:bg-gray-600 text-white font-medium rounded transition-colors"
+      >
+        {status === 'saving' ? 'Updating...' : 'Change Password'}
+      </button>
+    </form>
+  );
+}
 
 function Profile({ user }) {
   const [activeTab, setActiveTab] = useState('account');
@@ -247,12 +341,7 @@ function Profile({ user }) {
 
           <div className="bg-white/5 border border-white/10 rounded-lg p-6">
             <h2 className="text-xl font-bold text-white mb-4">Security</h2>
-            <button
-              onClick={() => alert('Password change coming in a future update.')}
-              className="px-4 py-2 bg-accent hover:bg-accent-dark text-white font-medium rounded transition-colors"
-            >
-              Change Password
-            </button>
+            <PasswordChangeForm />
           </div>
         </div>
       )}
