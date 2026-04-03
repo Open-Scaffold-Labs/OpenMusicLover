@@ -1020,6 +1020,7 @@ function Tickets() {
                 venueSectionId={selectedSection.venue_section_id || selectedSection.id}
                 sectionName={selectedSection.section_name}
                 sectionColor={selectedSection.section_color || '#3B82F6'}
+                pricePerSeat={parseFloat(selectedSection.price) || 0}
                 maxSeats={Math.min(selectedSection.max_per_order || 4, 6)}
                 onConfirm={handleSeatConfirm}
                 onBack={() => { setSelectedSection(null); setSeatSelectMode(false); }}
