@@ -516,16 +516,15 @@ router.post('/scoutlight', async (req, res) => {
 
     // 2. Find all past events at this venue and collect genres
     const eventsResult = await query(`
-      SELECT DISTINCT
-        e.catalog_artist_id,
+      SELECT DISTINCT ON (ca.id)
         ca.id, ca.name, ca.primary_genre, ca.genre_tags,
-        ca.collector_count, ca.image_url, ca.bio
+        ca.collector_count, ca.image_url, ca.bio,
+        e.event_date
       FROM oml_events e
-      LEFT JOIN oml_catalog_artists ca ON ca.id = e.catalog_artist_id
+      JOIN oml_catalog_artists ca ON ca.id = e.catalog_artist_id
       WHERE e.venue_id = $1
-        AND ca.id IS NOT NULL
         AND ca.genre_tags IS NOT NULL
-      ORDER BY e.event_date DESC
+      ORDER BY ca.id, e.event_date DESC
     `, [venue_id]);
 
     // Collect venue DNA: genre tags from historical artists
