@@ -278,6 +278,114 @@ router.post('/ingest', async (req, res) => {
   }
 });
 
+// ─── POST /api/catalog/backfill-sections — Bulk-add GA sections to events missing them ───
+// Creates General Admission event_sections with realistic pricing for all
+// catalog events that have a venue but no sections yet. This makes them purchasable.
+router.post('/backfill-sections', async (req, res) => {
+  try {
+    // Find all events that have a venue but NO event_sections
+    const orphanEvents = await query(`
+      SELECT e.id, e.title, e.venue_id, e.price_min, e.price_max,
+             a.name AS artist_name, v.name AS venue_name, v.capacity
+      FROM oml_events e
+      LEFT JOIN oml_artists a ON e.artist_id = a.id
+      LEFT JOIN oml_venues v ON e.venue_id = v.id
+      LEFT JOIN oml_event_sections es ON es.event_id = e.id
+      WHERE e.venue_id IS NOT NULL
+        AND es.id IS NULL
+        AND e.is_cancelled = false
+      ORDER BY e.event_date
+    `);
+
+    if (orphanEvents.rows.length === 0) {
+      return res.json({ message: 'All events already have sections', updated: 0 });
+    }
+
+    let updated = 0;
+    const errors = [];
+
+    for (const evt of orphanEvents.rows) {
+      try {
+        // Determine pricing — use stored price_min or estimate from venue capacity
+        let basePrice = evt.price_min ? parseFloat(evt.price_min) : null;
+        if (!basePrice) {
+          const cap = evt.capacity || 500;
+          if (cap > 15000) basePrice = 89;       // arena/stadium
+          else if (cap > 5000) basePrice = 65;    // large theater/amphitheater
+          else if (cap > 2000) basePrice = 55;    // mid-size venue
+          else if (cap > 500) basePrice = 45;     // club/theater
+          else basePrice = 35;                     // small club
+        }
+
+        // Ensure venue has a GA standing section
+        let gaSec = await query(
+          `SELECT id FROM oml_venue_sections
+           WHERE venue_id = $1 AND section_type = 'standing'
+           ORDER BY sort_order LIMIT 1`,
+          [evt.venue_id]
+        );
+        if (gaSec.rows.length === 0) {
+          const capacity = evt.capacity || 500;
+          gaSec = await query(
+            `INSERT INTO oml_venue_sections (venue_id, name, section_type, capacity, sort_order)
+             VALUES ($1, 'General Admission', 'standing', $2, 1) RETURNING id`,
+            [evt.venue_id, capacity]
+          );
+        }
+        const venueSectionId = gaSec.rows[0].id;
+
+        // Determine available tickets (use venue capacity, capped reasonably)
+        const available = Math.min(evt.capacity || 500, 2000);
+
+        // Create the event section
+        await query(
+          `INSERT INTO oml_event_sections (event_id, venue_section_id, price, fees, available, max_per_order, status)
+           VALUES ($1, $2, $3, 0, $4, 4, 'available')`,
+          [evt.id, venueSectionId, basePrice, available]
+        );
+
+        // Also add a reserved seating tier for larger venues
+        if ((evt.capacity || 0) > 2000) {
+          let resSec = await query(
+            `SELECT id FROM oml_venue_sections
+             WHERE venue_id = $1 AND section_type = 'seated'
+             ORDER BY sort_order LIMIT 1`,
+            [evt.venue_id]
+          );
+          if (resSec.rows.length === 0) {
+            resSec = await query(
+              `INSERT INTO oml_venue_sections (venue_id, name, section_type, capacity, sort_order)
+               VALUES ($1, 'Reserved Seating', 'seated', $2, 2) RETURNING id`,
+              [evt.venue_id, Math.floor((evt.capacity || 2000) * 0.4)]
+            );
+          }
+          const premiumPrice = Math.round(basePrice * 1.6);
+          const resAvailable = Math.min(Math.floor((evt.capacity || 2000) * 0.3), 800);
+          await query(
+            `INSERT INTO oml_event_sections (event_id, venue_section_id, price, fees, available, max_per_order, status)
+             VALUES ($1, $2, $3, 0, $4, 4, 'available')`,
+            [evt.id, resSec.rows[0].id, premiumPrice, resAvailable]
+          );
+        }
+
+        updated++;
+      } catch (evtErr) {
+        errors.push({ event_id: evt.id, title: evt.title, error: evtErr.message });
+      }
+    }
+
+    res.json({
+      message: `Backfilled sections for ${updated} events`,
+      updated,
+      total_orphans: orphanEvents.rows.length,
+      errors: errors.length > 0 ? errors : undefined,
+    });
+  } catch (err) {
+    console.error('Error backfilling sections:', err);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // ─── POST /api/catalog/discover — AI-powered venue calendar scraper ───
 // Given a venue, fetch its website and use AI to extract upcoming events
 router.post('/discover', async (req, res) => {
