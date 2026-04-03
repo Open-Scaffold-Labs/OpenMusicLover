@@ -113,12 +113,24 @@ function Discover({ onNavigate }) {
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeTab, setActiveTab] = useState('editorial');
-  const [connectorStates, setConnectorStates] = useState(
-    MCP_CONNECTORS.reduce((acc, c) => ({ ...acc, [c.id]: c.status }), {})
-  );
+  const handleDiscogsImport = () => {
+    // Link to Discogs import flow
+    window.open('https://www.discogs.com/user/login', '_blank');
+  };
 
-  const handleConnect = (connectorId) => {
-    setConnectorStates(prev => ({ ...prev, [connectorId]: 'connected' }));
+  const handleMusicBrainzSearch = () => {
+    // Link to MusicBrainz search
+    window.open('https://musicbrainz.org/search', '_blank');
+  };
+
+  const handleLastfmImport = () => {
+    // Link to Last.fm import
+    window.open('https://www.last.fm', '_blank');
+  };
+
+  const handleAppleMusicSearch = () => {
+    // Link to Apple Music / iTunes search
+    window.open('https://music.apple.com', '_blank');
   };
 
   const filteredSources = useMemo(() => {
@@ -180,13 +192,11 @@ function Discover({ onNavigate }) {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {MCP_CONNECTORS.map(connector => {
-              const state = connectorStates[connector.id];
-              return (
+            {MCP_CONNECTORS.map(connector => (
                 <div
                   key={connector.id}
                   className={`bg-white/5 border rounded-xl p-5 transition-all ${
-                    state === 'connected'
+                    connector.status === 'connected'
                       ? 'border-green-500/30 bg-green-500/5'
                       : 'border-white/10 hover:border-accent/30'
                   }`}
@@ -197,17 +207,17 @@ function Discover({ onNavigate }) {
                       <div>
                         <h3 className="font-semibold text-white">{connector.name}</h3>
                         <div className="flex items-center gap-1 mt-0.5">
-                          {state === 'connected' && (
+                          {connector.status === 'connected' && (
                             <span className="flex items-center gap-1 text-xs text-green-400">
                               <CheckCircle className="w-3 h-3" /> Connected
                             </span>
                           )}
-                          {state === 'available' && (
+                          {connector.status === 'available' && (
                             <span className="flex items-center gap-1 text-xs text-accent">
                               <Circle className="w-3 h-3" /> Available
                             </span>
                           )}
-                          {state === 'coming_soon' && (
+                          {connector.status === 'coming_soon' && (
                             <span className="flex items-center gap-1 text-xs text-gray-500">
                               <Circle className="w-3 h-3" /> Coming Soon
                             </span>
@@ -227,27 +237,54 @@ function Discover({ onNavigate }) {
                     ))}
                   </div>
 
-                  {state === 'available' && (
+                  {/* Discogs - Search & Import */}
+                  {connector.id === 'discogs' && (
                     <button
-                      onClick={() => handleConnect(connector.id)}
+                      onClick={handleDiscogsImport}
                       className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
                     >
-                      <Plug className="w-4 h-4" /> Connect
+                      <ExternalLink className="w-4 h-4" /> Search Discogs
                     </button>
                   )}
-                  {state === 'connected' && (
-                    <div className="w-full py-2 bg-green-500/10 border border-green-500/30 text-green-400 text-sm rounded-lg text-center flex items-center justify-center gap-2">
-                      <Activity className="w-4 h-4" /> Syncing data...
-                    </div>
+
+                  {/* MusicBrainz - Search */}
+                  {connector.id === 'musicbrainz' && (
+                    <button
+                      onClick={handleMusicBrainzSearch}
+                      className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      <ExternalLink className="w-4 h-4" /> Search Metadata
+                    </button>
                   )}
-                  {state === 'coming_soon' && (
-                    <div className="w-full py-2 bg-white/5 text-gray-500 text-sm rounded-lg text-center">
+
+                  {/* Last.fm - Import History */}
+                  {connector.id === 'lastfm' && (
+                    <button
+                      onClick={handleLastfmImport}
+                      className="w-full py-2 bg-accent hover:bg-accent/80 text-white text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      <ExternalLink className="w-4 h-4" /> Import History
+                    </button>
+                  )}
+
+                  {/* Apple Music - Search Albums */}
+                  {connector.id === 'apple_music' && (
+                    <button
+                      onClick={handleAppleMusicSearch}
+                      className="w-full py-2 bg-green-500/20 border border-green-500/30 hover:bg-green-500/30 text-green-400 text-sm rounded-lg transition-colors flex items-center justify-center gap-2"
+                    >
+                      <CheckCircle className="w-4 h-4" /> Search iTunes
+                    </button>
+                  )}
+
+                  {/* Spotify, Songkick, Bandsintown - Coming Soon */}
+                  {['spotify', 'songkick', 'bandsintown'].includes(connector.id) && (
+                    <div className="w-full py-2 bg-white/5 text-gray-500 text-sm rounded-lg text-center cursor-not-allowed">
                       Coming in Phase 2
                     </div>
                   )}
                 </div>
-              );
-            })}
+            ))}
           </div>
         </div>
       )}

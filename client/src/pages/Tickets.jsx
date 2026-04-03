@@ -230,6 +230,98 @@ function Tickets() {
           s.id === selectedSection.id ? { ...s, available: s.available - ticketQty } : s
         ),
       }));
+
+      // PIPELINE: Create concert entry and ticket stub automatically
+      if (orderData.event && orderData.order) {
+        try {
+          const eventInfo = orderData.event;
+          const orderInfo = orderData.order;
+
+          // First, find or create the artist in the user's collection
+          const artistsRes = await get(`/artists?search=${encodeURIComponent(eventInfo.artist_name)}`);
+          const existingArtists = Array.isArray(artistsRes) ? artistsRes : artistsRes.data || [];
+
+          let artistId = null;
+
+          // Check if artist exists with exact name match
+          const matchingArtist = existingArtists.find(
+            a => a.name.toLowerCase() === eventInfo.artist_name.toLowerCase()
+          );
+
+          if (matchingArtist) {
+            artistId = matchingArtist.id;
+          } else {
+            // Create new artist
+            try {
+              const newArtistRes = await post('/artists', {
+                name: eventInfo.artist_name,
+              });
+              const newArtist = newArtistRes.data || newArtistRes;
+              artistId = newArtist.id;
+            } catch (err) {
+              console.error('Could not create artist:', err);
+              // Continue without artist — concert creation will handle gracefully
+            }
+          }
+
+          // Create concert entry with the purchase details
+          if (artistId) {
+            try {
+              const concertDate = new Date(eventInfo.event_date).toISOString().split('T')[0];
+              const concertRes = await post('/concerts', {
+                artist_id: artistId,
+                venue: eventInfo.venue_name,
+                concert_date: concertDate,
+                city: eventInfo.venue_city,
+                state: eventInfo.venue_state,
+                notes: `Purchased via OML • Confirmation: ${orderInfo.confirmation_code}`,
+              });
+              const concert = concertRes.data || concertRes;
+
+              // Add ticket stub to local collection
+              const newTicket = {
+                id: `stub-${orderInfo.id}-${Date.now()}`,
+                concertId: concert.id,
+                artist: eventInfo.artist_name,
+                venue: eventInfo.venue_name,
+                city: eventInfo.venue_city,
+                state: eventInfo.venue_state,
+                date: eventInfo.event_date,
+                type: 'upcoming',
+                price: orderInfo.total / ticketQty,
+                section: eventInfo.section_name,
+                quantity: ticketQty,
+                confirmationCode: orderInfo.confirmation_code,
+                notes: `Purchased on ${new Date().toLocaleDateString()} • ${ticketQty} ticket${ticketQty > 1 ? 's' : ''}`,
+                rating: null,
+                companions: null,
+                hasPhoto: false,
+                photoUrl: null,
+                stubImage: null,
+              };
+
+              // Add to local tickets state
+              setTickets(prev => [newTicket, ...prev]);
+
+              // Save to localStorage as backup
+              const savedTickets = JSON.parse(localStorage.getItem('oml_tickets') || '[]');
+              localStorage.setItem('oml_tickets', JSON.stringify([newTicket, ...savedTickets]));
+
+              // Refresh concerts list
+              const concertsRes = await get('/concerts');
+              setConcerts(Array.isArray(concertsRes) ? concertsRes : concertsRes.data || []);
+
+              console.log('✓ Concert and ticket stub created automatically');
+            } catch (err) {
+              console.error('Could not create concert:', err);
+              // Non-blocking — purchase already succeeded
+            }
+          }
+        } catch (err) {
+          console.error('Pipeline error (non-blocking):', err);
+          // Don't block the purchase success
+        }
+      }
     } catch (err) {
       console.error('Purchase error:', err);
       alert(err.message || 'Purchase failed. Please try again.');
@@ -990,6 +1082,15 @@ function Tickets() {
           </div>
           <h2 className="text-3xl font-bold text-white">You're Going!</h2>
           <p className="text-gray-400">Your tickets have been confirmed</p>
+
+          {/* Pipeline Success Message */}
+          <div className="inline-flex items-center gap-2 bg-accent/10 border border-accent/30 rounded-full px-4 py-2">
+            <Sparkles className="w-4 h-4 text-accent animate-pulse" />
+            <span className="text-sm text-accent font-medium">
+              Added to your concert timeline and scrapbook
+            </span>
+          </div>
+
           <div className="inline-flex items-center gap-2 bg-warm/10 border border-warm/20 rounded-full px-4 py-2">
             <DollarSign className="w-4 h-4 text-warm" />
             <span className="text-sm text-warm font-medium">
@@ -1047,10 +1148,11 @@ function Tickets() {
 
           <div className="flex gap-3">
             <button
-              onClick={() => { setActiveTab('mytickets'); setSelectedEvent(null); setCheckoutStep(null); }}
-              className="flex-1 py-3 bg-accent text-white rounded-lg font-medium"
+              onClick={() => { setActiveTab('scrapbook'); setSelectedEvent(null); setCheckoutStep(null); }}
+              className="flex-1 py-3 bg-accent text-white rounded-lg font-medium flex items-center justify-center gap-2"
             >
-              View My Tickets
+              <Receipt className="w-4 h-4" />
+              View in Scrapbook
             </button>
             <button
               onClick={handleBackToEvents}

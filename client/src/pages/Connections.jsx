@@ -153,98 +153,36 @@ function Connections() {
               </div>
             )}
           </div>
-          {/* Genre Journey Matches */}
+          {/* Find Music Friends */}
           <div>
             <h2 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
               <Sparkles className="w-5 h-5 text-accent" />
-              Genre Journey Matches
+              Find Music Friends
             </h2>
-            <p className="text-gray-400 text-sm mb-4">
-              People whose musical journey overlaps with yours — not just shared artists, but shared paths
-            </p>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* These would come from a matching API — showing demo matches */}
-              {[
-                {
-                  username: 'sarah_vinyl',
-                  overlap: ['indie rock', 'post-punk', 'shoegaze'],
-                  sharedEra: '2000s Brooklyn scene',
-                  matchScore: 87,
-                  sharedArtists: 8,
-                  bio: 'Death by Audio regular. Went from punk to ambient.',
-                },
-                {
-                  username: 'mike_analog',
-                  overlap: ['lo-fi', 'garage rock', 'psych rock'],
-                  sharedEra: '90s Bay Area',
-                  matchScore: 74,
-                  sharedArtists: 5,
-                  bio: 'Gilman Street kid turned record store owner.',
-                },
-                {
-                  username: 'rj_frequencies',
-                  overlap: ['electronic', 'dance-punk', 'art rock'],
-                  sharedEra: 'DFA Records era',
-                  matchScore: 69,
-                  sharedArtists: 4,
-                  bio: 'LCD Soundsystem changed everything. Still chasing that feeling.',
-                },
-              ].map((match) => (
-                <div
-                  key={match.username}
-                  className="bg-gradient-to-br from-accent/5 to-secondary/5 border border-accent/20 rounded-xl p-5 hover:border-accent/40 transition-colors"
-                >
-                  <div className="flex items-start justify-between mb-3">
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-accent/20 rounded-full flex items-center justify-center">
-                        <span className="text-accent font-bold text-sm">
-                          {match.username[0].toUpperCase()}
-                        </span>
-                      </div>
-                      <div>
-                        <h3 className="font-semibold text-white">{match.username}</h3>
-                        <p className="text-xs text-gray-500">{match.bio}</p>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-lg font-bold text-accent">{match.matchScore}%</div>
-                      <div className="text-xs text-gray-500">match</div>
-                    </div>
-                  </div>
-
-                  <div className="mb-3">
-                    <div className="flex items-center gap-1 text-xs text-gray-400 mb-1">
-                      <MapPin className="w-3 h-3" />
-                      Shared era: <span className="text-accent">{match.sharedEra}</span>
-                    </div>
-                    <div className="flex items-center gap-1 text-xs text-gray-400">
-                      <Music className="w-3 h-3" />
-                      {match.sharedArtists} shared artists
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-1 mb-3">
-                    {match.overlap.map((g) => (
-                      <span
-                        key={g}
-                        className="px-2 py-0.5 bg-accent/10 border border-accent/20 rounded-full text-xs text-accent"
-                      >
-                        {g}
-                      </span>
-                    ))}
-                  </div>
-
-                  <button
-                    onClick={() => {
-                      setInviteForm({ username: match.username, message: `Our ${match.sharedEra} genre paths overlap — let's connect!` });
-                      setShowModal(true);
-                    }}
-                    className="w-full py-2 bg-accent/10 hover:bg-accent/20 border border-accent/30 text-accent text-sm rounded-lg transition-colors"
-                  >
-                    Invite to Circle
-                  </button>
+            <div className="bg-gradient-to-br from-accent/5 to-secondary/5 border border-accent/20 rounded-xl p-6">
+              <p className="text-gray-300 mb-4">
+                As more music lovers join and share their profiles, we'll match you with people who share your musical taste. Build your circle one genuine connection at a time.
+              </p>
+              <div className="space-y-3">
+                <div className="flex items-center gap-3 text-sm text-gray-400">
+                  <Music className="w-5 h-5 text-accent flex-shrink-0" />
+                  <span>Your music profile is ready to share</span>
                 </div>
-              ))}
+                <div className="flex items-center gap-3 text-sm text-gray-400">
+                  <CheckCircle className="w-5 h-5 text-accent flex-shrink-0" />
+                  <span>Matches will be based on real artist overlap and genre compatibility</span>
+                </div>
+                <div className="flex items-center gap-3 text-sm text-gray-400">
+                  <Plus className="w-5 h-5 text-accent flex-shrink-0" />
+                  <span>Invite people to your circle to start connecting now</span>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowModal(true)}
+                className="w-full mt-4 py-2 bg-accent/10 hover:bg-accent/20 border border-accent/30 text-accent font-medium rounded-lg transition-colors"
+              >
+                Invite Someone to Your Circle
+              </button>
             </div>
           </div>
 
