@@ -229,6 +229,11 @@ export default function GenreTimeline() {
           <p className="text-gray-400 mt-1">
             Map how your taste changed across the decades — each phase tells a story
           </p>
+          <div className="flex gap-4 mt-2">
+            <span className="text-sm text-accent">{phases.length} eras</span>
+            <span className="text-sm text-gray-500">·</span>
+            <span className="text-sm text-accent">{allGenres.length} genres discovered</span>
+          </div>
         </div>
         <div className="flex items-center gap-3">
           <button
@@ -262,6 +267,60 @@ export default function GenreTimeline() {
               {g}
             </span>
           ))}
+        </div>
+      )}
+
+      {/* ═══ VISUAL TIMELINE BAR ═══ */}
+      {phases.length > 0 && (
+        <div className="bg-primary-light/50 border border-white/10 rounded-xl p-6">
+          <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-4">Your Musical Journey</h3>
+          <div className="flex items-end gap-1 h-32">
+            {phases.map((phase, idx) => {
+              const maxGenres = Math.max(...phases.map(p => p.genres.length), 1);
+              const barHeight = phase.genres.length > 0 ? Math.max((phase.genres.length / maxGenres) * 100, 20) : 10;
+              return (
+                <div
+                  key={idx}
+                  className="flex-1 flex flex-col items-center gap-1 group cursor-pointer"
+                  onClick={() => setEditing(editing === idx ? null : idx)}
+                >
+                  {/* Stacked genre colors */}
+                  <div
+                    className="w-full rounded-t-lg transition-all duration-300 group-hover:opacity-80 relative overflow-hidden"
+                    style={{ height: `${barHeight}%`, minHeight: '12px' }}
+                  >
+                    {phase.genres.length > 0 ? (
+                      phase.genres.map((g, gi) => (
+                        <div
+                          key={gi}
+                          style={{
+                            backgroundColor: getGenreColor(g),
+                            height: `${100 / phase.genres.length}%`,
+                            minHeight: '4px',
+                            opacity: 0.85,
+                          }}
+                        />
+                      ))
+                    ) : (
+                      <div className="w-full h-full bg-white/10 rounded-t-lg" />
+                    )}
+                  </div>
+                  {/* Year label */}
+                  <span className="text-xs text-gray-500 group-hover:text-accent transition-colors whitespace-nowrap">
+                    {phase.startYear || '?'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+          {/* Era labels below */}
+          <div className="flex gap-1 mt-2">
+            {phases.map((phase, idx) => (
+              <div key={idx} className="flex-1 text-center">
+                <span className="text-xs text-gray-600 truncate block">{phase.era}</span>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

@@ -171,6 +171,17 @@ router.post('/invite', async (req, res) => {
       status: 'pending',
     });
 
+    // Notify the invitee
+    try {
+      const inviter = await query('SELECT username FROM oml_users WHERE id = $1', [req.user.id]);
+      const inviterName = inviter.rows[0]?.username || 'Someone';
+      await query(
+        `INSERT INTO oml_notifications (user_id, type, title, message, is_read)
+         VALUES ($1, 'connection', $2, $3, false)`,
+        [invitee_id, `${inviterName} wants to connect`, `${inviterName} sent you a connection request`]
+      );
+    } catch (e) { /* best-effort */ }
+
     res.status(201).json(connection);
   } catch (error) {
     console.error('Error creating connection invitation:', error);

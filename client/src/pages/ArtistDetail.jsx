@@ -65,6 +65,16 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
         const catalogRes = await get(`/artist-catalog/${catalogArtistId}`);
         setCatalogArtist(catalogRes.data || catalogRes || null);
         setTab('about');
+
+        // Check if already in user's collection
+        try {
+          const collRes = await get('/artists');
+          const myArtists = collRes.data || [];
+          const match = myArtists.find(a => a.catalogArtistId == catalogArtistId);
+          if (match) {
+            setInCollection(true);
+          }
+        } catch (e) { /* ok */ }
       } else if (artistId) {
         const [artistRes, albumsRes, storiesRes, concertsRes] = await Promise.all([
           get(`/artists/${artistId}`),
@@ -267,7 +277,16 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
                 )}
                 {isCatalogArtist && (
                   <button
-                    onClick={() => setInCollection(!inCollection)}
+                    onClick={async () => {
+                      if (inCollection) return;
+                      try {
+                        await post('/artists', { name: catalogArtist.name });
+                        setInCollection(true);
+                      } catch (e) {
+                        console.error('Failed to add to collection:', e);
+                      }
+                    }}
+                    disabled={inCollection}
                     className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 text-sm font-medium border ${
                       inCollection
                         ? 'bg-warm text-white border-warm shadow-lg shadow-warm/20'
@@ -275,7 +294,7 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
                     }`}
                   >
                     <Heart className={`w-4 h-4 ${inCollection ? 'fill-current' : ''}`} />
-                    {inCollection ? 'In Collection' : 'Add to Collection'}
+                    {inCollection ? 'In Collection ✓' : 'Add to Collection'}
                   </button>
                 )}
                 {!isCatalogArtist && artist?.personal_rating > 0 && (

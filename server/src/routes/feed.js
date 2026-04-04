@@ -71,6 +71,25 @@ router.post('/:activityId/react', async (req, res) => {
         'INSERT INTO oml_feed_reactions (user_id, activity_id, reaction_type) VALUES ($1, $2, $3)',
         [req.user.id, activityId, type]
       );
+
+      // Notify the activity owner
+      try {
+        const activityOwner = await query(
+          'SELECT user_id FROM oml_activity WHERE id = $1',
+          [activityId]
+        );
+        const ownerId = activityOwner.rows[0]?.user_id;
+        if (ownerId && ownerId !== req.user.id) {
+          const reactor = await query('SELECT username FROM oml_users WHERE id = $1', [req.user.id]);
+          const reactorName = reactor.rows[0]?.username || 'Someone';
+          await query(
+            `INSERT INTO oml_notifications (user_id, type, title, message, is_read)
+             VALUES ($1, 'reaction', $2, $3, false)`,
+            [ownerId, `${reactorName} liked your activity`, `${reactorName} reacted to something you shared`]
+          );
+        }
+      } catch (e) { /* notification is best-effort */ }
+
       res.json({ reacted: true });
     }
   } catch (error) {
@@ -127,6 +146,24 @@ router.post('/:activityId/comments', async (req, res) => {
       JOIN oml_users u ON u.id = c.user_id
       WHERE c.id = $1
     `, [result.rows[0].id]);
+
+    // Notify the activity owner
+    try {
+      const activityOwner = await query(
+        'SELECT user_id FROM oml_activity WHERE id = $1',
+        [activityId]
+      );
+      const ownerId = activityOwner.rows[0]?.user_id;
+      if (ownerId && ownerId !== req.user.id) {
+        const commenter = await query('SELECT username FROM oml_users WHERE id = $1', [req.user.id]);
+        const commenterName = commenter.rows[0]?.username || 'Someone';
+        await query(
+          `INSERT INTO oml_notifications (user_id, type, title, message, is_read)
+           VALUES ($1, 'comment', $2, $3, false)`,
+          [ownerId, `${commenterName} commented`, `${commenterName} commented on your activity`]
+        );
+      }
+    } catch (e) { /* notification is best-effort */ }
 
     res.status(201).json(comment.rows[0]);
   } catch (error) {

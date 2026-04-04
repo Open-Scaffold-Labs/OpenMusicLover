@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { get } from '../utils/api';
 import NotificationBell from './NotificationBell';
+import UniversalSearch from './UniversalSearch';
 import GuitarIcon from './GuitarIcon';
 import {
   Menu,
@@ -54,6 +55,10 @@ const pageWidgets = {
   venues: {
     greeting: false,
     widgets: ['hotTickets', 'announced'],
+  },
+  events: {
+    greeting: false,
+    widgets: ['announced', 'hotTickets'],
   },
   tickets: {
     greeting: false,
@@ -309,6 +314,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
         { id: 'stories', label: 'Stories', icon: BookOpen },
         { id: 'concerts', label: 'Concerts', icon: Ticket },
         { id: 'venues', label: 'Venues', icon: MapPin },
+        { id: 'events', label: "What's On", icon: Megaphone },
         { id: 'tickets', label: 'Tickets', icon: TicketCheck },
         { id: 'eras', label: 'Eras', icon: Clock },
         { id: 'genreTimeline', label: 'Genre Evolution', icon: GitBranch },
@@ -435,6 +441,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
               )}
             </div>
             <div className="flex items-center gap-4">
+              <UniversalSearch onNavigate={onNavigate} />
               <div className="text-gray-400 text-sm">
                 {new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}
               </div>

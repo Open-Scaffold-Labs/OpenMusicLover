@@ -21,6 +21,7 @@ const GenreTimeline = lazy(() => import('./pages/GenreTimeline'));
 const Tickets = lazy(() => import('./pages/Tickets'));
 const Venues = lazy(() => import('./pages/Venues'));
 const Feed = lazy(() => import('./pages/Feed'));
+const Events = lazy(() => import('./pages/Events'));
 
 const LoadingFallback = () => (
   <div className="flex items-center justify-center h-screen bg-primary">
@@ -146,6 +147,7 @@ function App() {
           {currentPage === 'gear' && <Gear />}
           {currentPage === 'genreTimeline' && <GenreTimeline />}
           {currentPage === 'venues' && <Venues onNavigate={handleNavigateTo} />}
+          {currentPage === 'events' && <Events onNavigate={handleNavigateTo} />}
           {currentPage === 'feed' && <Feed />}
           {currentPage === 'profile' && <Profile user={user} />}
         </Suspense>

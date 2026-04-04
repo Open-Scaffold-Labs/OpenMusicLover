@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, Search, Sparkles, X, Loader2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Search, Sparkles, X, Loader2, Plus, Check } from 'lucide-react';
 import { get, post } from '../utils/api';
 import { formatDate } from '../utils/formatters';
 import CoverImage from '../components/CoverImage';
@@ -21,6 +21,10 @@ function Artists({ onNavigate }) {
   const [soundDnaInput, setSoundDnaInput] = useState('');
   const [soundDnaResults, setSoundDnaResults] = useState(null);
   const [soundDnaLoading, setSoundDnaLoading] = useState(false);
+
+  // Collection State
+  const [addedArtists, setAddedArtists] = useState(new Set());
+  const [addingArtist, setAddingArtist] = useState(null);
 
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('');
 
@@ -107,6 +111,20 @@ function Artists({ onNavigate }) {
       console.error('Failed to analyze SoundDNA:', error);
     } finally {
       setSoundDnaLoading(false);
+    }
+  };
+
+  const handleAddToCollection = async (e, artist) => {
+    e.stopPropagation();
+    if (addedArtists.has(artist.id)) return;
+    setAddingArtist(artist.id);
+    try {
+      await post('/artists', { name: artist.name });
+      setAddedArtists(prev => new Set([...prev, artist.id]));
+    } catch (err) {
+      console.error('Failed to add:', err);
+    } finally {
+      setAddingArtist(null);
     }
   };
 
@@ -382,7 +400,7 @@ function Artists({ onNavigate }) {
                   onClick={() => onNavigate('catalogArtist', artist.id)}
                   className="group cursor-pointer"
                 >
-                  <div className="bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:border-accent/50 hover:bg-white/10 transition-all aspect-square mb-3">
+                  <div className="bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:border-accent/50 hover:bg-white/10 transition-all aspect-square mb-3 relative">
                     <CoverImage
                       src={artist.image_url}
                       alt={artist.name}
@@ -390,6 +408,19 @@ function Artists({ onNavigate }) {
                       fallbackLabel={artist.name}
                       className="w-full h-full"
                     />
+                    <button
+                      onClick={(e) => handleAddToCollection(e, artist)}
+                      className="absolute top-2 right-2 p-1.5 rounded-full bg-black/50 hover:bg-accent text-white transition-all opacity-0 group-hover:opacity-100"
+                      title="Add to Collection"
+                    >
+                      {addingArtist === artist.id ? (
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                      ) : addedArtists.has(artist.id) ? (
+                        <Check className="w-4 h-4 text-green-400" />
+                      ) : (
+                        <Plus className="w-4 h-4" />
+                      )}
+                    </button>
                   </div>
                   <h3 className="font-semibold text-white group-hover:text-accent transition-colors truncate">
                     {artist.name}

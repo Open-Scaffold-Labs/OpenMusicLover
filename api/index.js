@@ -34,6 +34,7 @@ import artistCatalogRouter from '../server/src/routes/artist-catalog.js';
 import paymentsRouter, { handleStripeWebhook } from '../server/src/routes/payments.js';
 import seatsRouter from '../server/src/routes/seats.js';
 import groupsRouter from '../server/src/routes/groups.js';
+import searchRouter from '../server/src/routes/search.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 import { seedUSVenues } from '../server/src/seeds/us-venues.js';
 import { seedGenreTaxonomy } from '../server/src/seeds/genres.js';
@@ -202,6 +203,7 @@ app.use('/api/artist-catalog', authMiddleware, artistCatalogRouter);
 app.use('/api/payments', authMiddleware, paymentsRouter);
 app.use('/api/seats', authMiddleware, seatsRouter);
 app.use('/api/groups', authMiddleware, groupsRouter);
+app.use('/api/search', authMiddleware, searchRouter);
 
 // 404 handler
 app.use((req, res) => {
