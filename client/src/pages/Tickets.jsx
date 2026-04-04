@@ -48,6 +48,7 @@ import { formatDate, safeDate } from '../utils/formatters';
 import CoverImage from '../components/CoverImage';
 import QRTicket from '../components/QRTicket';
 import SeatGrid from '../components/SeatGrid';
+import GroupTicket from '../components/GroupTicket';
 
 // ============================================================
 // TICKETS PAGE — Stub Scanning, Scrapbook, Social Exchange
@@ -91,6 +92,7 @@ function Tickets() {
   const [seatSelectMode, setSeatSelectMode] = useState(false); // true when picking individual seats
   const [selectedSeatIds, setSelectedSeatIds] = useState([]); // seat IDs from SeatGrid
   const [selectedSeatLabels, setSelectedSeatLabels] = useState([]); // "Row A, Seat 5" labels
+  const [groupMode, setGroupMode] = useState(false); // true when in group ticket mode
   const searchTimeoutRef = useRef(null);
 
   // Load concerts and any existing ticket data
@@ -293,6 +295,7 @@ function Tickets() {
     setSelectedSeatIds([]);
     setSelectedSeatLabels([]);
     setSeatSelectMode(false);
+    setGroupMode(false);
 
     // If section is seated, try to generate seats and switch to seat-select mode
     if (section.section_type === 'seated') {
@@ -462,6 +465,7 @@ function Tickets() {
     setCheckoutStep(null);
     setLastOrder(null);
     setWaitlistStatus(null);
+    setGroupMode(false);
   };
 
   // Submit event to the community catalog
@@ -1028,8 +1032,35 @@ function Tickets() {
             </div>
           )}
 
+          {/* Group Ticket Mode */}
+          {selectedSection && groupMode && (
+            <div className="bg-primary-light border border-purple-500/20 rounded-xl p-5">
+              <GroupTicket
+                eventId={selectedEvent.id}
+                eventSectionId={selectedSection.id}
+                venueSectionId={selectedSection.venue_section_id || selectedSection.id}
+                sectionName={selectedSection.section_name}
+                sectionColor={selectedSection.section_color || '#3B82F6'}
+                pricePerSeat={parseFloat(selectedSection.price) || 0}
+                maxSeats={6}
+                event={{
+                  artist_name: selectedEvent.artist_name,
+                  title: selectedEvent.title,
+                  venue_name: selectedEvent.venue_name,
+                  event_date: selectedEvent.event_date,
+                }}
+                onClose={() => setGroupMode(false)}
+                onCheckoutComplete={async () => {
+                  // Refresh orders
+                  const ordersRes = await get('/events/orders/mine');
+                  setMyOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.data || []);
+                }}
+              />
+            </div>
+          )}
+
           {/* Quantity + Buy (shown after seat selection or for non-seated sections) */}
-          {selectedSection && !seatSelectMode && (
+          {selectedSection && !seatSelectMode && !groupMode && (
             <div className="bg-primary-light border border-white/10 rounded-xl p-5">
               <div className="flex items-center justify-between mb-4">
                 <div>
@@ -1139,24 +1170,21 @@ function Tickets() {
                 <Check className="w-3 h-3" /> All-in price. No hidden fees. No dynamic pricing. Face value only.
               </p>
 
-              {/* Bring Friends prompt */}
-              {ticketQty >= 2 && (
-                <div className="mt-3 bg-accent/5 border border-accent/20 rounded-lg p-3 flex items-center gap-3">
-                  <Users className="w-5 h-5 text-accent flex-shrink-0" />
-                  <div className="flex-1">
-                    <p className="text-xs text-gray-300">Buying {ticketQty} tickets? Share this show with friends so they know you're going!</p>
+              {/* Group Buy prompt */}
+              {selectedSection?.section_type === 'seated' && !groupMode && (
+                <button
+                  onClick={() => { setGroupMode(true); setSeatSelectMode(false); }}
+                  className="mt-3 w-full bg-gradient-to-r from-purple-500/10 to-accent/10 border border-purple-500/20 rounded-lg p-3 flex items-center gap-3 hover:from-purple-500/15 hover:to-accent/15 transition-all group"
+                >
+                  <div className="w-9 h-9 bg-purple-500/20 rounded-full flex items-center justify-center">
+                    <Users className="w-4 h-4 text-purple-400" />
                   </div>
-                  <button
-                    onClick={() => {
-                      const text = `Going to see ${selectedEvent.artist_name || selectedEvent.title} at ${selectedEvent.venue_name}! Get face-value tickets on OML 🎵`;
-                      if (navigator.share) navigator.share({ text });
-                      else navigator.clipboard?.writeText(text).then(() => alert('Copied to clipboard!'));
-                    }}
-                    className="px-3 py-1.5 bg-accent/20 text-accent rounded text-xs font-medium hover:bg-accent/30 transition-colors flex-shrink-0"
-                  >
-                    Share
-                  </button>
-                </div>
+                  <div className="flex-1 text-left">
+                    <p className="text-sm text-white font-medium">Going with friends?</p>
+                    <p className="text-xs text-gray-400">Start a group to pick seats together</p>
+                  </div>
+                  <ChevronRight className="w-4 h-4 text-gray-500 group-hover:text-purple-400 transition-colors" />
+                </button>
               )}
             </div>
           )}

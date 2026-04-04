@@ -36,6 +36,7 @@ import catalogRouter from './routes/catalog.js';
 import artistCatalogRouter from './routes/artist-catalog.js';
 import paymentsRouter, { handleStripeWebhook } from './routes/payments.js';
 import seatsRouter from './routes/seats.js';
+import groupsRouter from './routes/groups.js';
 import { seedVenuesAndEvents } from './seeds/venues-events.js';
 import { seedUSVenues } from './seeds/us-venues.js';
 import { seedGenreTaxonomy } from './seeds/genres.js';
@@ -209,6 +210,7 @@ app.use('/api/catalog', authMiddleware, catalogRouter);
 app.use('/api/artist-catalog', authMiddleware, artistCatalogRouter);
 app.use('/api/payments', authMiddleware, paymentsRouter);
 app.use('/api/seats', authMiddleware, seatsRouter);
+app.use('/api/groups', authMiddleware, groupsRouter);
 
 // Production SPA fallback
 if (NODE_ENV === 'production') {

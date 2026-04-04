@@ -730,6 +730,37 @@ export async function initDb() {
       WHERE name = 'VIP Mezzanine' AND section_type = 'standing'
     `).catch(() => {});
 
+    // ─── Group Ticket Sessions: coordinate group seat purchases ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_group_sessions (
+        id SERIAL PRIMARY KEY,
+        organizer_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        event_id INT REFERENCES oml_events(id) ON DELETE CASCADE,
+        event_section_id INT REFERENCES oml_event_sections(id) ON DELETE CASCADE,
+        name VARCHAR(300),
+        share_code VARCHAR(20) UNIQUE NOT NULL,
+        status VARCHAR(20) DEFAULT 'open' CHECK (status IN ('open', 'checked_out', 'cancelled')),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      )
+    `);
+
+    // ─── Group Members: people in a group ticket session ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_group_members (
+        id SERIAL PRIMARY KEY,
+        group_id INT REFERENCES oml_group_sessions(id) ON DELETE CASCADE,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        role VARCHAR(20) DEFAULT 'member' CHECK (role IN ('organizer', 'member')),
+        status VARCHAR(20) DEFAULT 'invited' CHECK (status IN ('invited', 'joined', 'declined')),
+        selected_seats JSONB DEFAULT '[]',
+        invited_by INT REFERENCES oml_users(id) ON DELETE SET NULL,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(group_id, user_id)
+      )
+    `);
+
     console.log('Database tables initialized successfully');
   } catch (err) {
     console.error('Error initializing database:', err);
