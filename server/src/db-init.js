@@ -654,6 +654,11 @@ export async function initDb() {
       )
     `);
 
+    // Add catalog_artist_id to link personal artists to the global catalog
+    await query(`
+      ALTER TABLE oml_artists ADD COLUMN IF NOT EXISTS catalog_artist_id INT REFERENCES oml_catalog_artists(id) ON DELETE SET NULL
+    `).catch(() => {});
+
     // Genre taxonomy reference table
     await query(`
       CREATE TABLE IF NOT EXISTS oml_genres (
