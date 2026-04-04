@@ -268,7 +268,7 @@ function RollingTagline() {
     <div className="px-6 py-1.5 border-t border-white/5 overflow-hidden">
       <p
         className="text-center text-xs italic transition-opacity duration-500"
-        style={{ color: 'rgba(148, 163, 184, 0.6)', opacity: fade ? 1 : 0 }}
+        style={{ color: '#3b82f6', opacity: fade ? 1 : 0 }}
       >
         {TAGLINES[index]}
       </p>
@@ -368,7 +368,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
 
         {/* Tagline */}
         {sidebarOpen && (
-          <div className="px-4 py-2 text-xs text-gray-500">
+          <div className="px-4 py-2 text-xs text-accent">
             a music world, reimagined
           </div>
         )}

@@ -47,7 +47,7 @@ function Login({ onLoginSuccess }) {
           <h1 className="text-3xl font-display font-bold text-white text-center mb-1 tracking-tight">
             rizzona
           </h1>
-          <p className="text-gray-400 text-center mb-8 text-sm font-body">
+          <p className="text-accent text-center mb-8 text-sm font-body">
             A music world, reimagined
           </p>
 
