@@ -39,6 +39,10 @@ import paymentsRouter, { handleStripeWebhook } from './routes/payments.js';
 import seatsRouter from './routes/seats.js';
 import groupsRouter from './routes/groups.js';
 import searchRouter from './routes/search.js';
+import digestsRouter from './routes/digests.js';
+import promotedRouter from './routes/promoted.js';
+import exportsRouter from './routes/exports.js';
+import sharingRouter from './routes/sharing.js';
 import { seedVenuesAndEvents } from './seeds/venues-events.js';
 import { seedUSVenues } from './seeds/us-venues.js';
 import { seedGenreTaxonomy } from './seeds/genres.js';
@@ -215,6 +219,10 @@ app.use('/api/payments', authMiddleware, paymentsRouter);
 app.use('/api/seats', authMiddleware, seatsRouter);
 app.use('/api/groups', authMiddleware, groupsRouter);
 app.use('/api/search', authMiddleware, searchRouter);
+app.use('/api/digests', authMiddleware, digestsRouter);
+app.use('/api/promoted', authMiddleware, promotedRouter);
+app.use('/api/exports', authMiddleware, exportsRouter);
+app.use('/api/sharing', authMiddleware, sharingRouter);
 
 // Production SPA fallback
 if (NODE_ENV === 'production') {

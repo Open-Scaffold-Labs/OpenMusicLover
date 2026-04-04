@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import {
   Search, MapPin, Ticket, Calendar, Music,
-  ChevronLeft, ChevronRight, AlertCircle, Loader
+  ChevronLeft, ChevronRight, AlertCircle, Loader, Share2, Megaphone
 } from 'lucide-react';
-import { get } from '../utils/api';
+import { get, post } from '../utils/api';
 import { formatDate } from '../utils/formatters';
 import { googleCalendarUrl } from '../utils/calendar';
 
@@ -24,6 +24,10 @@ export default function Events({ onNavigate }) {
   // Pagination state
   const [currentPage, setCurrentPage] = useState(1);
   const eventsPerPage = 12;
+
+  // Promoted events + sharing
+  const [promotedEvents, setPromotedEvents] = useState([]);
+  const [sharingId, setSharingId] = useState(null);
 
   // Available filter options
   const [cities, setCities] = useState([]);
@@ -54,6 +58,12 @@ export default function Events({ onNavigate }) {
         setCities(uniqueCities.sort());
         setStates(uniqueStates.sort());
       }
+
+      // Load promoted events
+      try {
+        const promoData = await get('/promoted/events?limit=3&placement=feed');
+        setPromotedEvents(promoData.promoted || []);
+      } catch (e) { /* non-critical */ }
     } catch (err) {
       setError('Failed to load events');
       console.error(err);
@@ -98,6 +108,27 @@ export default function Events({ onNavigate }) {
   const totalPages = Math.ceil(filteredAllEvents.length / eventsPerPage);
   const startIdx = (currentPage - 1) * eventsPerPage;
   const paginatedEvents = filteredAllEvents.slice(startIdx, startIdx + eventsPerPage);
+
+  const handleShareEvent = async (eventId) => {
+    setSharingId(eventId);
+    try {
+      const shareData = await post('/sharing/event', { event_id: eventId });
+      if (navigator.share) {
+        await navigator.share({ title: shareData.short_text, text: shareData.text, url: shareData.share_url });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(shareData.text);
+        alert('Link copied to clipboard!');
+      }
+    } catch (e) {
+      if (e.name !== 'AbortError') console.error('Share failed:', e);
+    } finally {
+      setSharingId(null);
+    }
+  };
+
+  const handlePromoClick = async (promoId) => {
+    try { await post('/promoted/click', { ad_type: 'promoted_event', ad_id: promoId }); } catch (e) { /* silent */ }
+  };
 
   const handleClearFilters = () => {
     setSearchQuery('');
@@ -167,6 +198,14 @@ export default function Events({ onNavigate }) {
         <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
           <span className="text-accent font-semibold text-sm">{priceRange}</span>
           <div className="flex gap-2">
+            <button
+              onClick={() => handleShareEvent(event.id)}
+              disabled={sharingId === event.id}
+              className="px-2 py-1.5 bg-pink-500/10 hover:bg-pink-500/20 text-pink-400 rounded-lg transition text-sm font-medium flex items-center gap-1"
+              title="Share event"
+            >
+              <Share2 size={14} />
+            </button>
             <a
               href={googleCalendarUrl({
                 artist_name: event.artist_name,
@@ -324,6 +363,24 @@ export default function Events({ onNavigate }) {
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {forYouEvents.map(event => (
                     <EventCard key={event.id} event={event} />
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Promoted / Sponsored Events */}
+            {promotedEvents.length > 0 && (
+              <div className="mb-12">
+                <h2 className="text-2xl font-bold mb-4 flex items-center gap-2">
+                  <Megaphone size={20} className="text-amber-400" />
+                  <span className="text-amber-400">Featured</span>
+                  <span className="text-gray-500 text-base">Promoted events</span>
+                </h2>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                  {promotedEvents.map(event => (
+                    <div key={event.promo_id} onClick={() => handlePromoClick(event.promo_id)}>
+                      <EventCard event={event} />
+                    </div>
                   ))}
                 </div>
               </div>

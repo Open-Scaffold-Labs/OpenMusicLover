@@ -36,6 +36,10 @@ import paymentsRouter, { handleStripeWebhook } from '../server/src/routes/paymen
 import seatsRouter from '../server/src/routes/seats.js';
 import groupsRouter from '../server/src/routes/groups.js';
 import searchRouter from '../server/src/routes/search.js';
+import digestsRouter from '../server/src/routes/digests.js';
+import promotedRouter from '../server/src/routes/promoted.js';
+import exportsRouter from '../server/src/routes/exports.js';
+import sharingRouter from '../server/src/routes/sharing.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 import { seedUSVenues } from '../server/src/seeds/us-venues.js';
 import { seedGenreTaxonomy } from '../server/src/seeds/genres.js';
@@ -206,6 +210,10 @@ app.use('/api/payments', authMiddleware, paymentsRouter);
 app.use('/api/seats', authMiddleware, seatsRouter);
 app.use('/api/groups', authMiddleware, groupsRouter);
 app.use('/api/search', authMiddleware, searchRouter);
+app.use('/api/digests', authMiddleware, digestsRouter);
+app.use('/api/promoted', authMiddleware, promotedRouter);
+app.use('/api/exports', authMiddleware, exportsRouter);
+app.use('/api/sharing', authMiddleware, sharingRouter);
 
 // 404 handler
 app.use((req, res) => {

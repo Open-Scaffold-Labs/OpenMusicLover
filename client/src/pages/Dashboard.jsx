@@ -18,6 +18,8 @@ function Dashboard({ user, onNavigate }) {
   const [recentStories, setRecentStories] = useState([]);
   const [upcomingConcerts, setUpcomingConcerts] = useState([]);
   const [liveEvents, setLiveEvents] = useState([]);
+  const [tonightDigest, setTonightDigest] = useState(null);
+  const [collectionStats, setCollectionStats] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -58,13 +60,26 @@ function Dashboard({ user, onNavigate }) {
           .slice(0, 3);
         setUpcomingConcerts(upcoming);
 
-        // Fetch venue-based events
-        try {
-          const eventsRes = await get('/events/for-you');
-          const eventsPayload = eventsRes.data || eventsRes;
+        // Fetch venue-based events + digests in parallel
+        const [eventsResult, tonightResult, statsResult] = await Promise.allSettled([
+          get('/events/for-you'),
+          get('/digests/whats-on-tonight'),
+          get('/digests/collection-stats'),
+        ]);
+
+        if (eventsResult.status === 'fulfilled') {
+          const eventsPayload = eventsResult.value.data || eventsResult.value;
           const eventsList = Array.isArray(eventsPayload) ? eventsPayload : eventsPayload.events || [];
           setLiveEvents(eventsList);
-        } catch (e) { /* non-critical */ }
+        }
+
+        if (tonightResult.status === 'fulfilled') {
+          setTonightDigest(tonightResult.value);
+        }
+
+        if (statsResult.status === 'fulfilled') {
+          setCollectionStats(statsResult.value);
+        }
       } catch (error) {
         console.error('Failed to fetch dashboard data:', error);
       } finally {
@@ -529,6 +544,79 @@ function Dashboard({ user, onNavigate }) {
               </button>
             </div>
           </div>
+
+          {/* What's On Tonight Digest */}
+          {tonightDigest && tonightDigest.total > 0 && (
+            <div>
+              <SectionHeader title="What's On Tonight" actionLabel="See All Events" onAction={() => onNavigate('events')} icon={Music} />
+              <div className="space-y-2">
+                {(tonightDigest.your_artists || []).slice(0, 3).map((evt) => (
+                  <button
+                    key={evt.id}
+                    onClick={() => onNavigate('events')}
+                    className="w-full bg-accent/5 border border-accent/20 rounded-lg p-3 hover:bg-accent/10 transition-colors text-left"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Star className="w-4 h-4 text-accent flex-shrink-0" />
+                      <div className="min-w-0 flex-1">
+                        <p className="text-white text-sm font-medium truncate">{evt.artist_name}</p>
+                        <p className="text-gray-400 text-xs truncate">{evt.venue_name}{evt.venue_city ? `, ${evt.venue_city}` : ''}</p>
+                      </div>
+                      {evt.min_price > 0 && <span className="text-accent text-xs font-medium">${Math.round(evt.min_price)}</span>}
+                    </div>
+                  </button>
+                ))}
+                {(tonightDigest.nearby || []).slice(0, 2).map((evt) => (
+                  <button
+                    key={evt.id}
+                    onClick={() => onNavigate('events')}
+                    className="w-full bg-white/5 border border-white/10 rounded-lg p-3 hover:bg-white/10 transition-colors text-left"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-white text-sm font-medium truncate">{evt.artist_name}</p>
+                      <p className="text-gray-400 text-xs truncate">{evt.venue_name}{evt.venue_city ? `, ${evt.venue_city}` : ''}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Collection Stats Digest */}
+          {collectionStats && collectionStats.collection.total_artists > 0 && (
+            <div className="bg-gradient-to-r from-purple-500/5 to-accent/5 border border-purple-500/10 rounded-xl p-4">
+              <div className="flex items-center gap-2 mb-3">
+                <Disc3 className="w-4 h-4 text-purple-400" />
+                <h3 className="text-sm font-bold text-white">Monthly Snapshot</h3>
+              </div>
+              <div className="grid grid-cols-3 gap-3 text-center">
+                <div>
+                  <p className="text-xl font-bold text-white">{collectionStats.concerts.this_month}</p>
+                  <p className="text-xs text-gray-400">Shows this month</p>
+                </div>
+                <div>
+                  <p className="text-xl font-bold text-white">{collectionStats.orders.this_month}</p>
+                  <p className="text-xs text-gray-400">Tickets bought</p>
+                </div>
+                <div>
+                  <p className="text-xl font-bold text-accent">${Math.round(collectionStats.orders.total_spent)}</p>
+                  <p className="text-xs text-gray-400">Total spent</p>
+                </div>
+              </div>
+              {collectionStats.recent_additions.length > 0 && (
+                <div className="mt-3 pt-3 border-t border-white/10">
+                  <p className="text-xs text-gray-400 mb-1">Recently added</p>
+                  <div className="flex flex-wrap gap-1">
+                    {collectionStats.recent_additions.map((a, i) => (
+                      <span key={i} className="bg-white/10 rounded-full px-2 py-0.5 text-xs text-gray-300">
+                        {a.name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
     </div>

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import {
   ArrowLeft, Plus, Star, Music, RotateCcw, ExternalLink, Globe, Heart,
   MapPin, Calendar, Users, BookOpen, Disc3, Ticket, ChevronRight, Loader2,
-  Play, Link2, Sparkles
+  Play, Link2, Sparkles, Share2
 } from 'lucide-react';
 import { get, post } from '../utils/api';
 import { formatDate, getCategoryColor } from '../utils/formatters';
@@ -304,6 +304,28 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
                     ))}
                   </div>
                 )}
+                <button
+                  onClick={async () => {
+                    try {
+                      const payload = isCatalogArtist
+                        ? { catalog_artist_id: catalogArtist?.id }
+                        : { artist_id: artist?.id };
+                      const shareData = await post('/sharing/artist', payload);
+                      if (navigator.share) {
+                        await navigator.share({ title: shareData.short_text, text: shareData.text, url: shareData.share_url });
+                      } else if (navigator.clipboard) {
+                        await navigator.clipboard.writeText(shareData.text);
+                        alert('Link copied to clipboard!');
+                      }
+                    } catch (e) {
+                      if (e.name !== 'AbortError') console.error('Share failed:', e);
+                    }
+                  }}
+                  className="px-4 py-2 bg-pink-500/10 hover:bg-pink-500/20 text-pink-400 rounded-lg transition-colors backdrop-blur-sm flex items-center gap-2 text-sm font-medium border border-pink-500/20"
+                >
+                  <Share2 className="w-4 h-4" />
+                  Share
+                </button>
               </div>
             </div>
           </div>

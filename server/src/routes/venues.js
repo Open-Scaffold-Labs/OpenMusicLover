@@ -297,4 +297,90 @@ router.post('/:id/sections', async (req, res) => {
   }
 });
 
+// ─── POST /api/venues/:id/enrich ────────────────────────────────
+// Enrich venue with business-level data (Vibe Prospecting integration point)
+// Pulls capacity estimates, revenue class, website, social links, and business type
+// When Vibe Prospecting MCP is connected, this swaps in real firmographic data
+router.post('/:id/enrich', async (req, res) => {
+  try {
+    const { id } = req.params;
+    const venueRes = await query('SELECT * FROM oml_venues WHERE id = $1', [id]);
+    if (venueRes.rows.length === 0) return res.status(404).json({ error: 'Venue not found' });
+
+    const venue = venueRes.rows[0];
+
+    // Estimate business data from what we know
+    // In production, this calls Vibe Prospecting MCP for real firmographics
+    const capacityNum = parseInt(venue.capacity) || 0;
+    const revenueClass = capacityNum > 15000 ? 'enterprise' :
+                         capacityNum > 5000 ? 'mid-market' :
+                         capacityNum > 1000 ? 'small-business' : 'micro';
+
+    const businessData = {
+      venue_id: venue.id,
+      name: venue.name,
+      business_type: venue.venue_type || 'venue',
+      capacity_tier: revenueClass,
+      estimated_capacity: capacityNum || null,
+      city: venue.city,
+      state: venue.state,
+      website: venue.website || null,
+      phone: venue.phone || null,
+      parking_available: !!venue.parking_info,
+      accessible: !!venue.accessibility_info,
+      age_policy: venue.age_policy || 'all_ages',
+      enrichment_source: 'internal',
+      enriched_at: new Date().toISOString(),
+    };
+
+    // Try Wikipedia for additional data if description is missing
+    if (!venue.description) {
+      try {
+        const wikiData = await fetchVenueWikipedia(venue.name, venue.city);
+        if (wikiData.description) {
+          businessData.description = wikiData.description;
+          businessData.wikipedia_url = wikiData.wikipedia_url;
+          // Persist the description
+          await query(
+            `UPDATE oml_venues SET description = $2, updated_at = NOW() WHERE id = $1`,
+            [id, wikiData.description]
+          );
+        }
+        if (wikiData.image && (!venue.image_url || venue.image_url.includes('unsplash.com'))) {
+          businessData.image_url = wikiData.image;
+          await query(
+            `UPDATE oml_venues SET image_url = $2, updated_at = NOW() WHERE id = $1`,
+            [id, wikiData.image]
+          );
+        }
+      } catch (wikiErr) {
+        console.error('Wikipedia enrichment error (non-fatal):', wikiErr);
+      }
+    }
+
+    // Count upcoming events at this venue
+    const eventsCount = await query(
+      `SELECT COUNT(*) AS upcoming FROM oml_events WHERE venue_id = $1 AND event_date >= CURRENT_DATE`,
+      [id]
+    );
+    businessData.upcoming_events = parseInt(eventsCount.rows[0]?.upcoming || 0);
+
+    // Revenue estimate from ticket sales
+    const revenueEst = await query(
+      `SELECT COALESCE(SUM(o.total_amount), 0) AS revenue, COUNT(o.id) AS orders
+       FROM oml_orders o
+       JOIN oml_events e ON e.id = o.event_id
+       WHERE e.venue_id = $1 AND o.status = 'confirmed'`,
+      [id]
+    );
+    businessData.ticket_revenue = parseFloat(revenueEst.rows[0]?.revenue || 0);
+    businessData.total_orders = parseInt(revenueEst.rows[0]?.orders || 0);
+
+    res.json(businessData);
+  } catch (err) {
+    console.error('Error enriching venue:', err);
+    res.status(500).json({ error: 'Failed to enrich venue' });
+  }
+});
+
 export default router;

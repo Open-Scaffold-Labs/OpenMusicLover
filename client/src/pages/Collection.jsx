@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { Plus, Search, LayoutGrid, List, Music, RotateCcw, ExternalLink, Heart, Loader2 } from 'lucide-react';
-import { get, post, put, del } from '../utils/api';
+import { Plus, Search, LayoutGrid, List, Music, RotateCcw, ExternalLink, Heart, Loader2, Download, FileText } from 'lucide-react';
+import { get, post, put, del, getToken } from '../utils/api';
 import { formatDate, getFormatLabel } from '../utils/formatters';
 import Modal from '../components/Modal';
 import CoverImage from '../components/CoverImage';
@@ -19,6 +19,7 @@ function Collection({ onSelectArtist }) {
   const [albumTracks, setAlbumTracks] = useState({});
   const [showTrackModal, setShowTrackModal] = useState(null);
   const [importAllProgress, setImportAllProgress] = useState(null); // { current, total, currentAlbum }
+  const [exporting, setExporting] = useState(false);
   const [showRecentOnly, setShowRecentOnly] = useState(false); // Filter for recently added
   const [formData, setFormData] = useState({
     name: '',
@@ -228,6 +229,37 @@ function Collection({ onSelectArtist }) {
     return a.title.localeCompare(b.title);
   });
 
+  const handleExport = async (format) => {
+    setExporting(true);
+    try {
+      const data = await get(`/exports/collection?format=${format}`);
+      if (format === 'csv') {
+        // CSV comes as string — trigger download
+        const blob = new Blob([typeof data === 'string' ? data : JSON.stringify(data)], { type: 'text/csv' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `rizzona-collection-${new Date().toISOString().split('T')[0]}.csv`;
+        a.click();
+        URL.revokeObjectURL(url);
+      } else {
+        // JSON — download as file
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `rizzona-collection-${new Date().toISOString().split('T')[0]}.json`;
+        a.click();
+        URL.revokeObjectURL(url);
+      }
+    } catch (err) {
+      console.error('Export failed:', err);
+      alert('Export failed. Please try again.');
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const stats = calculateStats();
   const recentlyAdded = getRecentlyAddedArtists();
 
@@ -241,17 +273,37 @@ function Collection({ onSelectArtist }) {
             {tab === 'artists' ? `${filteredArtists.length} artists` : `${filteredAlbums.length} albums`}
           </p>
         </div>
-        <button
-          onClick={() => {
-            setModalMode('create');
-            resetForm();
-            setShowModal(true);
-          }}
-          className="bg-accent hover:bg-accent-dark text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
-        >
-          <Plus className="w-5 h-5" />
-          Add {tab === 'artists' ? 'Artist' : 'Album'}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => handleExport('csv')}
+            disabled={exporting}
+            className="bg-white/5 hover:bg-white/10 text-gray-300 font-medium py-2 px-3 rounded-lg transition-colors flex items-center gap-1.5 text-sm border border-white/10"
+            title="Export as CSV"
+          >
+            <Download className="w-4 h-4" />
+            CSV
+          </button>
+          <button
+            onClick={() => handleExport('json')}
+            disabled={exporting}
+            className="bg-white/5 hover:bg-white/10 text-gray-300 font-medium py-2 px-3 rounded-lg transition-colors flex items-center gap-1.5 text-sm border border-white/10"
+            title="Export as JSON"
+          >
+            <FileText className="w-4 h-4" />
+            JSON
+          </button>
+          <button
+            onClick={() => {
+              setModalMode('create');
+              resetForm();
+              setShowModal(true);
+            }}
+            className="bg-accent hover:bg-accent-dark text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
+          >
+            <Plus className="w-5 h-5" />
+            Add {tab === 'artists' ? 'Artist' : 'Album'}
+          </button>
+        </div>
       </div>
 
       {/* Collection Stats */}
