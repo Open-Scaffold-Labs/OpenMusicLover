@@ -431,8 +431,8 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
           <div className="px-6 py-3 flex items-center justify-between">
             <div className="flex items-center gap-4">
               <div>
-                <h1 className="text-xl font-display font-bold text-white tracking-tight leading-none">Rizzona</h1>
-                <p className="text-xs text-accent leading-none mt-0.5">A music world, reimagined</p>
+                <h1 className="text-xl font-bold text-white tracking-tight leading-none" style={{ fontFamily: "'Outfit', sans-serif" }}>Rizzona</h1>
+                <p className="text-xs leading-none mt-0.5" style={{ color: '#3b82f6' }}>A music world, reimagined</p>
               </div>
               {greeting && (
                 <span className="text-gray-400 text-sm hidden md:inline">— {greeting}</span>
