@@ -686,23 +686,41 @@ export default function SeatGrid({
               </div>
             )}
 
-            <button
-              onClick={() => {
-                const sorted = [...selectedSeats].sort((a, b) => (a.row || '').localeCompare(b.row || '') || a.seat_number - b.seat_number);
-                onConfirm?.({
-                  seat_ids: sorted.map(s => s.id),
-                  seatLabels: sorted.map(s => `Row ${s.row}, Seat ${s.seat_number}`),
-                  quantity: sorted.length,
-                });
-              }}
-              className="w-full py-2.5 rounded-lg font-semibold text-white text-sm transition-all hover:brightness-110 flex items-center justify-center gap-2"
-              style={{ backgroundColor: sectionColor }}
-            >
-              <Eye className="w-4 h-4" />
-              Confirm {selectedSeats.length} Seat{selectedSeats.length !== 1 ? 's' : ''}
-              {pricePerSeat > 0 && ` — $${runningTotal}`}
-            </button>
+            <div className="flex gap-2">
+              <button
+                onClick={onBack}
+                className="flex-shrink-0 px-4 py-2.5 rounded-lg font-medium text-gray-300 text-sm bg-white/10 hover:bg-white/20 transition-all flex items-center justify-center gap-1.5"
+              >
+                <ArrowLeft className="w-4 h-4" /> Back
+              </button>
+              <button
+                onClick={() => {
+                  const sorted = [...selectedSeats].sort((a, b) => (a.row || '').localeCompare(b.row || '') || a.seat_number - b.seat_number);
+                  onConfirm?.({
+                    seat_ids: sorted.map(s => s.id),
+                    seatLabels: sorted.map(s => `Row ${s.row}, Seat ${s.seat_number}`),
+                    quantity: sorted.length,
+                  });
+                }}
+                className="flex-1 py-2.5 rounded-lg font-semibold text-white text-sm transition-all hover:brightness-110 flex items-center justify-center gap-2"
+                style={{ backgroundColor: sectionColor }}
+              >
+                <Eye className="w-4 h-4" />
+                Confirm {selectedSeats.length} Seat{selectedSeats.length !== 1 ? 's' : ''}
+                {pricePerSeat > 0 && ` — $${runningTotal}`}
+              </button>
+            </div>
           </div>
+        )}
+
+        {/* Bottom back button when no seats selected */}
+        {selectedSeats.length === 0 && (
+          <button
+            onClick={onBack}
+            className="w-full py-2.5 rounded-lg font-medium text-gray-300 text-sm bg-white/10 hover:bg-white/20 transition-all flex items-center justify-center gap-1.5 mt-2"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Sections
+          </button>
         )}
       </div>
     </div>

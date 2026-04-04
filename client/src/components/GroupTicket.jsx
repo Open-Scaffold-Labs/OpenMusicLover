@@ -388,6 +388,14 @@ export default function GroupTicket({
             </div>
           ))}
         </div>
+
+        {/* Bottom back button — always reachable at the end of scroll */}
+        <button
+          onClick={onClose}
+          className="w-full py-2.5 rounded-lg font-medium text-gray-300 text-sm bg-white/10 hover:bg-white/20 transition-all flex items-center justify-center gap-1.5"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back
+        </button>
       </div>
     );
   }
@@ -643,6 +651,14 @@ export default function GroupTicket({
       >
         <Trash2 className="w-3.5 h-3.5" />
         {isOrganizer ? 'Cancel Group' : 'Leave Group'}
+      </button>
+
+      {/* Bottom back button — always reachable at the end of scroll */}
+      <button
+        onClick={onClose}
+        className="w-full py-2.5 rounded-lg font-medium text-gray-300 text-sm bg-white/10 hover:bg-white/20 transition-all flex items-center justify-center gap-1.5"
+      >
+        <ArrowLeft className="w-4 h-4" /> Back to Tickets
       </button>
     </div>
   );

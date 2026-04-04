@@ -1279,6 +1279,14 @@ function Tickets() {
               Exchange
             </button>
           </div>
+
+          {/* Bottom back button — always reachable at the end of scroll */}
+          <button
+            onClick={handleBackToEvents}
+            className="w-full py-2.5 rounded-lg font-medium text-gray-300 text-sm bg-white/10 hover:bg-white/20 transition-all flex items-center justify-center gap-1.5"
+          >
+            ← Back to All Shows
+          </button>
         </div>
       )}
 
@@ -1382,6 +1390,14 @@ function Tickets() {
             <ShieldCheck className="w-4 h-4 text-green-400" />
             <p className="text-xs text-green-400">OML Guarantee: Face value. Full refund if cancelled. No surprises.</p>
           </div>
+
+          {/* Bottom back button — always reachable at the end of scroll */}
+          <button
+            onClick={() => setCheckoutStep(null)}
+            className="w-full py-2.5 rounded-lg font-medium text-gray-300 text-sm bg-white/10 hover:bg-white/20 transition-all flex items-center justify-center gap-1.5 mt-4"
+          >
+            ← Back to Event
+          </button>
         </div>
       )}
 
