@@ -1261,8 +1261,14 @@ router.get('/', async (req, res) => {
     }
 
     if (sort === 'popular') {
-      sql += ` ORDER BY ca.collector_count DESC`;
-    } else if (sort === 'recent') {
+      // Rank artists with rich content first, then by collector engagement
+      sql += ` ORDER BY
+        CASE WHEN ca.image_url IS NOT NULL AND ca.bio IS NOT NULL THEN 0
+             WHEN ca.image_url IS NOT NULL OR ca.bio IS NOT NULL THEN 1
+             ELSE 2 END ASC,
+        ca.collector_count DESC,
+        ca.name ASC`;
+    } else if (sort === 'recent' || sort === 'recently-added') {
       sql += ` ORDER BY ca.created_at DESC`;
     } else {
       sql += ` ORDER BY ca.name ASC`;
