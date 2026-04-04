@@ -65,7 +65,9 @@ router.post('/generate/:venueSectionId', async (req, res) => {
 
 /**
  * POST /api/seats/generate-for-event/:eventId
- * Auto-generate seats for ALL sections of an event's venue (if they don't exist yet).
+ * Auto-generate seats for ALL seated sections of an event's venue.
+ * If existing seats don't match the section's configured seats_per_row × row_count,
+ * the stale seats are deleted and regenerated with the correct layout.
  */
 router.post('/generate-for-event/:eventId', async (req, res) => {
   try {
@@ -80,31 +82,64 @@ router.post('/generate-for-event/:eventId', async (req, res) => {
     );
 
     let totalGenerated = 0;
+    let regenerated = 0;
     for (const section of sections.rows) {
+      const rowCount = section.row_count || 10;
+      const seatsPerRow = section.seats_per_row || 40; // sane default, never use capacity/rowCount
+
+      const expectedTotal = rowCount * seatsPerRow;
+
       const existing = await query(
         'SELECT COUNT(*) AS count FROM oml_seats WHERE venue_section_id = $1',
         [section.id]
       );
-      if (parseInt(existing.rows[0].count) > 0) continue;
+      const existingCount = parseInt(existing.rows[0].count);
 
-      const rowCount = section.row_count || 10;
-      const seatsPerRow = section.seats_per_row || Math.ceil(section.capacity / rowCount);
+      // Check if seats exist but with wrong layout (e.g. generated from bad capacity/rowCount fallback)
+      if (existingCount > 0) {
+        const maxSeatNum = await query(
+          'SELECT MAX(seat_number) AS max_num FROM oml_seats WHERE venue_section_id = $1',
+          [section.id]
+        );
+        const maxNum = parseInt(maxSeatNum.rows[0].max_num || 0);
 
+        // If max seat number exceeds configured seats_per_row, seats were generated wrong — nuke and redo
+        if (maxNum > seatsPerRow || existingCount !== expectedTotal) {
+          // Only delete seats that have no active assignments
+          const activeAssignments = await query(
+            `SELECT COUNT(*) AS count FROM oml_seat_assignments sa
+             JOIN oml_seats s ON s.id = sa.seat_id
+             WHERE s.venue_section_id = $1 AND sa.status IN ('confirmed', 'held')`,
+            [section.id]
+          );
+          if (parseInt(activeAssignments.rows[0].count) === 0) {
+            await query('DELETE FROM oml_seats WHERE venue_section_id = $1', [section.id]);
+            regenerated++;
+          } else {
+            continue; // skip — can't regenerate while seats have active bookings
+          }
+        } else {
+          continue; // seats are correct, skip
+        }
+      }
+
+      // Generate seats: rows A, B, C... seats 1, 2, 3...
       for (let r = 0; r < rowCount; r++) {
         const rowLabel = String.fromCharCode(65 + (r % 26)) + (r >= 26 ? String(Math.floor(r / 26)) : '');
         for (let s = 1; s <= seatsPerRow; s++) {
-          const isAisle = s === 1 || s === seatsPerRow;
+          const isAisle = s === 1 || s === seatsPerRow || s === Math.floor(seatsPerRow / 2) || s === Math.ceil(seatsPerRow / 2) + 1;
+          const isAccessible = r === 0 && (s === 1 || s === seatsPerRow);
           await query(
-            `INSERT INTO oml_seats (venue_section_id, row_label, seat_number, is_aisle, x_offset, y_offset)
-             VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING`,
-            [section.id, rowLabel, s, isAisle, s, r]
+            `INSERT INTO oml_seats (venue_section_id, row_label, seat_number, seat_type, is_accessible, is_aisle, x_offset, y_offset)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT DO NOTHING`,
+            [section.id, rowLabel, s, isAccessible ? 'accessible' : 'standard', isAccessible, isAisle, s, r]
           );
           totalGenerated++;
         }
       }
     }
 
-    res.json({ generated: totalGenerated, sections: sections.rows.length });
+    res.json({ generated: totalGenerated, regenerated, sections: sections.rows.length });
   } catch (err) {
     console.error('Error generating event seats:', err);
     res.status(500).json({ error: 'Failed to generate seats' });

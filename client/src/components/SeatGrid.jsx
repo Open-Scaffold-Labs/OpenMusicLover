@@ -491,16 +491,21 @@ export default function SeatGrid({
             const rowSeats = rows[rowLabel];
             const isEvenRow = rowIndex % 2 === 0;
             const proximity = 1 - (rowIndex / Math.max(totalRows - 1, 1));
-            const rowTint = proximity > 0.7 ? 'bg-accent/[0.06]' : proximity > 0.4 ? 'bg-accent/[0.03]' : 'bg-transparent';
+            // Row tint: use section color with proximity-based opacity (inline style, not Tailwind)
+            const rowBgAlpha = proximity > 0.7 ? 0.08 : proximity > 0.4 ? 0.04 : 0;
             const hasAccessible = rowSeats.some(s => s.is_accessible);
             if (showAccessibleOnly && !hasAccessible) return null;
 
             return (
               <div
                 key={rowLabel}
-                className={`flex items-center gap-0.5 py-0.5 px-1 rounded ${isEvenRow ? 'bg-white/[0.02]' : ''} ${rowTint}`}
+                className={`flex items-center gap-0.5 py-0.5 px-1 rounded`}
+                style={{ backgroundColor: rowBgAlpha > 0 ? `${sectionColor}${Math.round(rowBgAlpha * 255).toString(16).padStart(2, '0')}` : (isEvenRow ? 'rgba(255,255,255,0.02)' : 'transparent') }}
               >
-                <span className={`text-xs font-mono w-5 text-right mr-1 flex-shrink-0 ${proximity > 0.7 ? 'text-accent/60' : 'text-gray-600'}`}>
+                <span
+                  className="text-xs font-mono w-5 text-right mr-1 flex-shrink-0"
+                  style={{ color: proximity > 0.7 ? sectionColor : '#4b5563' }}
+                >
                   {rowLabel}
                 </span>
 
@@ -522,15 +527,18 @@ export default function SeatGrid({
                     } else if (selected) {
                       bg = sectionColor; border = sectionColor; text = '#ffffff';
                     } else if (hasScore) {
-                      // Score heatmap mode
                       const sc = seatScoreData.score;
                       const c = scoreColor(sc);
                       bg = `${c}20`; border = `${c}50`; text = c;
                     } else if (accessible) {
                       bg = 'rgba(59,130,246,0.15)'; border = 'rgba(59,130,246,0.4)'; text = '#60a5fa';
                     } else {
-                      const alpha = 0.08 + proximity * 0.10;
-                      bg = `rgba(255,255,255,${alpha})`; border = `rgba(255,255,255,${0.12 + proximity * 0.10})`; text = '#9ca3af';
+                      // Proximity-based coloring: front rows get the section color tint, back rows are neutral
+                      const tintAlpha = 0.06 + proximity * 0.14; // 6% to 20%
+                      const borderAlpha = 0.10 + proximity * 0.15; // 10% to 25%
+                      bg = `${sectionColor}${Math.round(tintAlpha * 255).toString(16).padStart(2, '0')}`;
+                      border = `${sectionColor}${Math.round(borderAlpha * 255).toString(16).padStart(2, '0')}`;
+                      text = proximity > 0.6 ? '#d1d5db' : '#9ca3af';
                     }
 
                     return (
@@ -544,7 +552,7 @@ export default function SeatGrid({
                           relative flex items-center justify-center text-[10px] font-mono rounded-sm
                           transition-all duration-100
                           ${taken ? 'cursor-not-allowed' : 'cursor-pointer'}
-                          ${selected ? 'shadow-md shadow-accent/30 z-10' : ''}
+                          ${selected ? 'shadow-md z-10' : ''}
                           ${pulsing ? 'seat-pulse' : ''}
                           ${hovered && !taken ? 'ring-1 ring-white/40 z-10' : ''}
                           ${dimmed ? 'opacity-30' : ''}
@@ -557,6 +565,7 @@ export default function SeatGrid({
                           borderWidth: '1px', borderStyle: 'solid', borderColor: border,
                           color: text,
                           fontSize: zoom >= 1.25 ? '11px' : '10px',
+                          ...(selected ? { boxShadow: `0 4px 12px ${sectionColor}40` } : {}),
                         }}
                       >
                         {hasScore && !selected ? seatScoreData.score : (
@@ -565,14 +574,17 @@ export default function SeatGrid({
                           ) : seat.seat_number
                         )}
                         {selected && (
-                          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-white border border-accent shadow-sm" />
+                          <span className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-white shadow-sm" style={{ borderWidth: '1px', borderColor: sectionColor }} />
                         )}
                       </button>
                     );
                   })}
                 </div>
 
-                <span className={`text-xs font-mono w-5 ml-1 flex-shrink-0 ${proximity > 0.7 ? 'text-accent/60' : 'text-gray-600'}`}>
+                <span
+                  className="text-xs font-mono w-5 ml-1 flex-shrink-0"
+                  style={{ color: proximity > 0.7 ? sectionColor : '#4b5563' }}
+                >
                   {rowLabel}
                 </span>
               </div>
@@ -619,7 +631,7 @@ export default function SeatGrid({
       {/* ── Legend ── */}
       <div className="flex items-center justify-center gap-3 text-[10px] text-gray-500 flex-wrap">
         <span className="flex items-center gap-1">
-          <span className="w-3 h-3 rounded-sm border border-white/15" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }} />
+          <span className="w-3 h-3 rounded-sm" style={{ backgroundColor: `${sectionColor}30`, border: `1px solid ${sectionColor}40` }} />
           Available
         </span>
         <span className="flex items-center gap-1">
@@ -644,7 +656,7 @@ export default function SeatGrid({
         )}
         {totalRows > 3 && (
           <span className="flex items-center gap-1">
-            <span className="w-6 h-3 rounded-sm" style={{ background: 'linear-gradient(to right, rgba(59,130,246,0.2), rgba(255,255,255,0.04))' }} />
+            <span className="w-6 h-3 rounded-sm" style={{ background: `linear-gradient(to right, ${sectionColor}40, rgba(255,255,255,0.04))` }} />
             Closer → Far
           </span>
         )}
