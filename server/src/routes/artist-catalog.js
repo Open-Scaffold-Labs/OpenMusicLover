@@ -1307,7 +1307,82 @@ router.get('/:idOrSlug', async (req, res) => {
       return res.status(404).json({ error: 'Artist not found' });
     }
 
-    const artist = result.rows[0];
+    let artist = result.rows[0];
+
+    // ─── Auto-enrich on view: if artist is missing bio or image, fetch on demand ───
+    const needsEnrich = !artist.bio || !artist.image_url;
+    if (needsEnrich) {
+      try {
+        // Fetch Wikipedia bio + image
+        const wikiData = await fetchWikipediaBio(artist.name);
+
+        // Fetch iTunes image as fallback
+        let imageUrl = wikiData.image || artist.image_url;
+        if (!imageUrl) {
+          imageUrl = await fetchArtistImage(artist.name);
+        }
+
+        // Fetch genre data if missing
+        let genreData = { genre: artist.primary_genre, tags: [] };
+        if (!artist.primary_genre) {
+          genreData = await fetchArtistGenre(artist.name);
+        }
+
+        // Update the database
+        const updatedRes = await query(`
+          UPDATE oml_catalog_artists
+          SET
+            bio = COALESCE($2, bio),
+            bio_source = CASE WHEN $2 IS NOT NULL AND bio IS NULL THEN 'wikipedia' ELSE bio_source END,
+            wikipedia_url = COALESCE($3, wikipedia_url),
+            image_url = COALESCE($4, image_url),
+            primary_genre = COALESCE($5, primary_genre),
+            genre_tags = CASE WHEN genre_tags = '[]'::jsonb AND $6::jsonb != '[]'::jsonb THEN $6::jsonb ELSE genre_tags END,
+            enrichment_status = 'complete',
+            last_enriched = NOW(),
+            updated_at = NOW()
+          WHERE id = $1
+          RETURNING *
+        `, [
+          artist.id,
+          wikiData.bio,
+          wikiData.url,
+          imageUrl,
+          genreData.genre || artist.primary_genre,
+          JSON.stringify(genreData.tags || []),
+        ]);
+
+        if (updatedRes.rows.length > 0) {
+          artist = updatedRes.rows[0];
+        }
+      } catch (enrichErr) {
+        console.error('Auto-enrich failed (non-blocking):', enrichErr.message);
+        // Continue with what we have — don't block the response
+      }
+    }
+
+    // Fetch iTunes discography (top albums) for rich display
+    let discography = [];
+    try {
+      const itunesRes = await fetch(
+        `https://itunes.apple.com/search?term=${encodeURIComponent(artist.name)}&entity=album&limit=12&sort=recent`
+      );
+      if (itunesRes.ok) {
+        const itunesData = await itunesRes.json();
+        discography = (itunesData.results || [])
+          .filter(a => a.collectionType === 'Album' && a.artistName?.toLowerCase() === artist.name?.toLowerCase())
+          .map(a => ({
+            name: a.collectionName,
+            artwork: a.artworkUrl100?.replace('100x100', '600x600'),
+            year: a.releaseDate ? new Date(a.releaseDate).getFullYear() : null,
+            genre: a.primaryGenreName,
+            track_count: a.trackCount,
+            itunes_url: a.collectionViewUrl,
+          }));
+      }
+    } catch (discErr) {
+      // Non-blocking
+    }
 
     const genresResult = await query(`
       SELECT g.id, g.name, g.slug, ag.is_primary
@@ -1346,6 +1421,7 @@ router.get('/:idOrSlug', async (req, res) => {
       genres: genresResult.rows,
       similar_artists: similarResult.rows,
       upcoming_events: eventsResult.rows,
+      discography,
     };
 
     res.json(response);

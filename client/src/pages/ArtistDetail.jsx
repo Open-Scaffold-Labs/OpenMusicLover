@@ -1,9 +1,40 @@
 import React, { useState, useEffect } from 'react';
-import { ArrowLeft, Plus, Star, Music, RotateCcw, ExternalLink, Globe, Heart } from 'lucide-react';
+import {
+  ArrowLeft, Plus, Star, Music, RotateCcw, ExternalLink, Globe, Heart,
+  MapPin, Calendar, Users, BookOpen, Disc3, Ticket, ChevronRight, Loader2,
+  Play, Link2, Sparkles
+} from 'lucide-react';
 import { get, post } from '../utils/api';
 import { formatDate, getCategoryColor } from '../utils/formatters';
 import Modal from '../components/Modal';
 import CoverImage from '../components/CoverImage';
+
+// ─── Genre color mapping for visual badges ───
+const GENRE_COLORS = {
+  rock: 'from-red-500 to-orange-600',
+  alternative: 'from-purple-500 to-pink-600',
+  indie: 'from-teal-500 to-emerald-600',
+  pop: 'from-pink-500 to-rose-600',
+  'hip-hop': 'from-yellow-500 to-amber-600',
+  'r&b': 'from-violet-500 to-purple-600',
+  electronic: 'from-cyan-500 to-blue-600',
+  jazz: 'from-amber-500 to-yellow-600',
+  country: 'from-orange-500 to-amber-600',
+  metal: 'from-gray-600 to-red-700',
+  punk: 'from-green-500 to-lime-600',
+  folk: 'from-emerald-500 to-teal-600',
+  classical: 'from-indigo-500 to-violet-600',
+  blues: 'from-blue-600 to-indigo-700',
+};
+
+function getGenreGradient(genre) {
+  if (!genre) return 'from-accent to-purple-600';
+  const lower = genre.toLowerCase();
+  for (const [key, val] of Object.entries(GENRE_COLORS)) {
+    if (lower.includes(key)) return val;
+  }
+  return 'from-accent to-purple-600';
+}
 
 function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
   const [artist, setArtist] = useState(null);
@@ -31,12 +62,10 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
     try {
       setLoading(true);
       if (catalogArtistId && !artistId) {
-        // Catalog artist mode
         const catalogRes = await get(`/api/artist-catalog/${catalogArtistId}`);
         setCatalogArtist(catalogRes.data || catalogRes || null);
         setTab('about');
       } else if (artistId) {
-        // Personal artist mode
         const [artistRes, albumsRes, storiesRes, concertsRes] = await Promise.all([
           get(`/artists/${artistId}`),
           get(`/albums?artistId=${artistId}`),
@@ -48,16 +77,13 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
         setAlbums(albumsRes.data || []);
         setStories(storiesRes.data || []);
         setConcerts(concertsRes.data || []);
-        setTab('personal');
+        setTab('about');
 
-        // Try to find matching catalog artist
         if (artistRes.data?.catalogArtistId) {
           try {
             const catRes = await get(`/api/artist-catalog/${artistRes.data.catalogArtistId}`);
             setCatalogArtist(catRes.data || catRes);
-          } catch (err) {
-            // Catalog artist not found, no worries
-          }
+          } catch (err) { /* ok */ }
         }
       }
     } catch (error) {
@@ -88,427 +114,470 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
   };
 
   if (loading) {
-    return <div className="p-6 text-center text-gray-400">Loading...</div>;
-  }
-
-  if (!artist && !catalogArtist) {
     return (
-      <div className="p-6 text-center text-gray-400">
-        Artist not found
+      <div className="flex flex-col items-center justify-center py-32 text-gray-400">
+        <Loader2 className="w-8 h-8 animate-spin mb-3 text-accent" />
+        <p className="text-sm">Loading artist...</p>
       </div>
     );
   }
 
+  if (!artist && !catalogArtist) {
+    return <div className="p-6 text-center text-gray-400">Artist not found</div>;
+  }
+
   const displayArtist = catalogArtist || artist;
+  const discography = catalogArtist?.discography || [];
+  const genreGradient = getGenreGradient(displayArtist.primary_genre);
+  const hasRichData = displayArtist.bio || displayArtist.image_url;
+
+  // Build tab list
+  const tabs = [];
+  tabs.push({ key: 'about', label: 'About' });
+  if (discography.length > 0 || albums.length > 0) {
+    tabs.push({ key: 'discography', label: `Discography (${discography.length || albums.length})` });
+  }
+  if (catalogArtist?.upcoming_events?.length > 0) {
+    tabs.push({ key: 'events', label: `Shows (${catalogArtist.upcoming_events.length})` });
+  }
+  if (catalogArtist?.similar_artists?.length > 0) {
+    tabs.push({ key: 'similar', label: `Similar (${catalogArtist.similar_artists.length})` });
+  }
+  if (!isCatalogArtist && stories.length > 0) {
+    tabs.push({ key: 'stories', label: `Stories (${stories.length})` });
+  }
+  if (!isCatalogArtist && concerts.length > 0) {
+    tabs.push({ key: 'concerts', label: `Concerts (${concerts.length})` });
+  }
 
   return (
-    <div className="space-y-6">
-      {/* Hero Section */}
-      <div className="bg-gradient-to-r from-accent/20 to-purple-500/20 border-b border-white/10 p-6 rounded-lg">
-        <div className="flex items-start gap-6">
+    <div className="space-y-0 -mx-6 -mt-6">
+      {/* ═══════════════ HERO SECTION ═══════════════ */}
+      <div className="relative overflow-hidden">
+        {/* Full-bleed background image with gradient overlay */}
+        <div className="absolute inset-0">
+          {displayArtist.image_url ? (
+            <img
+              src={displayArtist.image_url}
+              alt=""
+              className="w-full h-full object-cover scale-110 blur-sm"
+              draggable={false}
+            />
+          ) : (
+            <div className={`w-full h-full bg-gradient-to-br ${genreGradient}`} />
+          )}
+          <div className="absolute inset-0 bg-gradient-to-t from-primary via-primary/80 to-primary/30" />
+          <div className="absolute inset-0 bg-gradient-to-r from-primary/60 to-transparent" />
+        </div>
+
+        {/* Content */}
+        <div className="relative px-6 pt-6 pb-8">
+          {/* Back button */}
           <button
             onClick={() => onNavigate(isCatalogArtist ? 'artists' : 'collection')}
-            className="p-2 hover:bg-white/10 rounded transition-colors flex-shrink-0"
+            className="mb-6 p-2 bg-black/30 hover:bg-black/50 rounded-lg transition-colors backdrop-blur-sm inline-flex items-center gap-2 text-white/80 hover:text-white"
           >
-            <ArrowLeft className="w-5 h-5" />
+            <ArrowLeft className="w-4 h-4" />
+            <span className="text-sm">Back</span>
           </button>
-          <div className="flex-1">
-            <div className="flex gap-4 items-start">
-              {displayArtist.image_url && (
-                <div className="w-24 h-24 rounded-lg flex-shrink-0">
-                  <CoverImage
-                    src={displayArtist.image_url}
-                    alt={displayArtist.name}
-                    variant="artist"
-                    fallbackLabel={displayArtist.name}
-                    className="w-full h-full rounded-lg"
-                  />
-                </div>
+
+          <div className="flex flex-col md:flex-row gap-6 items-start">
+            {/* Artist image — large and prominent */}
+            <div className="w-48 h-48 md:w-56 md:h-56 rounded-2xl overflow-hidden flex-shrink-0 shadow-2xl shadow-black/50 border-2 border-white/10">
+              <CoverImage
+                src={displayArtist.image_url}
+                alt={displayArtist.name}
+                variant="artist"
+                fallbackLabel={displayArtist.name}
+                iconSize="lg"
+                className="w-full h-full"
+              />
+            </div>
+
+            {/* Artist info */}
+            <div className="flex-1 min-w-0">
+              {/* Genre pill */}
+              {displayArtist.primary_genre && (
+                <span className={`inline-block text-xs font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-gradient-to-r ${genreGradient} text-white mb-3 shadow-lg`}>
+                  {displayArtist.primary_genre}
+                </span>
               )}
-              <div className="flex-1">
-                <h1 className="text-4xl font-bold text-white mb-2">{displayArtist.name}</h1>
-                <div className="flex flex-wrap gap-3 mb-3">
-                  {displayArtist.primary_genre && (
-                    <span className="text-sm bg-accent/20 text-accent px-3 py-1 rounded-full">
-                      {displayArtist.primary_genre}
-                    </span>
-                  )}
-                  {displayArtist.secondary_genre && (
-                    <span className="text-sm bg-purple-500/20 text-purple-300 px-3 py-1 rounded-full">
-                      {displayArtist.secondary_genre}
-                    </span>
-                  )}
-                </div>
+
+              <h1 className="text-4xl md:text-5xl font-black text-white mb-3 leading-tight drop-shadow-lg">
+                {displayArtist.name}
+              </h1>
+
+              {/* Meta row: origin, years active */}
+              <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300 mb-4">
                 {displayArtist.origin_city && (
-                  <p className="text-gray-400 text-sm mb-3">
+                  <span className="flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-accent" />
                     {displayArtist.origin_city}
                     {displayArtist.origin_country && `, ${displayArtist.origin_country}`}
-                  </p>
+                  </span>
                 )}
                 {displayArtist.years_active && (
-                  <p className="text-gray-500 text-sm mb-4">{displayArtist.years_active}</p>
+                  <span className="flex items-center gap-1.5">
+                    <Calendar className="w-3.5 h-3.5 text-accent" />
+                    {displayArtist.years_active}
+                  </span>
                 )}
-                {!isCatalogArtist && artist?.personalRating > 0 && (
-                  <div className="flex items-center gap-1">
-                    {[...Array(artist.personalRating)].map((_, i) => (
-                      <Star key={i} className="w-4 h-4 fill-warm text-warm" />
-                    ))}
-                  </div>
+                {displayArtist.collector_count > 0 && (
+                  <span className="flex items-center gap-1.5">
+                    <Users className="w-3.5 h-3.5 text-accent" />
+                    {displayArtist.collector_count} collectors
+                  </span>
                 )}
               </div>
-              <div className="flex flex-col gap-2">
+
+              {/* Genre tags */}
+              {displayArtist.genre_tags && displayArtist.genre_tags.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-4">
+                  {displayArtist.genre_tags.slice(0, 8).map((tag, i) => (
+                    <span key={i} className="text-xs bg-white/10 text-white/80 px-2.5 py-1 rounded-full backdrop-blur-sm border border-white/5">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              )}
+
+              {/* Action buttons */}
+              <div className="flex flex-wrap gap-2">
                 {displayArtist.website_url && (
                   <a
                     href={displayArtist.website_url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-2 bg-accent hover:bg-accent-dark text-white rounded-lg transition-colors flex items-center gap-2"
+                    className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors backdrop-blur-sm flex items-center gap-2 text-sm font-medium border border-white/10"
                   >
                     <Globe className="w-4 h-4" />
-                    <span className="text-sm">Visit</span>
+                    Website
+                  </a>
+                )}
+                {displayArtist.wikipedia_url && (
+                  <a
+                    href={displayArtist.wikipedia_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="px-4 py-2 bg-white/10 hover:bg-white/20 text-white rounded-lg transition-colors backdrop-blur-sm flex items-center gap-2 text-sm font-medium border border-white/10"
+                  >
+                    <BookOpen className="w-4 h-4" />
+                    Wikipedia
                   </a>
                 )}
                 {isCatalogArtist && (
                   <button
                     onClick={() => setInCollection(!inCollection)}
-                    className={`p-2 rounded-lg transition-colors flex items-center gap-2 ${
+                    className={`px-4 py-2 rounded-lg transition-all flex items-center gap-2 text-sm font-medium border ${
                       inCollection
-                        ? 'bg-warm text-white hover:bg-warm/80'
-                        : 'bg-white/10 text-gray-300 hover:bg-white/20'
+                        ? 'bg-warm text-white border-warm shadow-lg shadow-warm/20'
+                        : 'bg-white/10 text-white border-white/10 hover:bg-accent/20 hover:border-accent/50'
                     }`}
                   >
                     <Heart className={`w-4 h-4 ${inCollection ? 'fill-current' : ''}`} />
-                    <span className="text-sm">{inCollection ? 'In Collection' : 'Add'}</span>
+                    {inCollection ? 'In Collection' : 'Add to Collection'}
                   </button>
+                )}
+                {!isCatalogArtist && artist?.personal_rating > 0 && (
+                  <div className="flex items-center gap-0.5 px-3 py-2 bg-white/10 rounded-lg border border-white/10">
+                    {[...Array(5)].map((_, i) => (
+                      <Star key={i} className={`w-4 h-4 ${i < artist.personal_rating ? 'fill-warm text-warm' : 'text-gray-600'}`} />
+                    ))}
+                  </div>
                 )}
               </div>
             </div>
           </div>
+
+          {/* Stats bar at bottom of hero */}
+          {(discography.length > 0 || catalogArtist?.concert_count > 0 || catalogArtist?.story_count > 0) && (
+            <div className="flex gap-6 mt-6 pt-4 border-t border-white/10">
+              {discography.length > 0 && (
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-white">{discography.length}</p>
+                  <p className="text-xs text-gray-400 uppercase tracking-wider">Albums</p>
+                </div>
+              )}
+              {catalogArtist?.concert_count > 0 && (
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-white">{catalogArtist.concert_count}</p>
+                  <p className="text-xs text-gray-400 uppercase tracking-wider">Shows Logged</p>
+                </div>
+              )}
+              {catalogArtist?.story_count > 0 && (
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-white">{catalogArtist.story_count}</p>
+                  <p className="text-xs text-gray-400 uppercase tracking-wider">Stories</p>
+                </div>
+              )}
+              {catalogArtist?.avg_rating > 0 && (
+                <div className="text-center">
+                  <p className="text-2xl font-bold text-warm">{Number(catalogArtist.avg_rating).toFixed(1)}</p>
+                  <p className="text-xs text-gray-400 uppercase tracking-wider">Avg Rating</p>
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
-      <div className="p-6 space-y-6">
-        {/* Tabs */}
-        <div className="flex gap-2 border-b border-white/10 overflow-x-auto">
-          {isCatalogArtist ? (
-            <>
-              <button
-                onClick={() => setTab('about')}
-                className={`py-3 px-4 font-medium border-b-2 transition-colors whitespace-nowrap ${
-                  tab === 'about'
-                    ? 'text-accent border-accent'
-                    : 'text-gray-400 border-transparent hover:text-white'
-                }`}
-              >
-                About
-              </button>
-              {catalogArtist?.upcoming_events && catalogArtist.upcoming_events.length > 0 && (
-                <button
-                  onClick={() => setTab('events')}
-                  className={`py-3 px-4 font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    tab === 'events'
-                      ? 'text-accent border-accent'
-                      : 'text-gray-400 border-transparent hover:text-white'
-                  }`}
-                >
-                  Events ({catalogArtist.upcoming_events.length})
-                </button>
-              )}
-              {catalogArtist?.similar_artists && catalogArtist.similar_artists.length > 0 && (
-                <button
-                  onClick={() => setTab('similar')}
-                  className={`py-3 px-4 font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    tab === 'similar'
-                      ? 'text-accent border-accent'
-                      : 'text-gray-400 border-transparent hover:text-white'
-                  }`}
-                >
-                  Similar Artists ({catalogArtist.similar_artists.length})
-                </button>
-              )}
-              {catalogArtist?.collector_count > 0 && (
-                <button
-                  onClick={() => setTab('community')}
-                  className={`py-3 px-4 font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    tab === 'community'
-                      ? 'text-accent border-accent'
-                      : 'text-gray-400 border-transparent hover:text-white'
-                  }`}
-                >
-                  Community
-                </button>
-              )}
-              {artist && (
-                <button
-                  onClick={() => setTab('personal')}
-                  className={`py-3 px-4 font-medium border-b-2 transition-colors whitespace-nowrap ${
-                    tab === 'personal'
-                      ? 'text-accent border-accent'
-                      : 'text-gray-400 border-transparent hover:text-white'
-                  }`}
-                >
-                  My Collection
-                </button>
-              )}
-            </>
-          ) : (
-            <>
-              <button
-                onClick={() => setTab('albums')}
-                className={`py-3 px-4 font-medium border-b-2 transition-colors ${
-                  tab === 'albums'
-                    ? 'text-accent border-accent'
-                    : 'text-gray-400 border-transparent hover:text-white'
-                }`}
-              >
-                Albums ({albums.length})
-              </button>
-              <button
-                onClick={() => setTab('stories')}
-                className={`py-3 px-4 font-medium border-b-2 transition-colors ${
-                  tab === 'stories'
-                    ? 'text-accent border-accent'
-                    : 'text-gray-400 border-transparent hover:text-white'
-                }`}
-              >
-                Stories ({stories.length})
-              </button>
-              <button
-                onClick={() => setTab('concerts')}
-                className={`py-3 px-4 font-medium border-b-2 transition-colors ${
-                  tab === 'concerts'
-                    ? 'text-accent border-accent'
-                    : 'text-gray-400 border-transparent hover:text-white'
-                }`}
-              >
-                Concerts ({concerts.length})
-              </button>
-            </>
-          )}
+      {/* ═══════════════ TABS ═══════════════ */}
+      <div className="px-6 pt-2">
+        <div className="flex gap-1 border-b border-white/10 overflow-x-auto scrollbar-hide">
+          {tabs.map(t => (
+            <button
+              key={t.key}
+              onClick={() => setTab(t.key)}
+              className={`py-3 px-4 font-medium text-sm border-b-2 transition-colors whitespace-nowrap ${
+                tab === t.key
+                  ? 'text-accent border-accent'
+                  : 'text-gray-400 border-transparent hover:text-white hover:border-white/20'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
         </div>
+      </div>
 
-        {/* About Tab (Catalog) */}
-        {isCatalogArtist && tab === 'about' && catalogArtist && (
-          <div className="grid grid-cols-3 gap-8">
-            <div className="col-span-2">
-              {catalogArtist.bio && (
-                <div>
-                  <h3 className="text-xl font-bold text-white mb-3">Bio</h3>
-                  <p className="text-gray-300 leading-relaxed">{catalogArtist.bio}</p>
-                </div>
-              )}
-            </div>
-            <div className="space-y-6">
-              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
-                <h4 className="font-semibold text-white mb-4">Quick Facts</h4>
-                <div className="space-y-3 text-sm">
-                  {catalogArtist.origin_city && (
-                    <div>
-                      <span className="text-gray-500">Origin</span>
-                      <p className="text-white">{catalogArtist.origin_city}</p>
-                    </div>
-                  )}
-                  {catalogArtist.years_active && (
-                    <div>
-                      <span className="text-gray-500">Active</span>
-                      <p className="text-white">{catalogArtist.years_active}</p>
-                    </div>
-                  )}
-                  {catalogArtist.genre_tags && catalogArtist.genre_tags.length > 0 && (
-                    <div>
-                      <span className="text-gray-500 block mb-1">Genres</span>
-                      <div className="flex flex-wrap gap-1">
-                        {catalogArtist.genre_tags.map((tag, i) => (
-                          <span key={i} className="text-xs bg-accent/20 text-accent px-2 py-1 rounded">
-                            {tag}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {catalogArtist.avg_rating > 0 && (
-                    <div>
-                      <span className="text-gray-500">Rating</span>
-                      <div className="flex items-center gap-1 mt-1">
-                        {[...Array(5)].map((_, i) => (
-                          <Star
-                            key={i}
-                            className={`w-4 h-4 ${
-                              i < Math.round(catalogArtist.avg_rating)
-                                ? 'fill-warm text-warm'
-                                : 'text-gray-600'
-                            }`}
-                          />
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+      {/* ═══════════════ TAB CONTENT ═══════════════ */}
+      <div className="px-6 pb-6 pt-4">
 
-              {(catalogArtist.collector_count > 0 ||
-                catalogArtist.story_count > 0 ||
-                catalogArtist.concert_count > 0) && (
-                <div className="bg-white/5 border border-white/10 rounded-lg p-4">
-                  <h4 className="font-semibold text-white mb-4">In the Community</h4>
-                  <div className="space-y-2 text-sm">
-                    {catalogArtist.collector_count > 0 && (
-                      <p className="text-gray-300">
-                        <span className="text-accent font-bold">{catalogArtist.collector_count}</span> collectors
-                      </p>
-                    )}
-                    {catalogArtist.story_count > 0 && (
-                      <p className="text-gray-300">
-                        <span className="text-accent font-bold">{catalogArtist.story_count}</span> stories
-                      </p>
-                    )}
-                    {catalogArtist.concert_count > 0 && (
-                      <p className="text-gray-300">
-                        <span className="text-accent font-bold">{catalogArtist.concert_count}</span> concerts attended
-                      </p>
-                    )}
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* Events Tab (Catalog) */}
-        {isCatalogArtist && tab === 'events' && catalogArtist?.upcoming_events && (
-          <div className="space-y-3">
-            {catalogArtist.upcoming_events.length === 0 ? (
-              <div className="text-center py-12 text-gray-400">No upcoming shows</div>
-            ) : (
-              catalogArtist.upcoming_events.map((event) => (
-                <div
-                  key={event.id}
-                  onClick={() => onNavigate('tickets')}
-                  className="bg-white/5 border border-white/10 rounded-lg p-4 hover:bg-white/10 hover:border-accent/50 transition-all cursor-pointer"
-                >
-                  <div className="flex justify-between items-start">
-                    <div>
-                      <h3 className="font-semibold text-white">{event.title}</h3>
-                      <p className="text-sm text-gray-400 mt-1">{event.venue_name}</p>
-                    </div>
-                    <span className="text-sm text-accent">{formatDate(event.event_date)}</span>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        {/* Similar Artists Tab (Catalog) */}
-        {isCatalogArtist && tab === 'similar' && catalogArtist?.similar_artists && (
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {catalogArtist.similar_artists.map((similar) => (
-              <div
-                key={similar.id}
-                onClick={() => onNavigate('catalogArtist', similar.id)}
-                className="bg-white/5 border border-white/10 rounded-lg p-4 hover:bg-white/10 hover:border-accent/50 transition-all cursor-pointer group"
-              >
-                {similar.image_url && (
-                  <div className="w-full aspect-square rounded-lg mb-3 overflow-hidden">
-                    <CoverImage
-                      src={similar.image_url}
-                      alt={similar.name}
-                      variant="artist"
-                      fallbackLabel={similar.name}
-                      className="w-full h-full"
-                    />
-                  </div>
-                )}
-                <h3 className="font-semibold text-white group-hover:text-accent transition-colors">
-                  {similar.name}
-                </h3>
-                {similar.similarity_score && (
-                  <p className="text-xs text-gray-400 mt-1">
-                    {Math.round(similar.similarity_score * 100)}% match
-                  </p>
+        {/* ─── About Tab ─── */}
+        {tab === 'about' && (
+          <div className="space-y-8">
+            {/* Bio */}
+            {displayArtist.bio ? (
+              <div>
+                <p className="text-gray-200 leading-relaxed text-[15px] max-w-3xl">
+                  {displayArtist.bio}
+                </p>
+                {displayArtist.bio_source === 'wikipedia' && (
+                  <p className="text-xs text-gray-600 mt-2">Source: Wikipedia</p>
                 )}
               </div>
-            ))}
-          </div>
-        )}
-
-        {/* Community Tab (Catalog) */}
-        {isCatalogArtist && tab === 'community' && (
-          <div className="space-y-4">
-            {catalogArtist?.collector_count > 0 && (
-              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
-                <p className="text-white">
-                  <span className="text-accent font-bold text-lg">{catalogArtist.collector_count}</span>
-                  {' '}<span className="text-gray-400">people have this artist in their collection</span>
-                </p>
-              </div>
-            )}
-            {catalogArtist?.story_count > 0 && (
-              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
-                <p className="text-white">
-                  <span className="text-accent font-bold text-lg">{catalogArtist.story_count}</span>
-                  {' '}<span className="text-gray-400">stories written about this artist</span>
-                </p>
-              </div>
-            )}
-            {catalogArtist?.concert_count > 0 && (
-              <div className="bg-white/5 border border-white/10 rounded-lg p-4">
-                <p className="text-white">
-                  <span className="text-accent font-bold text-lg">{catalogArtist.concert_count}</span>
-                  {' '}<span className="text-gray-400">concerts attended by collectors</span>
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* Personal Albums Tab */}
-        {!isCatalogArtist && tab === 'albums' && (
-          <div className="space-y-4">
-            <div className="flex justify-end">
-              <button
-                onClick={() => {
-                  setModalType('album');
-                  setShowModal(true);
-                }}
-                className="bg-accent hover:bg-accent-dark text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
-              >
-                <Plus className="w-5 h-5" />
-                Add Album
-              </button>
-            </div>
-
-            {albums.length === 0 ? (
-              <div className="text-center py-12 text-gray-400">
-                No albums yet for this artist
-              </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {albums.map((album) => {
-                  const isFlipped = flippedAlbums[album.id];
-                  const tracks = albumTracks[album.id] || [];
+              <div className="bg-white/5 border border-white/10 rounded-xl p-8 text-center">
+                <Music className="w-10 h-10 text-gray-600 mx-auto mb-3" />
+                <p className="text-gray-400 mb-1">No biography available yet</p>
+                <p className="text-xs text-gray-600">Bio will be fetched automatically when available</p>
+              </div>
+            )}
 
-                  return (
-                    <div
-                      key={album.id}
-                      className="relative h-[280px]"
-                      style={{ perspective: '1000px' }}
+            {/* Discography preview (top 4 albums) */}
+            {discography.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Disc3 className="w-5 h-5 text-accent" />
+                    Discography
+                  </h3>
+                  {discography.length > 4 && (
+                    <button
+                      onClick={() => setTab('discography')}
+                      className="text-sm text-accent hover:text-accent/80 flex items-center gap-1"
                     >
-                      <div
-                        className="absolute inset-0"
-                        style={{
-                          transformStyle: 'preserve-3d',
-                          transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
-                          transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0)',
-                        }}
-                      >
-                        {/* FRONT */}
-                        <div
-                          onClick={() => handleFlipAlbum(album.id)}
-                          className="absolute inset-0 bg-white/5 border border-white/10 rounded-lg overflow-hidden hover:bg-white/10 transition-colors cursor-pointer"
-                          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden' }}
+                      View all {discography.length}
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {discography.slice(0, 4).map((album, i) => (
+                    <div key={i} className="group">
+                      <div className="aspect-square rounded-xl overflow-hidden mb-2 shadow-lg shadow-black/30 border border-white/5 group-hover:border-accent/30 transition-all">
+                        <CoverImage
+                          src={album.artwork}
+                          alt={album.name}
+                          variant="album"
+                          fallbackLabel={album.name}
+                          className="w-full h-full"
+                        />
+                      </div>
+                      <p className="text-sm font-medium text-white truncate group-hover:text-accent transition-colors">{album.name}</p>
+                      <p className="text-xs text-gray-500">{album.year} {album.track_count ? `· ${album.track_count} tracks` : ''}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Personal albums preview (if viewing own artist) */}
+            {!isCatalogArtist && albums.length > 0 && discography.length === 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Disc3 className="w-5 h-5 text-accent" />
+                    My Albums
+                  </h3>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                  {albums.slice(0, 4).map((album) => (
+                    <div key={album.id} onClick={() => handleFlipAlbum(album.id)} className="group cursor-pointer">
+                      <div className="aspect-square rounded-xl overflow-hidden mb-2 shadow-lg shadow-black/30 border border-white/5 group-hover:border-accent/30 transition-all">
+                        <CoverImage
+                          src={album.coverUrl}
+                          alt={album.title}
+                          variant="album"
+                          fallbackLabel={album.title}
+                          className="w-full h-full"
+                        />
+                      </div>
+                      <p className="text-sm font-medium text-white truncate group-hover:text-accent transition-colors">{album.title}</p>
+                      <p className="text-xs text-gray-500">{album.year} · {album.format}</p>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Upcoming shows preview */}
+            {catalogArtist?.upcoming_events?.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Ticket className="w-5 h-5 text-warm" />
+                    Upcoming Shows
+                  </h3>
+                  {catalogArtist.upcoming_events.length > 3 && (
+                    <button
+                      onClick={() => setTab('events')}
+                      className="text-sm text-accent hover:text-accent/80 flex items-center gap-1"
+                    >
+                      View all
+                      <ChevronRight className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  {catalogArtist.upcoming_events.slice(0, 3).map((event) => (
+                    <div
+                      key={event.id}
+                      onClick={() => onNavigate('tickets')}
+                      className="flex items-center gap-4 bg-white/5 border border-white/10 rounded-xl p-4 hover:bg-white/10 hover:border-accent/30 transition-all cursor-pointer group"
+                    >
+                      <div className="w-12 text-center flex-shrink-0">
+                        <p className="text-lg font-bold text-accent">{new Date(event.event_date).getDate()}</p>
+                        <p className="text-xs text-gray-400 uppercase">{new Date(event.event_date).toLocaleString('default', { month: 'short' })}</p>
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-white font-medium truncate group-hover:text-accent transition-colors">{event.venue_name}</p>
+                        <p className="text-xs text-gray-400">{event.venue_city}, {event.venue_state}</p>
+                      </div>
+                      <ChevronRight className="w-4 h-4 text-gray-600 group-hover:text-accent transition-colors flex-shrink-0" />
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Similar artists preview */}
+            {catalogArtist?.similar_artists?.length > 0 && (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                    <Sparkles className="w-5 h-5 text-purple-400" />
+                    If You Like {displayArtist.name}
+                  </h3>
+                </div>
+                <div className="flex gap-3 overflow-x-auto scrollbar-hide pb-2">
+                  {catalogArtist.similar_artists.slice(0, 8).map((sim) => (
+                    <div
+                      key={sim.id}
+                      onClick={() => onNavigate('catalogArtist', sim.id)}
+                      className="flex-shrink-0 w-28 text-center cursor-pointer group"
+                    >
+                      <div className="w-28 h-28 rounded-full overflow-hidden mx-auto mb-2 border-2 border-white/10 group-hover:border-accent/50 transition-all shadow-lg">
+                        <CoverImage
+                          src={sim.image_url}
+                          alt={sim.name}
+                          variant="artist"
+                          fallbackLabel={sim.name}
+                          className="w-full h-full"
+                        />
+                      </div>
+                      <p className="text-xs font-medium text-white truncate group-hover:text-accent transition-colors">{sim.name}</p>
+                      {sim.primary_genre && <p className="text-xs text-gray-500 truncate">{sim.primary_genre}</p>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ─── Discography Tab ─── */}
+        {tab === 'discography' && (
+          <div className="space-y-4">
+            {/* iTunes discography (catalog) */}
+            {discography.length > 0 && (
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+                {discography.map((album, i) => (
+                  <div key={i} className="group">
+                    <div className="aspect-square rounded-xl overflow-hidden mb-3 shadow-xl shadow-black/30 border border-white/5 group-hover:border-accent/30 transition-all relative">
+                      <CoverImage
+                        src={album.artwork}
+                        alt={album.name}
+                        variant="album"
+                        fallbackLabel={album.name}
+                        className="w-full h-full"
+                      />
+                      {album.itunes_url && (
+                        <a
+                          href={album.itunes_url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute bottom-2 right-2 p-2 bg-black/60 rounded-full opacity-0 group-hover:opacity-100 transition-opacity hover:bg-accent"
                         >
-                          <div className="w-full h-40 relative overflow-hidden">
+                          <ExternalLink className="w-3.5 h-3.5 text-white" />
+                        </a>
+                      )}
+                    </div>
+                    <p className="text-sm font-semibold text-white truncate">{album.name}</p>
+                    <div className="flex items-center gap-2 text-xs text-gray-500">
+                      {album.year && <span>{album.year}</span>}
+                      {album.track_count && <span>· {album.track_count} tracks</span>}
+                      {album.genre && <span>· {album.genre}</span>}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Personal albums (collection) */}
+            {!isCatalogArtist && albums.length > 0 && (
+              <div>
+                <div className="flex justify-between items-center mb-4">
+                  <h3 className="text-lg font-bold text-white">My Albums</h3>
+                  <button
+                    onClick={() => { setModalType('album'); setShowModal(true); }}
+                    className="bg-accent hover:bg-accent/80 text-white text-sm font-medium py-2 px-4 rounded-lg flex items-center gap-2"
+                  >
+                    <Plus className="w-4 h-4" /> Add Album
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+                  {albums.map((album) => {
+                    const isFlipped = flippedAlbums[album.id];
+                    const tracks = albumTracks[album.id] || [];
+
+                    return (
+                      <div key={album.id} className="relative" style={{ perspective: '1000px' }}>
+                        <div
+                          className="relative aspect-square"
+                          style={{
+                            transformStyle: 'preserve-3d',
+                            transition: 'transform 0.6s cubic-bezier(0.4, 0, 0.2, 1)',
+                            transform: isFlipped ? 'rotateY(180deg)' : 'rotateY(0)',
+                          }}
+                        >
+                          {/* Front */}
+                          <div
+                            onClick={() => handleFlipAlbum(album.id)}
+                            className="absolute inset-0 rounded-xl overflow-hidden cursor-pointer border border-white/10 hover:border-accent/30 transition-all group shadow-lg"
+                            style={{ backfaceVisibility: 'hidden' }}
+                          >
                             <CoverImage
                               src={album.coverUrl}
                               alt={album.title}
@@ -516,174 +585,162 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
                               fallbackLabel={album.title}
                               className="w-full h-full"
                             />
-                            <div className="absolute bottom-2 right-2 bg-black/60 rounded-full p-1.5 z-10">
-                              <RotateCcw className="w-3.5 h-3.5 text-white/70" />
+                            <div className="absolute bottom-0 left-0 right-0 p-3 bg-gradient-to-t from-black/80 to-transparent">
+                              <p className="text-sm font-semibold text-white truncate">{album.title}</p>
+                              <p className="text-xs text-gray-400">{album.year} · {album.format}</p>
+                            </div>
+                            <div className="absolute top-2 right-2 p-1.5 bg-black/40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity">
+                              <RotateCcw className="w-3 h-3 text-white/70" />
                             </div>
                           </div>
-                          <div className="p-4">
-                            <h3 className="font-semibold text-white mb-1">{album.title}</h3>
-                            <p className="text-sm text-gray-400 mb-3">{album.year}</p>
-                            <span className="text-xs bg-warm/20 text-warm px-2 py-1 rounded">
-                              {album.format}
-                            </span>
-                          </div>
-                        </div>
 
-                        {/* BACK — Tracklist */}
-                        <div
-                          className="absolute inset-0 bg-primary-light border border-accent/30 rounded-lg overflow-hidden"
-                          style={{ backfaceVisibility: 'hidden', WebkitBackfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
-                        >
-                          <div className="p-4 h-full flex flex-col">
-                            <div className="flex items-center justify-between mb-3">
-                              <h3 className="font-semibold text-accent text-sm truncate flex-1">{album.title}</h3>
-                              <button
-                                onClick={(e) => { e.stopPropagation(); handleFlipAlbum(album.id); }}
-                                className="p-1.5 hover:bg-white/10 rounded transition-colors text-gray-400"
-                              >
-                                <RotateCcw className="w-4 h-4" />
-                              </button>
-                            </div>
-
-                            <div className="flex-1 overflow-y-auto space-y-0.5">
-                              {tracks.length === 0 ? (
-                                <div className="flex flex-col items-center justify-center h-full text-gray-500">
-                                  <Music className="w-8 h-8 mb-2 opacity-40" />
-                                  <p className="text-sm">No tracks yet</p>
-                                </div>
-                              ) : (
-                                tracks.map((track) => (
-                                  <div key={track.id} className="flex items-center gap-2 py-1 px-1.5 rounded hover:bg-white/5 group">
-                                    <span className="text-xs text-gray-600 w-5 text-right flex-shrink-0">{track.track_number}</span>
-                                    <span className="text-sm text-gray-300 flex-1 truncate">{track.title}</span>
-                                    {track.spotify_url && (
-                                      <a
-                                        href={track.spotify_url}
-                                        target="_blank"
-                                        rel="noopener noreferrer"
-                                        onClick={(e) => e.stopPropagation()}
-                                        className="opacity-0 group-hover:opacity-100 transition-opacity text-green-500 hover:text-green-400 flex-shrink-0"
-                                      >
-                                        <ExternalLink className="w-3.5 h-3.5" />
-                                      </a>
-                                    )}
-                                    <span className="text-xs text-gray-600 flex-shrink-0">{formatDuration(track.duration_ms)}</span>
-                                  </div>
-                                ))
-                              )}
-                            </div>
-
-                            {tracks.length > 0 && (
-                              <div className="mt-2 pt-2 border-t border-white/10 flex justify-between text-xs text-gray-500">
-                                <span>{tracks.length} tracks</span>
-                                <span>{formatDuration(tracks.reduce((sum, t) => sum + (t.duration_ms || 0), 0))}</span>
+                          {/* Back — Tracklist */}
+                          <div
+                            className="absolute inset-0 bg-primary-light border border-accent/20 rounded-xl overflow-hidden"
+                            style={{ backfaceVisibility: 'hidden', transform: 'rotateY(180deg)' }}
+                          >
+                            <div className="p-3 h-full flex flex-col">
+                              <div className="flex items-center justify-between mb-2">
+                                <h3 className="font-semibold text-accent text-xs truncate flex-1">{album.title}</h3>
+                                <button
+                                  onClick={(e) => { e.stopPropagation(); handleFlipAlbum(album.id); }}
+                                  className="p-1 hover:bg-white/10 rounded text-gray-400"
+                                >
+                                  <RotateCcw className="w-3.5 h-3.5" />
+                                </button>
                               </div>
-                            )}
+                              <div className="flex-1 overflow-y-auto space-y-0.5 text-xs">
+                                {tracks.length === 0 ? (
+                                  <div className="flex items-center justify-center h-full text-gray-600">
+                                    <Music className="w-6 h-6 opacity-40" />
+                                  </div>
+                                ) : tracks.map((track) => (
+                                  <div key={track.id} className="flex items-center gap-1.5 py-0.5 px-1 rounded hover:bg-white/5">
+                                    <span className="text-gray-600 w-4 text-right flex-shrink-0">{track.track_number}</span>
+                                    <span className="text-gray-300 flex-1 truncate">{track.title}</span>
+                                    <span className="text-gray-600 flex-shrink-0">{formatDuration(track.duration_ms)}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
               </div>
             )}
           </div>
         )}
 
-        {/* Personal Stories Tab */}
-        {!isCatalogArtist && tab === 'stories' && (
+        {/* ─── Events Tab ─── */}
+        {tab === 'events' && (
+          <div className="space-y-3">
+            {(catalogArtist?.upcoming_events || []).map((event) => (
+              <div
+                key={event.id}
+                onClick={() => onNavigate('tickets')}
+                className="flex items-center gap-4 bg-white/5 border border-white/10 rounded-xl p-5 hover:bg-white/10 hover:border-accent/30 transition-all cursor-pointer group"
+              >
+                <div className="w-14 text-center flex-shrink-0 bg-accent/10 rounded-lg py-2">
+                  <p className="text-xl font-bold text-accent">{new Date(event.event_date).getDate()}</p>
+                  <p className="text-xs text-accent/70 uppercase">{new Date(event.event_date).toLocaleString('default', { month: 'short' })}</p>
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="text-white font-semibold group-hover:text-accent transition-colors">{event.title}</p>
+                  <p className="text-sm text-gray-400">{event.venue_name} · {event.venue_city}, {event.venue_state}</p>
+                </div>
+                <button className="px-4 py-2 bg-accent/20 text-accent rounded-lg text-sm font-medium hover:bg-accent/30 transition-colors flex-shrink-0">
+                  Get Tickets
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ─── Similar Artists Tab ─── */}
+        {tab === 'similar' && (
+          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-5">
+            {(catalogArtist?.similar_artists || []).map((sim) => (
+              <div
+                key={sim.id}
+                onClick={() => onNavigate('catalogArtist', sim.id)}
+                className="text-center cursor-pointer group"
+              >
+                <div className="aspect-square rounded-2xl overflow-hidden mb-3 border-2 border-white/10 group-hover:border-accent/50 transition-all shadow-lg">
+                  <CoverImage
+                    src={sim.image_url}
+                    alt={sim.name}
+                    variant="artist"
+                    fallbackLabel={sim.name}
+                    className="w-full h-full"
+                  />
+                </div>
+                <p className="text-sm font-semibold text-white group-hover:text-accent transition-colors truncate">{sim.name}</p>
+                {sim.primary_genre && <p className="text-xs text-gray-500">{sim.primary_genre}</p>}
+                {sim.similarity_score && (
+                  <p className="text-xs text-accent/70 mt-1">{Math.round(sim.similarity_score * 100)}% match</p>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* ─── Stories Tab ─── */}
+        {tab === 'stories' && !isCatalogArtist && (
           <div className="space-y-4">
             <div className="flex justify-end">
               <button
-                onClick={() => {
-                  setModalType('story');
-                  setShowModal(true);
-                }}
-                className="bg-accent hover:bg-accent-dark text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
+                onClick={() => { setModalType('story'); setShowModal(true); }}
+                className="bg-accent hover:bg-accent/80 text-white text-sm font-medium py-2 px-4 rounded-lg flex items-center gap-2"
               >
-                <Plus className="w-5 h-5" />
-                Write Story
+                <Plus className="w-4 h-4" /> Write Story
               </button>
             </div>
-
-            {stories.length === 0 ? (
-              <div className="text-center py-12 text-gray-400">
-                No stories yet for this artist
+            {stories.map((story) => (
+              <div key={story.id} className="bg-white/5 border border-white/10 rounded-xl p-5 hover:bg-white/10 transition-colors">
+                <div className="flex items-start justify-between gap-4 mb-2">
+                  <h3 className="font-semibold text-white">{story.title}</h3>
+                  <span className={`text-xs px-2 py-1 rounded ${getCategoryColor(story.category)}`}>{story.category}</span>
+                </div>
+                <p className="text-gray-400 text-sm line-clamp-3">{story.content?.substring(0, 300)}</p>
+                <p className="text-xs text-gray-600 mt-3">{formatDate(story.createdAt || story.created_at)}</p>
               </div>
-            ) : (
-              <div className="space-y-3">
-                {stories.map((story) => (
-                  <div
-                    key={story.id}
-                    className="bg-white/5 border border-white/10 rounded-lg p-4 hover:bg-white/10 transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-4 mb-2">
-                      <h3 className="font-semibold text-white">{story.title}</h3>
-                      <span className={`text-xs px-2 py-1 rounded ${getCategoryColor(story.category)}`}>
-                        {story.category}
-                      </span>
-                    </div>
-                    <p className="text-gray-400 text-sm line-clamp-2">
-                      {story.content?.substring(0, 200)}...
-                    </p>
-                    <p className="text-xs text-gray-600 mt-2">{formatDate(story.createdAt || story.created_at)}</p>
-                  </div>
-                ))}
-              </div>
-            )}
+            ))}
           </div>
         )}
 
-        {/* Personal Concerts Tab */}
-        {!isCatalogArtist && tab === 'concerts' && (
+        {/* ─── Concerts Tab ─── */}
+        {tab === 'concerts' && !isCatalogArtist && (
           <div className="space-y-4">
             <div className="flex justify-end">
               <button
-                onClick={() => {
-                  setModalType('concert');
-                  setShowModal(true);
-                }}
-                className="bg-accent hover:bg-accent-dark text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
+                onClick={() => { setModalType('concert'); setShowModal(true); }}
+                className="bg-accent hover:bg-accent/80 text-white text-sm font-medium py-2 px-4 rounded-lg flex items-center gap-2"
               >
-                <Plus className="w-5 h-5" />
-                Log Concert
+                <Plus className="w-4 h-4" /> Log Concert
               </button>
             </div>
-
-            {concerts.length === 0 ? (
-              <div className="text-center py-12 text-gray-400">
-                No concerts logged yet for this artist
-              </div>
-            ) : (
-              <div className="space-y-3">
-                {concerts.map((concert) => (
-                  <div
-                    key={concert.id}
-                    className="bg-white/5 border border-white/10 rounded-lg p-4 hover:bg-white/10 transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-4 mb-2">
-                      <div>
-                        <h3 className="font-semibold text-white">{concert.venue}</h3>
-                        <p className="text-sm text-gray-400">
-                          {concert.city}, {concert.state}
-                        </p>
-                      </div>
-                      <span className="text-sm text-gray-400">
-                        {formatDate(concert.concertDate || concert.concert_date)}
-                      </span>
-                    </div>
+            {concerts.map((concert) => (
+              <div key={concert.id} className="bg-white/5 border border-white/10 rounded-xl p-5 hover:bg-white/10 transition-colors">
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <h3 className="font-semibold text-white">{concert.venue}</h3>
+                    <p className="text-sm text-gray-400">{concert.city}, {concert.state}</p>
                   </div>
-                ))}
+                  <span className="text-sm text-accent">{formatDate(concert.concertDate || concert.concert_date)}</span>
+                </div>
               </div>
-            )}
+            ))}
           </div>
         )}
 
-        {/* Notes Section (Personal) */}
+        {/* Notes (personal) */}
         {artist?.notes && (
-          <div className="bg-white/5 border border-white/10 rounded-lg p-4">
+          <div className="mt-6 bg-white/5 border border-white/10 rounded-xl p-5">
             <h3 className="font-semibold text-white mb-2">Notes</h3>
-            <p className="text-gray-400">{artist.notes}</p>
+            <p className="text-gray-400 text-sm">{artist.notes}</p>
           </div>
         )}
       </div>
@@ -700,13 +757,8 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
           onSubmit={async () => {
             try {
               setIsSubmitting(true);
-              const endpoint = modalType === 'album' ? '/albums' :
-                               modalType === 'story' ? '/stories' : '/concerts';
-              const data = {
-                artist_id: artistId,
-                ...formData,
-              };
-              await post(endpoint, data);
+              const endpoint = modalType === 'album' ? '/albums' : modalType === 'story' ? '/stories' : '/concerts';
+              await post(endpoint, { artist_id: artistId, ...formData });
               setShowModal(false);
               setFormData({});
               fetchData();
@@ -716,10 +768,7 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
               setIsSubmitting(false);
             }
           }}
-          onClose={() => {
-            setShowModal(false);
-            setFormData({});
-          }}
+          onClose={() => { setShowModal(false); setFormData({}); }}
         />
       )}
     </div>
@@ -735,265 +784,162 @@ function FormModal({ modalType, formData, setFormData, isSubmitting, onSubmit, o
     switch (modalType) {
       case 'album':
         return (
-          <>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Album Title
-                </label>
-                <input
-                  type="text"
-                  placeholder="Album title"
-                  value={formData.title || ''}
-                  onChange={(e) => handleInputChange('title', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Release Year
-                </label>
-                <input
-                  type="number"
-                  placeholder="2024"
-                  value={formData.release_year || ''}
-                  onChange={(e) => handleInputChange('release_year', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Format
-                </label>
-                <select
-                  value={formData.format || ''}
-                  onChange={(e) => handleInputChange('format', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white focus:outline-none focus:border-accent"
-                >
-                  <option value="">Select format</option>
-                  <option value="vinyl">Vinyl</option>
-                  <option value="cd">CD</option>
-                  <option value="digital">Digital</option>
-                  <option value="cassette">Cassette</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Genre
-                </label>
-                <input
-                  type="text"
-                  placeholder="Genre"
-                  value={formData.genre || ''}
-                  onChange={(e) => handleInputChange('genre', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Label
-                </label>
-                <input
-                  type="text"
-                  placeholder="Record label"
-                  value={formData.label || ''}
-                  onChange={(e) => handleInputChange('label', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Personal Rating (1-5)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="5"
-                  placeholder="5"
-                  value={formData.personal_rating || ''}
-                  onChange={(e) => handleInputChange('personal_rating', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                />
-              </div>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Album Title</label>
+              <input
+                type="text"
+                placeholder="Album title"
+                value={formData.title || ''}
+                onChange={(e) => handleInputChange('title', e.target.value)}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
+              />
             </div>
-          </>
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Release Year</label>
+              <input
+                type="number"
+                placeholder="2024"
+                value={formData.release_year || ''}
+                onChange={(e) => handleInputChange('release_year', e.target.value)}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Format</label>
+              <select
+                value={formData.format || ''}
+                onChange={(e) => handleInputChange('format', e.target.value)}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white focus:outline-none focus:border-accent"
+              >
+                <option value="">Select format</option>
+                <option value="vinyl">Vinyl</option>
+                <option value="cd">CD</option>
+                <option value="digital">Digital</option>
+                <option value="cassette">Cassette</option>
+              </select>
+            </div>
+          </div>
         );
-
       case 'story':
         return (
-          <>
-            <div className="space-y-4">
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Story Title
-                </label>
-                <input
-                  type="text"
-                  placeholder="Story title"
-                  value={formData.title || ''}
-                  onChange={(e) => handleInputChange('title', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Content
-                </label>
-                <textarea
-                  placeholder="Tell your story..."
-                  value={formData.content || ''}
-                  onChange={(e) => handleInputChange('content', e.target.value)}
-                  rows="4"
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent resize-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Category
-                </label>
-                <select
-                  value={formData.category || ''}
-                  onChange={(e) => handleInputChange('category', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white focus:outline-none focus:border-accent"
-                >
-                  <option value="">Select category</option>
-                  <option value="discovery">Discovery</option>
-                  <option value="live">Live</option>
-                  <option value="people">People</option>
-                  <option value="moments">Moments</option>
-                  <option value="places">Places</option>
-                </select>
-              </div>
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Title</label>
+              <input
+                type="text"
+                placeholder="Story title"
+                value={formData.title || ''}
+                onChange={(e) => handleInputChange('title', e.target.value)}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
+              />
             </div>
-          </>
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Category</label>
+              <select
+                value={formData.category || ''}
+                onChange={(e) => handleInputChange('category', e.target.value)}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white focus:outline-none focus:border-accent"
+              >
+                <option value="">Select category</option>
+                <option value="discovery">Discovery</option>
+                <option value="concert">Concert</option>
+                <option value="memory">Memory</option>
+                <option value="deep_cut">Deep Cut</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Content</label>
+              <textarea
+                placeholder="Tell your story..."
+                value={formData.content || ''}
+                onChange={(e) => handleInputChange('content', e.target.value)}
+                rows={5}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
+              />
+            </div>
+          </div>
         );
-
       case 'concert':
         return (
-          <>
-            <div className="space-y-4">
+          <div className="space-y-4">
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Venue</label>
+              <input
+                type="text"
+                placeholder="Venue name"
+                value={formData.venue || ''}
+                onChange={(e) => handleInputChange('venue', e.target.value)}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Venue
-                </label>
+                <label className="block text-sm font-medium text-gray-300 mb-1">City</label>
                 <input
                   type="text"
-                  placeholder="Venue name"
-                  value={formData.venue || ''}
-                  onChange={(e) => handleInputChange('venue', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-1">
-                    City
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="City"
-                    value={formData.city || ''}
-                    onChange={(e) => handleInputChange('city', e.target.value)}
-                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-gray-300 mb-1">
-                    State
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="State"
-                    value={formData.state || ''}
-                    onChange={(e) => handleInputChange('state', e.target.value)}
-                    className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Concert Date
-                </label>
-                <input
-                  type="date"
-                  value={formData.concert_date || ''}
-                  onChange={(e) => handleInputChange('concert_date', e.target.value)}
+                  value={formData.city || ''}
+                  onChange={(e) => handleInputChange('city', e.target.value)}
                   className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white focus:outline-none focus:border-accent"
                 />
               </div>
-
               <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Rating (1-5)
-                </label>
-                <input
-                  type="number"
-                  min="1"
-                  max="5"
-                  placeholder="5"
-                  value={formData.rating || ''}
-                  onChange={(e) => handleInputChange('rating', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-gray-300 mb-1">
-                  Companions
-                </label>
+                <label className="block text-sm font-medium text-gray-300 mb-1">State</label>
                 <input
                   type="text"
-                  placeholder="Who you went with"
-                  value={formData.companions || ''}
-                  onChange={(e) => handleInputChange('companions', e.target.value)}
-                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white placeholder-gray-500 focus:outline-none focus:border-accent"
+                  value={formData.state || ''}
+                  onChange={(e) => handleInputChange('state', e.target.value)}
+                  className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white focus:outline-none focus:border-accent"
                 />
               </div>
             </div>
-          </>
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Date</label>
+              <input
+                type="date"
+                value={formData.concert_date || ''}
+                onChange={(e) => handleInputChange('concert_date', e.target.value)}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white focus:outline-none focus:border-accent"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-300 mb-1">Rating</label>
+              <select
+                value={formData.rating || ''}
+                onChange={(e) => handleInputChange('rating', parseInt(e.target.value) || null)}
+                className="w-full px-3 py-2 bg-white/5 border border-white/10 rounded text-white focus:outline-none focus:border-accent"
+              >
+                <option value="">Rate it</option>
+                {[5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{n} star{n !== 1 ? 's' : ''}</option>)}
+              </select>
+            </div>
+          </div>
         );
-
       default:
         return null;
     }
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-      <div className="bg-primary-light border border-white/10 rounded-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto">
-        <h2 className="text-xl font-bold text-white mb-4">
-          Add {modalType.charAt(0).toUpperCase() + modalType.slice(1)}
-        </h2>
-
-        {renderFormFields()}
-
-        <div className="flex gap-3 mt-6">
-          <button
-            onClick={onClose}
-            disabled={isSubmitting}
-            className="flex-1 px-4 py-2 border border-white/10 text-gray-300 rounded hover:bg-white/5 transition-colors disabled:opacity-50"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={onSubmit}
-            disabled={isSubmitting}
-            className="flex-1 px-4 py-2 bg-accent hover:bg-accent-dark text-white rounded transition-colors disabled:opacity-50"
-          >
-            {isSubmitting ? 'Adding...' : 'Add'}
-          </button>
-        </div>
+    <Modal onClose={onClose}>
+      <h2 className="text-xl font-bold text-white mb-4">
+        {modalType === 'album' ? 'Add Album' : modalType === 'story' ? 'Write Story' : 'Log Concert'}
+      </h2>
+      {renderFormFields()}
+      <div className="flex justify-end gap-3 mt-6">
+        <button onClick={onClose} className="px-4 py-2 bg-white/10 text-gray-300 rounded-lg hover:bg-white/20">
+          Cancel
+        </button>
+        <button
+          onClick={onSubmit}
+          disabled={isSubmitting}
+          className="px-4 py-2 bg-accent text-white rounded-lg hover:bg-accent/80 disabled:opacity-50 flex items-center gap-2"
+        >
+          {isSubmitting ? <Loader2 className="w-4 h-4 animate-spin" /> : null}
+          Save
+        </button>
       </div>
-    </div>
+    </Modal>
   );
 }
 
