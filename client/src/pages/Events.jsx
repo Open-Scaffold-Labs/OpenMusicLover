@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { get } from '../utils/api';
 import { formatDate } from '../utils/formatters';
+import { googleCalendarUrl } from '../utils/calendar';
 
 export default function Events({ onNavigate }) {
   // Search and filter state
@@ -163,14 +164,33 @@ export default function Events({ onNavigate }) {
           )}
         </div>
 
-        <div className="flex items-center justify-between gap-3 pt-2 border-t border-white/10">
+        <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
           <span className="text-accent font-semibold text-sm">{priceRange}</span>
-          <button
-            onClick={() => handleGetTickets(event.id)}
-            className="px-3 py-1.5 bg-accent hover:bg-blue-600 text-white rounded-lg transition text-sm font-medium"
-          >
-            Get Tickets
-          </button>
+          <div className="flex gap-2">
+            <a
+              href={googleCalendarUrl({
+                artist_name: event.artist_name,
+                event_date: event.event_date,
+                start_time: event.start_time,
+                doors_time: event.doors_time,
+                venue_name: event.venue_name,
+                venue_city: event.venue_city,
+                venue_state: event.venue_state,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-2 py-1.5 bg-accent/10 hover:bg-accent/20 text-accent rounded-lg transition text-sm font-medium flex items-center gap-1"
+              title="Add to Google Calendar"
+            >
+              <Calendar size={14} />
+            </a>
+            <button
+              onClick={() => handleGetTickets(event.id)}
+              className="px-3 py-1.5 bg-accent hover:bg-blue-600 text-white rounded-lg transition text-sm font-medium"
+            >
+              Get Tickets
+            </button>
+          </div>
         </div>
       </div>
     );

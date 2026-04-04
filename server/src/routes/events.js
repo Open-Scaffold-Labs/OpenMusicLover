@@ -367,6 +367,33 @@ router.post('/', async (req, res) => {
       }
     }
 
+    // Notify collection holders about new event
+    try {
+      const { artist_name } = req.body;
+      if (artist_name) {
+        const collectors = await query(
+          `SELECT DISTINCT a.user_id FROM oml_artists a
+           WHERE LOWER(a.name) = LOWER($1) AND a.user_id != $2`,
+          [artist_name, req.user.id]
+        );
+        if (collectors.rows.length > 0) {
+          const values = collectors.rows.map((c, i) =>
+            `($${i*5+1}, $${i*5+2}, $${i*5+3}, $${i*5+4}, $${i*5+5})`
+          ).join(',');
+          const params = collectors.rows.flatMap(c => [
+            c.user_id, 'for_you_event',
+            `New show: ${artist_name}!`,
+            `${artist_name} just announced a show. Check it out!`,
+            '/events'
+          ]);
+          await query(
+            `INSERT INTO oml_notifications (user_id, type, title, message, link) VALUES ${values}`,
+            params
+          );
+        }
+      }
+    } catch (e) { /* best effort */ }
+
     res.status(201).json(event);
   } catch (err) {
     console.error('Error creating event:', err);
@@ -559,6 +586,18 @@ router.post('/:id/purchase', async (req, res) => {
     if (parseInt(availCheck.rows[0].remaining) === 0) {
       await query('UPDATE oml_events SET is_sold_out = true WHERE id = $1', [eventId]);
     }
+
+    // Notify user of successful purchase
+    try {
+      await query(
+        `INSERT INTO oml_notifications (user_id, type, title, message, link)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [userId, 'purchase_confirmed',
+         `You're going! ${section.artist_name || section.event_title}`,
+         `${quantity} ticket(s) secured. Confirmation: ${confirmationCode}`,
+         '/tickets']
+      );
+    } catch (e) { /* best effort */ }
 
     res.status(201).json({
       order: orderRes.rows[0],

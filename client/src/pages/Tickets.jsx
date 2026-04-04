@@ -45,6 +45,7 @@ import {
 } from 'lucide-react';
 import { get, post, put, del } from '../utils/api';
 import { formatDate, safeDate } from '../utils/formatters';
+import { googleCalendarUrl } from '../utils/calendar';
 import CoverImage from '../components/CoverImage';
 import QRTicket from '../components/QRTicket';
 import SeatGrid from '../components/SeatGrid';
@@ -1576,6 +1577,25 @@ function Tickets() {
           </div>
 
           <div className="flex gap-3">
+            <a
+              href={googleCalendarUrl({
+                artist_name: lastOrder.event?.artist_name,
+                event_date: lastOrder.event?.event_date,
+                start_time: lastOrder.event?.start_time,
+                doors_time: lastOrder.event?.doors_time,
+                venue_name: lastOrder.event?.venue_name,
+                venue_city: lastOrder.event?.venue_city,
+                venue_state: lastOrder.event?.venue_state,
+                section_name: lastOrder.event?.section_name,
+                confirmation_code: lastOrder.order?.confirmation_code,
+              })}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 py-3 bg-accent/10 hover:bg-accent/20 text-accent rounded-lg font-medium flex items-center justify-center gap-2 border border-accent/30 transition-colors"
+            >
+              <Calendar className="w-4 h-4" />
+              Add to Calendar
+            </a>
             <button
               onClick={() => { setActiveTab('scrapbook'); setSelectedEvent(null); setCheckoutStep(null); }}
               className="flex-1 py-3 bg-accent text-white rounded-lg font-medium flex items-center justify-center gap-2"

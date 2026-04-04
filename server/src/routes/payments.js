@@ -135,6 +135,23 @@ router.post('/create-checkout', async (req, res) => {
       // --- DEMO MODE (no Stripe key) ---
       await query('UPDATE oml_orders SET status = $1 WHERE id = $2', ['confirmed', order.id]);
 
+      // Send purchase confirmation notification
+      try {
+        await query(
+          `INSERT INTO oml_notifications (user_id, type, title, message, link)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [
+            userId,
+            'purchase_confirmed',
+            `Tickets confirmed! ${section.artist_name || section.event_title}`,
+            `${quantity}x ${section.section_name} — ${section.venue_name}, ${section.venue_city}. Confirmation: ${confirmationCode}`,
+            '/tickets'
+          ]
+        );
+      } catch (notifErr) {
+        console.error('Failed to send purchase notification:', notifErr);
+      }
+
       // Decrease availability
       await query(
         'UPDATE oml_event_sections SET available = available - $1 WHERE id = $2',
@@ -273,6 +290,35 @@ export async function handleStripeWebhook(req, res) {
 
             await client.query('COMMIT');
             console.log(`Payment confirmed for order ${orderId}, confirmation: ${order.confirmation_code}`);
+
+            // Send purchase confirmation notification
+            try {
+              const eventRes = await query(
+                `SELECT e.artist_name, e.title, e.event_date, v.name AS venue_name, v.city AS venue_city,
+                        vs.name AS section_name
+                 FROM oml_orders o
+                 JOIN oml_events e ON e.id = o.event_id
+                 JOIN oml_venues v ON v.id = e.venue_id
+                 JOIN oml_event_sections es ON es.id = o.event_section_id
+                 JOIN oml_venue_sections vs ON vs.id = es.venue_section_id
+                 WHERE o.id = $1`, [orderId]);
+              if (eventRes.rows.length > 0) {
+                const ev = eventRes.rows[0];
+                await query(
+                  `INSERT INTO oml_notifications (user_id, type, title, message, link)
+                   VALUES ($1, $2, $3, $4, $5)`,
+                  [
+                    order.user_id,
+                    'purchase_confirmed',
+                    `Tickets confirmed! ${ev.artist_name || ev.title}`,
+                    `${order.quantity}x ${ev.section_name} — ${ev.venue_name}, ${ev.venue_city}. Confirmation: ${order.confirmation_code}`,
+                    '/tickets'
+                  ]
+                );
+              }
+            } catch (notifErr) {
+              console.error('Failed to send purchase notification:', notifErr);
+            }
           } catch (txErr) {
             await client.query('ROLLBACK');
             throw txErr;
