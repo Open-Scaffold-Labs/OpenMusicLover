@@ -491,7 +491,7 @@ export default function SeatGrid({
             const rowSeats = rows[rowLabel];
             const isEvenRow = rowIndex % 2 === 0;
             const proximity = 1 - (rowIndex / Math.max(totalRows - 1, 1));
-            const rowTint = proximity > 0.7 ? 'bg-amber-500/[0.03]' : proximity > 0.4 ? 'bg-blue-500/[0.02]' : 'bg-transparent';
+            const rowTint = proximity > 0.7 ? 'bg-accent/[0.06]' : proximity > 0.4 ? 'bg-accent/[0.03]' : 'bg-transparent';
             const hasAccessible = rowSeats.some(s => s.is_accessible);
             if (showAccessibleOnly && !hasAccessible) return null;
 
@@ -500,7 +500,7 @@ export default function SeatGrid({
                 key={rowLabel}
                 className={`flex items-center gap-0.5 py-0.5 px-1 rounded ${isEvenRow ? 'bg-white/[0.02]' : ''} ${rowTint}`}
               >
-                <span className={`text-xs font-mono w-5 text-right mr-1 flex-shrink-0 ${proximity > 0.7 ? 'text-amber-500/60' : 'text-gray-600'}`}>
+                <span className={`text-xs font-mono w-5 text-right mr-1 flex-shrink-0 ${proximity > 0.7 ? 'text-accent/60' : 'text-gray-600'}`}>
                   {rowLabel}
                 </span>
 
@@ -529,8 +529,8 @@ export default function SeatGrid({
                     } else if (accessible) {
                       bg = 'rgba(59,130,246,0.15)'; border = 'rgba(59,130,246,0.4)'; text = '#60a5fa';
                     } else {
-                      const alpha = 0.06 + proximity * 0.08;
-                      bg = `rgba(255,255,255,${alpha})`; border = `rgba(255,255,255,${0.08 + proximity * 0.08})`; text = '#9ca3af';
+                      const alpha = 0.08 + proximity * 0.10;
+                      bg = `rgba(255,255,255,${alpha})`; border = `rgba(255,255,255,${0.12 + proximity * 0.10})`; text = '#9ca3af';
                     }
 
                     return (
@@ -572,7 +572,7 @@ export default function SeatGrid({
                   })}
                 </div>
 
-                <span className={`text-xs font-mono w-5 ml-1 flex-shrink-0 ${proximity > 0.7 ? 'text-amber-500/60' : 'text-gray-600'}`}>
+                <span className={`text-xs font-mono w-5 ml-1 flex-shrink-0 ${proximity > 0.7 ? 'text-accent/60' : 'text-gray-600'}`}>
                   {rowLabel}
                 </span>
               </div>
@@ -644,7 +644,7 @@ export default function SeatGrid({
         )}
         {totalRows > 3 && (
           <span className="flex items-center gap-1">
-            <span className="w-6 h-3 rounded-sm" style={{ background: 'linear-gradient(to right, rgba(245,158,11,0.15), rgba(255,255,255,0.04))' }} />
+            <span className="w-6 h-3 rounded-sm" style={{ background: 'linear-gradient(to right, rgba(59,130,246,0.2), rgba(255,255,255,0.04))' }} />
             Closer → Far
           </span>
         )}
