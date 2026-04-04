@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import { Disc3 } from 'lucide-react';
 import { post, setToken } from '../utils/api';
 
 function Login({ onLoginSuccess }) {
@@ -29,19 +28,27 @@ function Login({ onLoginSuccess }) {
       <div className="w-full max-w-md">
         {/* Card */}
         <div className="bg-primary-light border border-white/10 rounded-lg p-8 backdrop-blur-sm">
-          {/* Logo */}
+          {/* Logo — Waveform arc */}
           <div className="flex justify-center mb-6">
-            <div className="p-3 bg-accent/10 rounded-full">
-              <Disc3 className="w-8 h-8 text-accent" />
-            </div>
+            <svg viewBox="0 0 120 60" className="w-24 h-12">
+              <defs>
+                <linearGradient id="login-wave" x1="0%" y1="0%" x2="100%" y2="0%">
+                  <stop offset="0%" stopColor="#3b82f6" />
+                  <stop offset="100%" stopColor="#ec4899" />
+                </linearGradient>
+              </defs>
+              <path d="M10 50 Q10 10 60 10 Q110 10 110 50" fill="none" stroke="url(#login-wave)" strokeWidth="5" strokeLinecap="round" />
+              <circle cx="10" cy="50" r="4" fill="#3b82f6" />
+              <circle cx="110" cy="50" r="4" fill="#ec4899" />
+            </svg>
           </div>
 
           {/* Title */}
-          <h1 className="text-3xl font-bold text-white text-center mb-2">
-            Open Music Lover
+          <h1 className="text-3xl font-display font-bold text-white text-center mb-1 tracking-tight">
+            rizzona
           </h1>
-          <p className="text-gray-400 text-center mb-8 italic">
-            Your music collection is a memoir
+          <p className="text-gray-400 text-center mb-8 text-sm font-body">
+            A music world, reimagined
           </p>
 
           {/* Error Message */}
@@ -93,7 +100,7 @@ function Login({ onLoginSuccess }) {
           {/* Demo Credentials Hint — only in development */}
           {import.meta.env.DEV && (
             <div className="mt-6 p-3 bg-accent/10 border border-accent/30 rounded">
-              <p className="text-xs text-amber-200">
+              <p className="text-xs text-blue-200">
                 <span className="font-semibold">Demo credentials:</span> username: <code className="bg-black/30 px-1 rounded">joe</code>, password: <code className="bg-black/30 px-1 rounded">music2024</code>
               </p>
             </div>
@@ -102,7 +109,7 @@ function Login({ onLoginSuccess }) {
 
         {/* Footer */}
         <div className="text-center mt-6 text-gray-500 text-xs">
-          <p>Powered by Open Scaffold Labs</p>
+          <p>Powered by Rizzona</p>
         </div>
       </div>
     </div>

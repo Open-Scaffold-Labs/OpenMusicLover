@@ -1,0 +1,768 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rizzona — Brand Concepts</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@300;400;500;600;700&family=Outfit:wght@300;400;500;600;700;800;900&family=Sora:wght@300;400;500;600;700;800&family=Manrope:wght@300;400;500;600;700;800&family=Poppins:wght@300;400;500;600;700;800;900&family=DM+Sans:wght@300;400;500;600;700&family=Playfair+Display:wght@400;500;600;700;800;900&family=Bricolage+Grotesque:wght@400;500;600;700;800&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #0a0a0f;
+    color: #fff;
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+  }
+
+  .page-header {
+    text-align: center;
+    padding: 60px 40px 40px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .page-header h1 {
+    font-family: 'Space Grotesk', sans-serif;
+    font-size: 14px;
+    letter-spacing: 6px;
+    text-transform: uppercase;
+    color: #666;
+    margin-bottom: 12px;
+  }
+  .page-header h2 {
+    font-size: 48px;
+    font-weight: 800;
+    background: linear-gradient(135deg, #fff, #999);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .page-header p {
+    color: #555;
+    margin-top: 12px;
+    font-size: 15px;
+  }
+
+  .section {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 60px 40px;
+    border-bottom: 1px solid rgba(255,255,255,0.04);
+  }
+  .section-label {
+    font-size: 11px;
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    color: #555;
+    margin-bottom: 8px;
+  }
+  .section-title {
+    font-size: 28px;
+    font-weight: 700;
+    color: #fff;
+    margin-bottom: 32px;
+  }
+
+  /* ─── Logo Concepts Grid ─── */
+  .concepts-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+  .concept-card {
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 20px;
+    overflow: hidden;
+    transition: all 0.3s;
+  }
+  .concept-card:hover {
+    border-color: rgba(255,255,255,0.15);
+    transform: translateY(-2px);
+  }
+  .concept-display {
+    height: 280px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+  .concept-info {
+    padding: 24px;
+    background: rgba(255,255,255,0.02);
+  }
+  .concept-info h3 {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 6px;
+  }
+  .concept-info p {
+    font-size: 13px;
+    color: #777;
+    line-height: 1.6;
+  }
+  .concept-tag {
+    display: inline-block;
+    padding: 3px 10px;
+    border-radius: 20px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-top: 12px;
+  }
+
+  /* ─── Font Pairing Section ─── */
+  .font-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 24px;
+  }
+  .font-card {
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 40px;
+    text-align: center;
+    transition: all 0.3s;
+  }
+  .font-card:hover {
+    border-color: rgba(255,255,255,0.15);
+  }
+  .font-card .wordmark {
+    font-size: 52px;
+    font-weight: 800;
+    margin-bottom: 4px;
+    letter-spacing: -1px;
+  }
+  .font-card .tagline {
+    font-size: 13px;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    color: #666;
+    margin-bottom: 20px;
+  }
+  .font-card .font-name {
+    font-size: 11px;
+    color: #444;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  /* ─── Color Palettes ─── */
+  .palette-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 24px;
+  }
+  .palette-card {
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    overflow: hidden;
+  }
+  .palette-swatches {
+    display: flex;
+    height: 80px;
+  }
+  .palette-swatches div {
+    flex: 1;
+  }
+  .palette-info {
+    padding: 20px;
+  }
+  .palette-info h4 {
+    font-size: 14px;
+    font-weight: 700;
+    margin-bottom: 4px;
+  }
+  .palette-info p {
+    font-size: 12px;
+    color: #666;
+  }
+  .palette-colors {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+  }
+  .palette-colors span {
+    font-family: 'Space Grotesk', monospace;
+    font-size: 10px;
+    color: #555;
+    padding: 2px 8px;
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 4px;
+  }
+
+  /* ─── Two-line Lockups ─── */
+  .lockup-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 24px;
+  }
+  .lockup-card {
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 48px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 240px;
+    transition: all 0.3s;
+  }
+  .lockup-card:hover {
+    border-color: rgba(255,255,255,0.15);
+  }
+  .lockup-label {
+    font-size: 10px;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    color: #444;
+    margin-top: 20px;
+  }
+
+  /* ─── Icon Marks ─── */
+  .icon-grid {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 20px;
+  }
+  .icon-card {
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    aspect-ratio: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    transition: all 0.3s;
+  }
+  .icon-card:hover {
+    border-color: rgba(255,255,255,0.2);
+    transform: scale(1.03);
+  }
+  .icon-card svg {
+    width: 48px;
+    height: 48px;
+  }
+  .icon-card .icon-label {
+    font-size: 10px;
+    color: #555;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+  }
+
+  /* ─── Sub-brand section ─── */
+  .subbrand-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 20px;
+  }
+  .subbrand-card {
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 16px;
+    padding: 32px;
+    transition: all 0.3s;
+  }
+  .subbrand-card:hover {
+    border-color: rgba(255,255,255,0.15);
+  }
+  .subbrand-card .module-name {
+    font-size: 24px;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+  .subbrand-card .module-desc {
+    font-size: 12px;
+    color: #666;
+  }
+  .subbrand-card .parent-ref {
+    font-size: 10px;
+    color: #444;
+    letter-spacing: 2px;
+    text-transform: uppercase;
+    margin-top: 12px;
+  }
+</style>
+</head>
+<body>
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- PAGE HEADER -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="page-header">
+  <h1>Brand Identity Exploration</h1>
+  <h2>Rizzona</h2>
+  <p>A music world, reimagined — Logo, typography, color, and sub-brand concepts</p>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- SECTION 1: LOGO CONCEPTS -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-label">Section 01</div>
+  <div class="section-title">Logo Concepts</div>
+
+  <div class="concepts-grid">
+
+    <!-- Concept A: Electric Horizon -->
+    <div class="concept-card">
+      <div class="concept-display" style="background: linear-gradient(135deg, #0f0f1a, #1a0a2e);">
+        <svg viewBox="0 0 400 200" width="320">
+          <!-- Soundwave horizon line -->
+          <path d="M40,130 Q80,60 120,100 Q160,140 200,80 Q240,20 280,100 Q320,140 360,90" stroke="url(#grad-a)" stroke-width="3" fill="none" stroke-linecap="round"/>
+          <!-- Text -->
+          <text x="200" y="108" text-anchor="middle" font-family="'Outfit', sans-serif" font-size="56" font-weight="800" fill="#fff" letter-spacing="-1">rizzona</text>
+          <defs>
+            <linearGradient id="grad-a" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" style="stop-color:#6366f1"/>
+              <stop offset="50%" style="stop-color:#ec4899"/>
+              <stop offset="100%" style="stop-color:#f59e0b"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <div class="concept-info">
+        <h3>A. Electric Horizon</h3>
+        <p>Lowercase wordmark with a soundwave arc cutting through. The gradient line represents the spectrum of music genres flowing as one continuous experience.</p>
+        <div class="concept-tag" style="background: rgba(99,102,241,0.15); color: #818cf8;">Modern · Energetic</div>
+      </div>
+    </div>
+
+    <!-- Concept B: Stacked Monument -->
+    <div class="concept-card">
+      <div class="concept-display" style="background: linear-gradient(135deg, #0a0a0f, #111118);">
+        <div style="text-align: center;">
+          <div style="font-family: 'Playfair Display', serif; font-size: 68px; font-weight: 900; letter-spacing: 6px; color: #fff; line-height: 1;">RIZZONA</div>
+          <div style="width: 200px; height: 2px; background: linear-gradient(90deg, transparent, #f59e0b, transparent); margin: 10px auto;"></div>
+          <div style="font-family: 'Space Grotesk', sans-serif; font-size: 11px; letter-spacing: 8px; color: #888; text-transform: uppercase;">A Music World</div>
+        </div>
+      </div>
+      <div class="concept-info">
+        <h3>B. Stacked Monument</h3>
+        <p>All-caps serif wordmark with regal presence. Gold accent line separates the brand from the tagline. Feels like a record label or music institution.</p>
+        <div class="concept-tag" style="background: rgba(245,158,11,0.15); color: #f59e0b;">Premium · Timeless</div>
+      </div>
+    </div>
+
+    <!-- Concept C: Neon Pulse -->
+    <div class="concept-card">
+      <div class="concept-display" style="background: radial-gradient(circle at 50% 60%, #1a0a2e, #0a0a0f);">
+        <div style="text-align: center; position: relative;">
+          <div style="font-family: 'Sora', sans-serif; font-size: 64px; font-weight: 800; letter-spacing: -2px; background: linear-gradient(135deg, #06b6d4, #8b5cf6, #ec4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent;">Rizzona</div>
+          <div style="position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-family: 'Sora', sans-serif; font-size: 64px; font-weight: 800; letter-spacing: -2px; background: linear-gradient(135deg, #06b6d4, #8b5cf6, #ec4899); -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: blur(20px); opacity: 0.5;">Rizzona</div>
+        </div>
+      </div>
+      <div class="concept-info">
+        <h3>C. Neon Pulse</h3>
+        <p>Gradient wordmark with a soft neon glow effect. The cyan-to-violet-to-pink gradient mirrors a live concert light show. Digital-native and vibrant.</p>
+        <div class="concept-tag" style="background: rgba(139,92,246,0.15); color: #a78bfa;">Vibrant · Digital</div>
+      </div>
+    </div>
+
+    <!-- Concept D: Vinyl Cut -->
+    <div class="concept-card">
+      <div class="concept-display" style="background: #0d0d12;">
+        <div style="display: flex; align-items: center; gap: 18px;">
+          <!-- Vinyl icon -->
+          <svg viewBox="0 0 80 80" width="72" height="72">
+            <circle cx="40" cy="40" r="38" fill="none" stroke="#333" stroke-width="1"/>
+            <circle cx="40" cy="40" r="30" fill="none" stroke="#222" stroke-width="0.5"/>
+            <circle cx="40" cy="40" r="22" fill="none" stroke="#222" stroke-width="0.5"/>
+            <circle cx="40" cy="40" r="14" fill="none" stroke="#333" stroke-width="1"/>
+            <circle cx="40" cy="40" r="6" fill="#e11d48"/>
+            <circle cx="40" cy="40" r="2" fill="#0d0d12"/>
+          </svg>
+          <div>
+            <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 52px; font-weight: 800; color: #fff; letter-spacing: -1px; line-height: 1;">Rizzona</div>
+            <div style="font-family: 'Space Grotesk', sans-serif; font-size: 11px; letter-spacing: 4px; color: #555; text-transform: uppercase; margin-top: 2px;">est. 2024</div>
+          </div>
+        </div>
+      </div>
+      <div class="concept-info">
+        <h3>D. Vinyl Cut</h3>
+        <p>Vinyl record icon paired with a bold grotesque wordmark. The red center label is a nod to classic records. Heritage meets modern design.</p>
+        <div class="concept-tag" style="background: rgba(225,29,72,0.15); color: #fb7185;">Heritage · Crafted</div>
+      </div>
+    </div>
+
+    <!-- Concept E: Clean Tech -->
+    <div class="concept-card">
+      <div class="concept-display" style="background: #fafafa;">
+        <div style="text-align: center;">
+          <div style="font-family: 'DM Sans', sans-serif; font-size: 56px; font-weight: 700; color: #111; letter-spacing: -1px;">rizzona</div>
+          <div style="display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 6px;">
+            <div style="width: 6px; height: 6px; border-radius: 50%; background: #3b82f6;"></div>
+            <div style="font-family: 'DM Sans', sans-serif; font-size: 12px; color: #999; letter-spacing: 2px;">music · reimagined</div>
+          </div>
+        </div>
+      </div>
+      <div class="concept-info">
+        <h3>E. Clean Tech</h3>
+        <p>Minimalist light-mode wordmark. Lowercase with a single blue dot accent. Silicon Valley clean — lets the product speak. Works on white and dark backgrounds.</p>
+        <div class="concept-tag" style="background: rgba(59,130,246,0.15); color: #60a5fa;">Minimal · Product-Led</div>
+      </div>
+    </div>
+
+    <!-- Concept F: Double Z -->
+    <div class="concept-card">
+      <div class="concept-display" style="background: linear-gradient(135deg, #111, #1a1a2e);">
+        <div style="text-align: center;">
+          <!-- Stylized ZZ monogram -->
+          <svg viewBox="0 0 100 100" width="80" height="80" style="margin-bottom: 12px;">
+            <path d="M20,25 L55,25 L20,65 L55,65" stroke="#3b82f6" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M45,35 L80,35 L45,75 L80,75" stroke="#f59e0b" stroke-width="5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          <div style="font-family: 'Manrope', sans-serif; font-size: 42px; font-weight: 800; color: #fff; letter-spacing: -1px;">Rizzona</div>
+        </div>
+      </div>
+      <div class="concept-info">
+        <h3>F. Double Z</h3>
+        <p>Monogram mark using the two Z's from Rizzona, offset and overlapping in blue and gold. Creates a distinctive app icon. The wordmark sits below the mark.</p>
+        <div class="concept-tag" style="background: rgba(59,130,246,0.15); color: #60a5fa;">Iconic · Recognizable</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- SECTION 2: TYPOGRAPHY / FONT PAIRINGS -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-label">Section 02</div>
+  <div class="section-title">Typography Pairings</div>
+
+  <div class="font-grid">
+    <div class="font-card">
+      <div class="wordmark" style="font-family: 'Outfit', sans-serif;">Rizzona</div>
+      <div class="tagline" style="font-family: 'Space Grotesk', sans-serif;">A Music World, Reimagined</div>
+      <div class="font-name">Outfit 800 + Space Grotesk 400</div>
+    </div>
+    <div class="font-card">
+      <div class="wordmark" style="font-family: 'Sora', sans-serif; letter-spacing: -2px;">Rizzona</div>
+      <div class="tagline" style="font-family: 'Inter', sans-serif;">A Music World, Reimagined</div>
+      <div class="font-name">Sora 800 + Inter 400</div>
+    </div>
+    <div class="font-card">
+      <div class="wordmark" style="font-family: 'Bricolage Grotesque', sans-serif; letter-spacing: -1px;">Rizzona</div>
+      <div class="tagline" style="font-family: 'DM Sans', sans-serif;">A Music World, Reimagined</div>
+      <div class="font-name">Bricolage Grotesque 800 + DM Sans 400</div>
+    </div>
+    <div class="font-card">
+      <div class="wordmark" style="font-family: 'Playfair Display', serif; letter-spacing: 2px;">Rizzona</div>
+      <div class="tagline" style="font-family: 'Manrope', sans-serif;">A Music World, Reimagined</div>
+      <div class="font-name">Playfair Display 800 + Manrope 400</div>
+    </div>
+    <div class="font-card">
+      <div class="wordmark" style="font-family: 'Poppins', sans-serif; letter-spacing: -1px;">Rizzona</div>
+      <div class="tagline" style="font-family: 'Poppins', sans-serif; font-weight: 300;">A Music World, Reimagined</div>
+      <div class="font-name">Poppins 800 + Poppins 300 (single family)</div>
+    </div>
+    <div class="font-card">
+      <div class="wordmark" style="font-family: 'Manrope', sans-serif; letter-spacing: -2px;">Rizzona</div>
+      <div class="tagline" style="font-family: 'Space Grotesk', sans-serif;">A Music World, Reimagined</div>
+      <div class="font-name">Manrope 800 + Space Grotesk 400</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- SECTION 3: TWO-LINE LOCKUPS -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-label">Section 03</div>
+  <div class="section-title">Two-Line Lockups</div>
+
+  <div class="lockup-grid">
+    <!-- Lockup 1: Bold over light -->
+    <div class="lockup-card" style="background: #0d0d12;">
+      <div style="font-family: 'Outfit', sans-serif; font-size: 56px; font-weight: 900; color: #fff; letter-spacing: -1px; line-height: 1;">Rizzona</div>
+      <div style="font-family: 'Space Grotesk', sans-serif; font-size: 16px; color: #666; letter-spacing: 4px; text-transform: uppercase; margin-top: 4px;">A Music World</div>
+      <div class="lockup-label">Bold / Light Stack</div>
+    </div>
+
+    <!-- Lockup 2: Thin over bold -->
+    <div class="lockup-card" style="background: #0d0d12;">
+      <div style="font-family: 'Sora', sans-serif; font-size: 14px; color: #888; letter-spacing: 6px; text-transform: uppercase;">Welcome to</div>
+      <div style="font-family: 'Sora', sans-serif; font-size: 60px; font-weight: 800; letter-spacing: -2px; background: linear-gradient(135deg, #3b82f6, #8b5cf6); -webkit-background-clip: text; -webkit-text-fill-color: transparent; line-height: 1.1;">Rizzona</div>
+      <div class="lockup-label">Intro / Gradient Hero</div>
+    </div>
+
+    <!-- Lockup 3: Centered with divider -->
+    <div class="lockup-card" style="background: #0d0d12;">
+      <div style="font-family: 'Bricolage Grotesque', sans-serif; font-size: 52px; font-weight: 800; color: #fff; letter-spacing: -1px; line-height: 1;">RIZZONA</div>
+      <div style="width: 40px; height: 2px; background: #f59e0b; margin: 10px 0;"></div>
+      <div style="font-family: 'DM Sans', sans-serif; font-size: 13px; color: #777; letter-spacing: 2px;">music · reimagined</div>
+      <div class="lockup-label">Caps / Gold Divider</div>
+    </div>
+
+    <!-- Lockup 4: Side by side compact -->
+    <div class="lockup-card" style="background: #0d0d12;">
+      <div style="display: flex; align-items: baseline; gap: 12px;">
+        <span style="font-family: 'Manrope', sans-serif; font-size: 48px; font-weight: 800; color: #fff; letter-spacing: -2px;">Rizzona</span>
+        <span style="font-family: 'Manrope', sans-serif; font-size: 14px; color: #444; font-weight: 400;">®</span>
+      </div>
+      <div style="font-family: 'Space Grotesk', sans-serif; font-size: 11px; color: #555; letter-spacing: 6px; text-transform: uppercase; margin-top: 2px;">A music world, reimagined</div>
+      <div class="lockup-label">Inline Registration</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- SECTION 4: COLOR PALETTES -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-label">Section 04</div>
+  <div class="section-title">Color Palettes</div>
+
+  <div class="palette-grid">
+    <!-- Palette 1: Electric Night -->
+    <div class="palette-card">
+      <div class="palette-swatches">
+        <div style="background: #0f172a;"></div>
+        <div style="background: #3b82f6;"></div>
+        <div style="background: #8b5cf6;"></div>
+        <div style="background: #06b6d4;"></div>
+        <div style="background: #f8fafc;"></div>
+      </div>
+      <div class="palette-info">
+        <h4>Electric Night</h4>
+        <p>Deep navy base with electric blue, violet, and cyan. Digital concert energy.</p>
+        <div class="palette-colors">
+          <span>#0f172a</span><span>#3b82f6</span><span>#8b5cf6</span><span>#06b6d4</span><span>#f8fafc</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Palette 2: Warm Analog -->
+    <div class="palette-card">
+      <div class="palette-swatches">
+        <div style="background: #1a1412;"></div>
+        <div style="background: #f59e0b;"></div>
+        <div style="background: #e11d48;"></div>
+        <div style="background: #d97706;"></div>
+        <div style="background: #fef3c7;"></div>
+      </div>
+      <div class="palette-info">
+        <h4>Warm Analog</h4>
+        <p>Rich browns with amber and crimson. Vintage vinyl warmth, record store vibes.</p>
+        <div class="palette-colors">
+          <span>#1a1412</span><span>#f59e0b</span><span>#e11d48</span><span>#d97706</span><span>#fef3c7</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Palette 3: Midnight Spectrum -->
+    <div class="palette-card">
+      <div class="palette-swatches">
+        <div style="background: #0a0a0f;"></div>
+        <div style="background: #6366f1;"></div>
+        <div style="background: #ec4899;"></div>
+        <div style="background: #f59e0b;"></div>
+        <div style="background: #ffffff;"></div>
+      </div>
+      <div class="palette-info">
+        <h4>Midnight Spectrum</h4>
+        <p>Near-black base with a rainbow accent system. Every genre gets a color.</p>
+        <div class="palette-colors">
+          <span>#0a0a0f</span><span>#6366f1</span><span>#ec4899</span><span>#f59e0b</span><span>#ffffff</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Palette 4: Monochrome + Pop -->
+    <div class="palette-card">
+      <div class="palette-swatches">
+        <div style="background: #111;"></div>
+        <div style="background: #333;"></div>
+        <div style="background: #666;"></div>
+        <div style="background: #3b82f6;"></div>
+        <div style="background: #fff;"></div>
+      </div>
+      <div class="palette-info">
+        <h4>Monochrome + Pop</h4>
+        <p>Grayscale system with a single blue accent. Maximum contrast, clean and modern.</p>
+        <div class="palette-colors">
+          <span>#111111</span><span>#333333</span><span>#666666</span><span>#3b82f6</span><span>#ffffff</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Palette 5: Desert Dusk -->
+    <div class="palette-card">
+      <div class="palette-swatches">
+        <div style="background: #1e1b2e;"></div>
+        <div style="background: #c084fc;"></div>
+        <div style="background: #f472b6;"></div>
+        <div style="background: #fb923c;"></div>
+        <div style="background: #fde68a;"></div>
+      </div>
+      <div class="palette-info">
+        <h4>Desert Dusk</h4>
+        <p>Arizona sunset palette — purple to pink to orange to gold. Ties the name to the landscape.</p>
+        <div class="palette-colors">
+          <span>#1e1b2e</span><span>#c084fc</span><span>#f472b6</span><span>#fb923c</span><span>#fde68a</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Palette 6: Studio Black -->
+    <div class="palette-card">
+      <div class="palette-swatches">
+        <div style="background: #000;"></div>
+        <div style="background: #1a1a1a;"></div>
+        <div style="background: #e11d48;"></div>
+        <div style="background: #10b981;"></div>
+        <div style="background: #fafafa;"></div>
+      </div>
+      <div class="palette-info">
+        <h4>Studio Black</h4>
+        <p>Recording studio darkness with red "record" and green "go" accents. Professional and focused.</p>
+        <div class="palette-colors">
+          <span>#000000</span><span>#1a1a1a</span><span>#e11d48</span><span>#10b981</span><span>#fafafa</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- SECTION 5: APP ICON MARKS -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-label">Section 05</div>
+  <div class="section-title">App Icon Concepts</div>
+
+  <div class="icon-grid">
+    <!-- Icon 1: R Letterform -->
+    <div class="icon-card" style="background: linear-gradient(135deg, #3b82f6, #8b5cf6);">
+      <svg viewBox="0 0 80 80">
+        <text x="40" y="56" text-anchor="middle" font-family="'Outfit', sans-serif" font-size="52" font-weight="900" fill="#fff">R</text>
+      </svg>
+      <div class="icon-label">Gradient R</div>
+    </div>
+
+    <!-- Icon 2: ZZ Mark -->
+    <div class="icon-card" style="background: #111;">
+      <svg viewBox="0 0 80 80">
+        <path d="M18,22 L42,22 L18,50 L42,50" stroke="#3b82f6" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M38,30 L62,30 L38,58 L62,58" stroke="#f59e0b" stroke-width="4.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <div class="icon-label">Double Z</div>
+    </div>
+
+    <!-- Icon 3: Soundwave R -->
+    <div class="icon-card" style="background: #0f172a;">
+      <svg viewBox="0 0 80 80">
+        <rect x="16" y="30" width="4" height="20" rx="2" fill="#3b82f6"/>
+        <rect x="24" y="22" width="4" height="36" rx="2" fill="#6366f1"/>
+        <rect x="32" y="16" width="4" height="48" rx="2" fill="#8b5cf6"/>
+        <rect x="40" y="24" width="4" height="32" rx="2" fill="#a855f7"/>
+        <rect x="48" y="18" width="4" height="44" rx="2" fill="#c084fc"/>
+        <rect x="56" y="28" width="4" height="24" rx="2" fill="#ec4899"/>
+        <rect x="64" y="32" width="4" height="16" rx="2" fill="#f472b6"/>
+      </svg>
+      <div class="icon-label">Waveform</div>
+    </div>
+
+    <!-- Icon 4: Vinyl Dot -->
+    <div class="icon-card" style="background: #111;">
+      <svg viewBox="0 0 80 80">
+        <circle cx="40" cy="40" r="32" fill="none" stroke="#333" stroke-width="1"/>
+        <circle cx="40" cy="40" r="24" fill="none" stroke="#222" stroke-width="0.5"/>
+        <circle cx="40" cy="40" r="16" fill="none" stroke="#222" stroke-width="0.5"/>
+        <circle cx="40" cy="40" r="8" fill="none" stroke="#333" stroke-width="1"/>
+        <circle cx="40" cy="40" r="4" fill="#e11d48"/>
+      </svg>
+      <div class="icon-label">Vinyl</div>
+    </div>
+
+    <!-- Icon 5: Desert Sun -->
+    <div class="icon-card" style="background: linear-gradient(180deg, #1e1b2e, #2d1f3d);">
+      <svg viewBox="0 0 80 80">
+        <circle cx="40" cy="35" r="16" fill="url(#sunset-grad)"/>
+        <path d="M10,55 Q25,45 40,55 Q55,65 70,55" stroke="#c084fc" stroke-width="2" fill="none" stroke-linecap="round"/>
+        <path d="M15,62 Q30,52 45,62 Q60,72 75,62" stroke="#f472b6" stroke-width="1.5" fill="none" stroke-linecap="round" opacity="0.5"/>
+        <defs>
+          <radialGradient id="sunset-grad">
+            <stop offset="0%" style="stop-color:#fde68a"/>
+            <stop offset="60%" style="stop-color:#fb923c"/>
+            <stop offset="100%" style="stop-color:#ec4899"/>
+          </radialGradient>
+        </defs>
+      </svg>
+      <div class="icon-label">Desert Sun</div>
+    </div>
+
+    <!-- Icon 6: Rz Ligature -->
+    <div class="icon-card" style="background: #000;">
+      <svg viewBox="0 0 80 80">
+        <text x="40" y="54" text-anchor="middle" font-family="'Bricolage Grotesque', sans-serif" font-size="38" font-weight="800" fill="#fff">Rz</text>
+      </svg>
+      <div class="icon-label">Rz Ligature</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- SECTION 6: SUB-BRAND ARCHITECTURE -->
+<!-- ═══════════════════════════════════════════════ -->
+<div class="section">
+  <div class="section-label">Section 06</div>
+  <div class="section-title">Sub-Brand Architecture</div>
+  <p style="color: #666; margin-bottom: 32px; font-size: 14px;">Each module carries the Rizzona parent with its own identity and accent color.</p>
+
+  <div class="subbrand-grid">
+    <div class="subbrand-card" style="border-left: 3px solid #3b82f6;">
+      <div class="module-name" style="font-family: 'Outfit', sans-serif; color: #3b82f6;">Rizzona <span style="color: #fff;">Tickets</span></div>
+      <div class="module-desc">Live events, seat selection, face-value tickets</div>
+      <div class="parent-ref">rizzona • tickets</div>
+    </div>
+    <div class="subbrand-card" style="border-left: 3px solid #8b5cf6;">
+      <div class="module-name" style="font-family: 'Outfit', sans-serif; color: #8b5cf6;">Rizzona <span style="color: #fff;">Collection</span></div>
+      <div class="module-desc">Your vinyl, albums, artists, and personal music library</div>
+      <div class="parent-ref">rizzona • collection</div>
+    </div>
+    <div class="subbrand-card" style="border-left: 3px solid #ec4899;">
+      <div class="module-name" style="font-family: 'Outfit', sans-serif; color: #ec4899;">Rizzona <span style="color: #fff;">Stories</span></div>
+      <div class="module-desc">Music memories, concert stories, community feed</div>
+      <div class="parent-ref">rizzona • stories</div>
+    </div>
+    <div class="subbrand-card" style="border-left: 3px solid #f59e0b;">
+      <div class="module-name" style="font-family: 'Outfit', sans-serif; color: #f59e0b;">Rizzona <span style="color: #fff;">Discover</span></div>
+      <div class="module-desc">New artists, genre exploration, recommendations</div>
+      <div class="parent-ref">rizzona • discover</div>
+    </div>
+    <div class="subbrand-card" style="border-left: 3px solid #10b981;">
+      <div class="module-name" style="font-family: 'Outfit', sans-serif; color: #10b981;">Rizzona <span style="color: #fff;">Venues</span></div>
+      <div class="module-desc">Venue profiles, seat maps, local music scenes</div>
+      <div class="parent-ref">rizzona • venues</div>
+    </div>
+    <div class="subbrand-card" style="border-left: 3px solid #06b6d4;">
+      <div class="module-name" style="font-family: 'Outfit', sans-serif; color: #06b6d4;">Rizzona <span style="color: #fff;">Eras</span></div>
+      <div class="module-desc">Your music timeline, decade exploration, personal history</div>
+      <div class="parent-ref">rizzona • eras</div>
+    </div>
+    <div class="subbrand-card" style="border-left: 3px solid #e11d48;">
+      <div class="module-name" style="font-family: 'Outfit', sans-serif; color: #e11d48;">Rizzona <span style="color: #fff;">Gear</span></div>
+      <div class="module-desc">Equipment, instruments, setup tracking</div>
+      <div class="parent-ref">rizzona • gear</div>
+    </div>
+    <div class="subbrand-card" style="border-left: 3px solid #a855f7;">
+      <div class="module-name" style="font-family: 'Outfit', sans-serif; color: #a855f7;">Rizzona <span style="color: #fff;">Connect</span></div>
+      <div class="module-desc">Friends, communities, group experiences</div>
+      <div class="parent-ref">rizzona • connect</div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════════════════ -->
+<!-- FOOTER -->
+<!-- ═══════════════════════════════════════════════ -->
+<div style="text-align: center; padding: 60px 40px; border-top: 1px solid rgba(255,255,255,0.04);">
+  <p style="font-size: 12px; color: #333; letter-spacing: 3px; text-transform: uppercase;">Rizzona Brand Exploration — Draft v1</p>
+  <p style="font-size: 11px; color: #222; margin-top: 8px;">All concepts presented for creative direction review</p>
+</div>
+
+</body>
+</html>

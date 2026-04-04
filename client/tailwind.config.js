@@ -6,15 +6,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: '#0a0a0a',
-        'primary-light': '#1a1a1a',
-        accent: '#d4a017',
-        'accent-dark': '#b8860b',
-        secondary: '#2a2a2a',
-        warm: '#f5c542',
-        gold: '#d4a017',
-        'gold-light': '#f5d060',
-        'gold-dark': '#b8860b',
+        primary: '#0a0e1a',
+        'primary-light': '#111827',
+        accent: '#3b82f6',
+        'accent-dark': '#2563eb',
+        secondary: '#1e293b',
+        warm: '#ec4899',
+        gold: '#3b82f6',
+        'gold-light': '#60a5fa',
+        'gold-dark': '#2563eb',
+      },
+      fontFamily: {
+        display: ['Outfit', 'sans-serif'],
+        body: ['Space Grotesk', 'sans-serif'],
       },
     },
   },

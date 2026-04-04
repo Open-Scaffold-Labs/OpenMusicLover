@@ -301,7 +301,7 @@ export default function SeatGrid({
             <div className="flex items-center gap-2 mb-1">
               <Brain className="w-4 h-4 text-purple-400" />
               <span className="text-sm font-semibold text-white">AI Seat Picker</span>
-              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">OML Exclusive</span>
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-purple-500/20 text-purple-300 border border-purple-500/30">Rizzona Exclusive</span>
             </div>
             <p className="text-xs text-gray-400">
               {prefsLoaded && prefs.proximity !== 'close' || prefs.position !== 'center'

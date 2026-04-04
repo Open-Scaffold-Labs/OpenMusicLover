@@ -239,7 +239,7 @@ function HeaderWidget({ type, widgetData }) {
 }
 
 const TAGLINES = [
-  'Your music collection is a memoir',
+  'A music world, reimagined',
   'Every album tells a chapter of your life',
   'The soundtrack to who you are',
   'Face value. Fair access. Real fans.',
@@ -343,8 +343,20 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
       <div className={`bg-primary-light border-r border-white/10 transition-all duration-300 flex flex-col ${sidebarOpen ? 'w-60' : 'w-16'}`}>
         {/* Logo */}
         <div className="p-4 border-b border-white/10 flex items-center justify-between">          <div className={`flex items-center gap-3 ${!sidebarOpen && 'hidden'}`}>
-            <GuitarIcon size={24} className="text-accent" />
-            <span className="font-bold text-white text-lg">OML</span>
+            <div className="w-6 h-6 flex items-center justify-center">
+              <svg viewBox="0 0 32 32" className="w-6 h-6">
+                <defs>
+                  <linearGradient id="rz-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+                    <stop offset="0%" stopColor="#3b82f6" />
+                    <stop offset="100%" stopColor="#ec4899" />
+                  </linearGradient>
+                </defs>
+                <path d="M4 24 Q4 8 16 8 Q28 8 28 24" fill="none" stroke="url(#rz-grad)" strokeWidth="3" strokeLinecap="round" />
+                <circle cx="4" cy="24" r="2.5" fill="#3b82f6" />
+                <circle cx="28" cy="24" r="2.5" fill="#ec4899" />
+              </svg>
+            </div>
+            <span className="font-display font-bold text-white text-lg tracking-tight">rizzona</span>
           </div>
           <button
             onClick={() => setSidebarOpen(!sidebarOpen)}
@@ -357,7 +369,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
         {/* Tagline */}
         {sidebarOpen && (
           <div className="px-4 py-2 text-xs text-gray-500">
-            part of the Open Scaffold ecosystem
+            a music world, reimagined
           </div>
         )}
 
@@ -419,7 +431,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
           {/* Top row: branding + date */}
           <div className="px-6 py-3 flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <h1 className="text-xl font-bold text-white">Open Music Lover</h1>
+              <h1 className="text-xl font-display font-bold text-white tracking-tight">Rizzona</h1>
               {greeting && (
                 <span className="text-gray-400 text-sm hidden md:inline">— {greeting}</span>
               )}

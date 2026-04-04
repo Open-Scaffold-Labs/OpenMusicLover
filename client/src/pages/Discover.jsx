@@ -819,7 +819,7 @@ function Discover({ onNavigate }) {
               <span className="text-accent font-medium text-sm">Model Context Protocol</span>
             </div>
             <p className="text-gray-300 text-sm leading-relaxed">
-              OML connects to external music databases through MCP. Each connector enriches your collection with metadata, history, and recommendations.
+              Rizzona connects to external music databases through MCP. Each connector enriches your collection with metadata, history, and recommendations.
             </p>
           </div>
 

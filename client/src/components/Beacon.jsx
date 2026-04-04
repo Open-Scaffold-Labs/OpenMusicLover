@@ -201,7 +201,7 @@ function Beacon() {
   const [messages, setMessages] = useState([
     {
       role: 'assistant',
-      content: "Hey! I'm Beacon, your Open Music Lover assistant. I can help you explore your collection, find tickets, discover new music, and more. What's on your mind?",
+      content: "Hey! I'm Beacon, your Rizzona assistant. I can help you explore your collection, find tickets, discover new music, and more. What's on your mind?",
     },
   ]);
   const [input, setInput] = useState('');
@@ -372,13 +372,13 @@ function generateResponse(userMessage) {
     return "Your concert history is in the Collection page under Concerts. Each show is part of your story. You can also scan physical ticket stubs in the Tickets page to build your visual scrapbook.";
   }
   if (msg.includes('story') || msg.includes('stories') || msg.includes('write')) {
-    return "Stories are the heart of OML. Head to the Collection page and check out Stories. You can write about discoveries, live shows, the people you've shared music with, or the places where the music found you.";
+    return "Stories are the heart of Rizzona. Head to the Collection page and check out Stories. You can write about discoveries, live shows, the people you've shared music with, or the places where the music found you.";
   }
   if (msg.includes('album') || msg.includes('collection') || msg.includes('vinyl')) {
     return "Your album collection lives in the Collection page. You can organize by artist, rate albums, and track formats. Every album has a place in your autobiographical timeline.";
   }
   if (msg.includes('hello') || msg.includes('hi') || msg.includes('hey')) {
-    return "Hey! Good to see you. What can I help with today? I can guide you around OML, help with the ticket exchange, or just talk music.";
+    return "Hey! Good to see you. What can I help with today? I can guide you around Rizzona, help with the ticket exchange, or just talk music.";
   }
   if (msg.includes('help') || msg.includes('what can you do')) {
     return "I can help with a bunch of things: navigating your collection, understanding the ticket exchange system, finding music through your connections, writing stories about your music journey, or just pointing you to the right page. What sounds good?";
@@ -391,7 +391,7 @@ function generateResponse(userMessage) {
     "That's interesting! You might want to check out the Collection page to dig deeper into your music history, or head to the Exchange if you're looking for tickets.",
     "Good question. The best way to explore that is through your Collection. Your music journey is all documented there, from discovery stories to concert memories.",
     "I'm still learning, but I'd suggest checking the relevant page. Your Dashboard has a quick overview, and each section goes deeper. What specifically are you looking for?",
-    "I hear you. Music is personal, and OML is built around that idea. Every feature connects back to your real experience. Want me to point you somewhere specific?",
+    "I hear you. Music is personal, and Rizzona is built around that idea. Every feature connects back to your real experience. Want me to point you somewhere specific?",
   ];
   return defaults[Math.floor(Math.random() * defaults.length)];
 }

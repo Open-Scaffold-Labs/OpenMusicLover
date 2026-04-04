@@ -98,7 +98,7 @@ function SetupWizard({ user, onComplete }) {
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <Disc3 className="w-5 h-5 text-accent" />
-              <span className="text-white font-semibold">Open Music Lover Setup</span>
+              <span className="text-white font-semibold font-display">Rizzona Setup</span>
             </div>
             <button
               onClick={handleFinish}
@@ -217,7 +217,7 @@ function WelcomeStep({ data, updateData }) {
     <div className="text-center space-y-8">
       <div>
         <Disc3 className="w-16 h-16 text-accent mx-auto mb-4" />
-        <h1 className="text-4xl font-bold text-white mb-3">Welcome to Open Music Lover</h1>
+        <h1 className="text-4xl font-display font-bold text-white mb-3">Welcome to Rizzona</h1>
         <p className="text-gray-400 text-lg max-w-lg mx-auto">
           Let's set up your music life. Every step is optional — skip anything and come back later.
         </p>

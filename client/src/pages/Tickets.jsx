@@ -404,7 +404,7 @@ function Tickets() {
                 concert_date: concertDate,
                 city: eventInfo.venue_city,
                 state: eventInfo.venue_state,
-                notes: `Purchased via OML • Confirmation: ${orderInfo.confirmation_code}`,
+                notes: `Purchased via Rizzona • Confirmation: ${orderInfo.confirmation_code}`,
               });
               const concert = concertRes.data || concertRes;
 
@@ -1177,7 +1177,7 @@ function Tickets() {
                       <span className="text-white">${(parseFloat(selectedSection.price) * 0.93 * ticketQty).toFixed(0)} <span className="text-gray-500">(93%)</span></span>
                     </div>
                     <div className="flex justify-between text-xs">
-                      <span className="text-gray-400">OML Service</span>
+                      <span className="text-gray-400">Rizzona Service</span>
                       <span className="text-white">${(Math.min(parseFloat(selectedSection.price) * 0.07, 15) * ticketQty).toFixed(0)} <span className="text-gray-500">(7%, max $15)</span></span>
                     </div>
                     <div className="flex justify-between text-xs">
@@ -1202,7 +1202,7 @@ function Tickets() {
                     <span className="text-gray-400 line-through">${Math.round(parseFloat(selectedSection.price) * 1.28 * ticketQty)}</span>
                   </div>
                   <div className="flex justify-between text-sm font-bold mt-1">
-                    <span className="text-warm">You save with OML</span>
+                    <span className="text-warm">You save with Rizzona</span>
                     <span className="text-warm">${Math.round(parseFloat(selectedSection.price) * 0.28 * ticketQty)}</span>
                   </div>
                 </div>
@@ -1309,9 +1309,9 @@ function Tickets() {
                 <ShieldCheck className="w-4 h-4 text-green-400" />
               </div>
               <div>
-                <h4 className="font-semibold text-green-400 text-sm">The OML Guarantee</h4>
+                <h4 className="font-semibold text-green-400 text-sm">The Rizzona Guarantee</h4>
                 <p className="text-xs text-gray-400 mt-1 leading-relaxed">
-                  Every ticket on OML is face value — the price the artist intended. No dynamic pricing, no scalper markups, no hidden fees.
+                  Every ticket on Rizzona is face value — the price the artist intended. No dynamic pricing, no scalper markups, no hidden fees.
                   If an event is cancelled, you get a full refund within 48 hours. If you can't go, list on our Exchange at face value so another fan gets your spot.
                 </p>
               </div>
@@ -1437,7 +1437,7 @@ function Tickets() {
           </button>
           <div className="flex items-center justify-center gap-2 mt-2">
             <ShieldCheck className="w-4 h-4 text-green-400" />
-            <p className="text-xs text-green-400">OML Guarantee: Face value. Full refund if cancelled. No surprises.</p>
+            <p className="text-xs text-green-400">Rizzona Guarantee: Face value. Full refund if cancelled. No surprises.</p>
           </div>
 
           {/* Bottom back button — always reachable at the end of scroll */}
@@ -1620,13 +1620,13 @@ function Tickets() {
                           <DollarSign className="w-5 h-5 text-green-400" />
                         </div>
                         <div>
-                          <p className="text-green-400 font-bold text-lg">${totalSaved} saved with OML</p>
+                          <p className="text-green-400 font-bold text-lg">${totalSaved} saved with Rizzona</p>
                           <p className="text-xs text-gray-400">Across {myOrders.length} {myOrders.length === 1 ? 'event' : 'events'} vs Ticketmaster pricing</p>
                         </div>
                       </div>
                       <button
                         onClick={() => {
-                          const text = `I've saved $${totalSaved} on concert tickets with Open Music Lover — face value, no hidden fees, no scalpers. 🎵`;
+                          const text = `I've saved $${totalSaved} on concert tickets with Rizzona — face value, no hidden fees, no scalpers. 🎵`;
                           if (navigator.share) navigator.share({ text });
                           else navigator.clipboard?.writeText(text).then(() => alert('Copied to clipboard!'));
                         }}
@@ -1785,7 +1785,7 @@ function Tickets() {
               List for Face-Value Resale
             </h3>
             <p className="text-sm text-gray-400 mb-4">
-              Your ticket goes back to the next fan in the waitlist at the original face value. No markups — that's the OML way.
+              Your ticket goes back to the next fan in the waitlist at the original face value. No markups — that's the Rizzona way.
             </p>
             <div className="bg-white/5 rounded-lg p-4 mb-4 space-y-2 text-sm">
               <div className="flex justify-between">

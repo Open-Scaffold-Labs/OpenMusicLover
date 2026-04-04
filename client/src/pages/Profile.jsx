@@ -447,7 +447,7 @@ function Profile({ user }) {
       {activeTab === 'about' && (
         <div className="space-y-6">
           <div className="bg-white/5 border border-white/10 rounded-lg p-6">
-            <h2 className="text-xl font-bold text-white mb-4">About Open Music Lover</h2>
+            <h2 className="text-xl font-bold text-white mb-4">About Rizzona</h2>
 
             <div className="space-y-4 text-gray-300">
               <div>
@@ -464,7 +464,7 @@ function Profile({ user }) {
               <div>
                 <h3 className="font-semibold text-white mb-2">Philosophy</h3>
                 <p className="text-sm leading-relaxed">
-                  Open Music Lover is a place to document your relationship with music. It's not about
+                  Rizzona is a place to document your relationship with music. It's not about
                   streaming counts or algorithms — it's about the stories, the concerts, the people, and
                   the moments that make your music collection personal.
                 </p>
