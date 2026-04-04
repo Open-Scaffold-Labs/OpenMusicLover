@@ -239,7 +239,6 @@ function HeaderWidget({ type, widgetData }) {
 }
 
 const TAGLINES = [
-  'A music world, reimagined',
   'Every album tells a chapter of your life',
   'The soundtrack to who you are',
   'Face value. Fair access. Real fans.',
@@ -431,7 +430,10 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
           {/* Top row: branding + date */}
           <div className="px-6 py-3 flex items-center justify-between">
             <div className="flex items-center gap-4">
-              <h1 className="text-xl font-display font-bold text-white tracking-tight">Rizzona</h1>
+              <div>
+                <h1 className="text-xl font-display font-bold text-white tracking-tight leading-none">Rizzona</h1>
+                <p className="text-xs text-accent leading-none mt-0.5">A music world, reimagined</p>
+              </div>
               {greeting && (
                 <span className="text-gray-400 text-sm hidden md:inline">— {greeting}</span>
               )}
