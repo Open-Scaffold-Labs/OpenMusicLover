@@ -62,7 +62,7 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
     try {
       setLoading(true);
       if (catalogArtistId && !artistId) {
-        const catalogRes = await get(`/api/artist-catalog/${catalogArtistId}`);
+        const catalogRes = await get(`/artist-catalog/${catalogArtistId}`);
         setCatalogArtist(catalogRes.data || catalogRes || null);
         setTab('about');
       } else if (artistId) {
@@ -81,7 +81,7 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
 
         if (artistRes.data?.catalogArtistId) {
           try {
-            const catRes = await get(`/api/artist-catalog/${artistRes.data.catalogArtistId}`);
+            const catRes = await get(`/artist-catalog/${artistRes.data.catalogArtistId}`);
             setCatalogArtist(catRes.data || catRes);
           } catch (err) { /* ok */ }
         }

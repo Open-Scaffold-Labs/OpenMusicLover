@@ -38,7 +38,7 @@ function Artists({ onNavigate }) {
 
   const fetchGenres = async () => {
     try {
-      const res = await get('/api/artist-catalog/genres');
+      const res = await get('/artist-catalog/genres');
       setGenres(res.data || res || []);
     } catch (error) {
       console.warn('Failed to fetch genres:', error);
@@ -57,7 +57,7 @@ function Artists({ onNavigate }) {
       params.append('limit', limit);
       params.append('offset', newOffset);
 
-      const res = await get(`/api/artist-catalog?${params.toString()}`, signal);
+      const res = await get(`/artist-catalog?${params.toString()}`, signal);
       const data = res.data || res || [];
 
       if (newOffset === 0) {
@@ -97,7 +97,7 @@ function Artists({ onNavigate }) {
 
     try {
       setSoundDnaLoading(true);
-      const res = await post('/api/artist-catalog/sounddna', {
+      const res = await post('/artist-catalog/sounddna', {
         artists: soundDnaArtists,
         limit: 10,
       });
