@@ -3,6 +3,80 @@ import { query } from '../db.js';
 
 const router = Router();
 
+// Helper: fetch venue info + image from Wikipedia
+async function fetchVenueWikipedia(venueName, city) {
+  try {
+    // Try with city qualifier first for disambiguation
+    const searchTerms = [`${venueName} ${city || ''}`.trim(), venueName];
+    for (const term of searchTerms) {
+      const encoded = encodeURIComponent(term);
+      const res = await fetch(`https://en.wikipedia.org/api/rest_v1/page/summary/${encoded}`);
+      if (!res.ok) continue;
+      const data = await res.json();
+      if (data.type === 'disambiguation' || data.type === 'not_found') continue;
+
+      // Verify it's about a venue/arena/theater
+      const extract = (data.extract || '').toLowerCase();
+      const isVenue = ['arena', 'stadium', 'theater', 'theatre', 'venue', 'amphitheater',
+        'amphitheatre', 'concert', 'hall', 'pavilion', 'center', 'centre', 'club',
+        'auditorium', 'coliseum', 'garden', 'ballpark', 'field'].some(kw => extract.includes(kw));
+
+      if (isVenue || data.thumbnail?.source) {
+        // Get a higher-res image
+        let imageUrl = data.thumbnail?.source || null;
+        if (imageUrl) {
+          imageUrl = imageUrl.replace(/\/\d+px-/, '/800px-');
+        }
+        return {
+          description: data.extract || null,
+          image: imageUrl,
+          wikipedia_url: data.content_urls?.desktop?.page || null,
+        };
+      }
+    }
+    return { description: null, image: null, wikipedia_url: null };
+  } catch (error) {
+    console.error('Error fetching venue Wikipedia:', error);
+    return { description: null, image: null, wikipedia_url: null };
+  }
+}
+
+// Helper: try Unsplash-style search for venue photos via Wikipedia Commons
+async function fetchVenueImage(venueName, city) {
+  try {
+    // Use Wikipedia's image search as a backup
+    const searchTerm = `${venueName} ${city || ''}`.trim();
+    const encoded = encodeURIComponent(searchTerm);
+    const res = await fetch(
+      `https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=${encoded}&srnamespace=6&srlimit=3&format=json&origin=*`
+    );
+    if (!res.ok) return null;
+    const data = await res.json();
+    const results = data?.query?.search || [];
+
+    for (const result of results) {
+      const title = result.title;
+      if (!title.match(/\.(jpg|jpeg|png)$/i)) continue;
+
+      // Get image URL from Commons
+      const imgRes = await fetch(
+        `https://en.wikipedia.org/w/api.php?action=query&titles=${encodeURIComponent(title)}&prop=imageinfo&iiprop=url&iiurlwidth=800&format=json&origin=*`
+      );
+      if (!imgRes.ok) continue;
+      const imgData = await imgRes.json();
+      const pages = imgData?.query?.pages || {};
+      for (const page of Object.values(pages)) {
+        const thumbUrl = page?.imageinfo?.[0]?.thumburl;
+        if (thumbUrl) return thumbUrl;
+      }
+    }
+    return null;
+  } catch (error) {
+    console.error('Error fetching venue image from Commons:', error);
+    return null;
+  }
+}
+
 // GET /api/venues — list all venues with section counts and pagination
 // Query params: ?city= ?state= ?venue_type= ?search= ?limit=50 ?offset=0
 router.get('/', async (req, res) => {
@@ -49,11 +123,54 @@ router.get('/', async (req, res) => {
 });
 
 // GET /api/venues/:id — single venue with sections + upcoming events
+// Auto-enriches venue image + description from Wikipedia on first view
 router.get('/:id', async (req, res) => {
   try {
     const { id } = req.params;
     const venueRes = await query('SELECT * FROM oml_venues WHERE id = $1', [id]);
     if (venueRes.rows.length === 0) return res.status(404).json({ error: 'Venue not found' });
+
+    let venue = venueRes.rows[0];
+
+    // Auto-enrich: if missing image or description, try Wikipedia
+    const needsImage = !venue.image_url || venue.image_url.includes('unsplash.com/photo-');
+    const needsDescription = !venue.description;
+
+    if (needsImage || needsDescription) {
+      try {
+        const wikiData = await fetchVenueWikipedia(venue.name, venue.city);
+
+        let newImage = venue.image_url;
+        let newDescription = venue.description;
+
+        if (needsImage && wikiData.image) {
+          newImage = wikiData.image;
+        } else if (needsImage && !wikiData.image) {
+          // Try Commons as fallback
+          const commonsImage = await fetchVenueImage(venue.name, venue.city);
+          if (commonsImage) newImage = commonsImage;
+        }
+
+        if (needsDescription && wikiData.description) {
+          newDescription = wikiData.description;
+        }
+
+        // Update if we got anything new
+        if ((newImage !== venue.image_url) || (newDescription !== venue.description)) {
+          const updateRes = await query(
+            `UPDATE oml_venues SET
+              image_url = COALESCE($2, image_url),
+              description = COALESCE($3, description),
+              updated_at = NOW()
+            WHERE id = $1 RETURNING *`,
+            [id, newImage, newDescription]
+          );
+          if (updateRes.rows.length > 0) venue = updateRes.rows[0];
+        }
+      } catch (enrichErr) {
+        console.error('Venue enrichment error (non-fatal):', enrichErr);
+      }
+    }
 
     const sectionsRes = await query(
       'SELECT * FROM oml_venue_sections WHERE venue_id = $1 ORDER BY sort_order, name',
@@ -72,7 +189,7 @@ router.get('/:id', async (req, res) => {
     );
 
     res.json({
-      ...venueRes.rows[0],
+      ...venue,
       sections: sectionsRes.rows,
       upcomingEvents: eventsRes.rows,
     });

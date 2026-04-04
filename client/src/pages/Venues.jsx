@@ -284,9 +284,9 @@ function Venues({ onNavigate }) {
             <div className="bg-white/5 border border-white/10 rounded-xl p-5 space-y-3">
               <h3 className="text-sm font-semibold text-white uppercase tracking-wider">Venue Info</h3>
               {v.website && (
-                <a href={v.website} target="_blank" rel="noopener noreferrer"
+                <a href={v.website.match(/^https?:\/\//) ? v.website : `https://${v.website}`} target="_blank" rel="noopener noreferrer"
                   className="flex items-center gap-2 text-accent text-sm hover:underline">
-                  <Globe className="w-4 h-4" /> Website
+                  <Globe className="w-4 h-4" /> {v.website.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '')}
                 </a>
               )}
               {v.phone && (
