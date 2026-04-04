@@ -1,16 +1,17 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { Clock, Music, BookOpen, Ticket, Plus, ChevronDown, ChevronRight, Calendar, Disc3, MapPin, Star, Sparkles, X, TrendingUp } from 'lucide-react';
+import { Clock, Music, BookOpen, Ticket, Plus, ChevronDown, ChevronRight, Calendar, Disc3, MapPin, Star, Sparkles, X, TrendingUp, ArrowLeft } from 'lucide-react';
 import { get } from '../utils/api';
+import CoverImage from '../components/CoverImage';
 
 // Decade color palettes — each decade gets its own vibe
 const DECADE_THEMES = {
-  1960: { gradient: 'from-orange-600/40 to-yellow-700/40', accent: '#F59E0B', label: '60s', tagline: 'The Revolution' },
-  1970: { gradient: 'from-amber-700/40 to-orange-800/40', accent: '#D97706', label: '70s', tagline: 'Golden Age' },
-  1980: { gradient: 'from-pink-600/40 to-purple-700/40', accent: '#EC4899', label: '80s', tagline: 'Neon Dreams' },
-  1990: { gradient: 'from-teal-600/40 to-cyan-700/40', accent: '#14B8A6', label: '90s', tagline: 'Alternative Nation' },
-  2000: { gradient: 'from-blue-600/40 to-indigo-700/40', accent: '#3B82F6', label: '00s', tagline: 'Digital Dawn' },
-  2010: { gradient: 'from-violet-600/40 to-purple-700/40', accent: '#8B5CF6', label: '10s', tagline: 'Streaming Era' },
-  2020: { gradient: 'from-emerald-600/40 to-green-700/40', accent: '#10B981', label: '20s', tagline: 'New Horizons' },
+  1960: { gradient: 'from-orange-600/40 to-yellow-700/40', accent: '#F59E0B', label: '60s', tagline: 'The Revolution', bg: 'from-orange-950/60 to-yellow-950/40' },
+  1970: { gradient: 'from-amber-700/40 to-orange-800/40', accent: '#D97706', label: '70s', tagline: 'Golden Age', bg: 'from-amber-950/60 to-orange-950/40' },
+  1980: { gradient: 'from-pink-600/40 to-purple-700/40', accent: '#EC4899', label: '80s', tagline: 'Neon Dreams', bg: 'from-pink-950/60 to-purple-950/40' },
+  1990: { gradient: 'from-teal-600/40 to-cyan-700/40', accent: '#14B8A6', label: '90s', tagline: 'Alternative Nation', bg: 'from-teal-950/60 to-cyan-950/40' },
+  2000: { gradient: 'from-blue-600/40 to-indigo-700/40', accent: '#3B82F6', label: '00s', tagline: 'Digital Dawn', bg: 'from-blue-950/60 to-indigo-950/40' },
+  2010: { gradient: 'from-violet-600/40 to-purple-700/40', accent: '#8B5CF6', label: '10s', tagline: 'Streaming Era', bg: 'from-violet-950/60 to-purple-950/40' },
+  2020: { gradient: 'from-emerald-600/40 to-green-700/40', accent: '#10B981', label: '20s', tagline: 'New Horizons', bg: 'from-emerald-950/60 to-green-950/40' },
 };
 
 const getDecadeTheme = (year) => {
@@ -25,11 +26,10 @@ function Eras() {
   const [concerts, setConcerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [selectedEra, setSelectedEra] = useState(null);
-  const [viewMode, setViewMode] = useState('timeline'); // timeline | grid | decades
+  const [selectedDecade, setSelectedDecade] = useState(null);
   const [showNewEra, setShowNewEra] = useState(false);
   const [customEras, setCustomEras] = useState([]);
   const [newEraForm, setNewEraForm] = useState({ name: '', startYear: '', endYear: '' });
-  const timelineRef = useRef(null);
 
   useEffect(() => { fetchData(); }, []);
 
@@ -99,6 +99,13 @@ function Eras() {
   const maxTotal = useMemo(() => Math.max(...eras.map(e => e.total), 1), [eras]);
   const peakYear = useMemo(() => eras.reduce((peak, e) => e.total > (peak?.total || 0) ? e : peak, null), [eras]);
 
+  // Auto-select first decade
+  useEffect(() => {
+    if (decades.length > 0 && !selectedDecade) {
+      setSelectedDecade(decades[0][0]);
+    }
+  }, [decades]);
+
   const addCustomEra = () => {
     if (newEraForm.name && newEraForm.startYear && newEraForm.endYear) {
       setCustomEras([...customEras, { name: newEraForm.name, startYear: parseInt(newEraForm.startYear), endYear: parseInt(newEraForm.endYear) }]);
@@ -107,239 +114,12 @@ function Eras() {
     }
   };
 
-  // ─── Album Art Mosaic ───
-  const ArtMosaic = ({ albumsList, size = 'md' }) => {
-    const covers = albumsList.filter(a => a.coverUrl).slice(0, size === 'lg' ? 9 : 4);
-    if (covers.length === 0) return (
-      <div className={`${size === 'lg' ? 'w-32 h-32' : 'w-16 h-16'} rounded-lg bg-gradient-to-br from-accent/20 to-white/5 flex items-center justify-center`}>
-        <Disc3 className={`${size === 'lg' ? 'w-10 h-10' : 'w-6 h-6'} text-accent/50`} />
-      </div>
-    );
-    const gridClass = covers.length === 1 ? 'grid-cols-1' : 'grid-cols-2';
-    const dim = size === 'lg' ? 'w-32 h-32' : 'w-16 h-16';
-    return (
-      <div className={`${dim} rounded-lg overflow-hidden grid ${gridClass} gap-px bg-white/10`}>
-        {covers.map((a, i) => (
-          <img key={i} src={a.coverUrl} alt="" className="w-full h-full object-cover" loading="lazy" />
-        ))}
-      </div>
-    );
-  };
-
-  // ─── Activity Bar ───
-  const ActivityBar = ({ era, maxH = 80 }) => {
-    const h = Math.max(8, (era.total / maxTotal) * maxH);
-    const theme = getDecadeTheme(era.year);
-    const isPeak = peakYear && era.year === peakYear.year;
-    return (
-      <div className="flex flex-col items-center gap-1 group cursor-pointer" onClick={() => setSelectedEra(selectedEra?.year === era.year ? null : era)}>
-        {isPeak && <Sparkles className="w-3 h-3 text-warm animate-pulse" />}
-        <div
-          className={`w-8 rounded-t-md transition-all duration-300 group-hover:opacity-100 ${selectedEra?.year === era.year ? 'opacity-100 ring-2 ring-white/30' : 'opacity-70'}`}
-          style={{ height: `${h}px`, backgroundColor: theme.accent }}
-          title={`${era.year}: ${era.total} items`}
-        />
-        <span className={`text-xs ${selectedEra?.year === era.year ? 'text-white font-bold' : 'text-gray-500'}`}>
-          {String(era.year).slice(-2)}
-        </span>
-      </div>
-    );
-  };
-
-  // ─── Era Detail Card ───
-  const EraDetailCard = ({ era }) => {
-    const theme = getDecadeTheme(era.year);
-    const isPeak = peakYear && era.year === peakYear.year;
-    return (
-      <div className={`bg-gradient-to-br ${theme.gradient} border border-white/10 rounded-2xl p-6 transition-all duration-500 animate-fadeIn`}>
-        <div className="flex items-start justify-between mb-4">
-          <div>
-            <div className="flex items-center gap-3">
-              <span className="text-5xl font-black text-white">{era.year}</span>
-              {isPeak && (
-                <span className="px-2 py-0.5 bg-warm/20 text-warm text-xs font-bold rounded-full flex items-center gap-1">
-                  <TrendingUp className="w-3 h-3" /> Peak Year
-                </span>
-              )}
-            </div>
-            <p className="text-gray-400 text-sm mt-1">{theme.tagline}</p>
-          </div>
-          <button onClick={() => setSelectedEra(null)} className="text-gray-400 hover:text-white p-1"><X className="w-5 h-5" /></button>
-        </div>
-
-        {/* Stats row */}
-        <div className="grid grid-cols-4 gap-3 mb-6">
-          {[
-            { n: era.artists.length, label: 'Artists', icon: Music, color: 'text-accent' },
-            { n: era.albums.length, label: 'Albums', icon: Disc3, color: 'text-blue-400' },
-            { n: era.concerts.length, label: 'Shows', icon: Ticket, color: 'text-rose-400' },
-            { n: era.stories.length, label: 'Stories', icon: BookOpen, color: 'text-purple-400' },
-          ].map(({ n, label, icon: Icon, color }) => (
-            <div key={label} className="bg-white/5 rounded-xl p-3 text-center">
-              <Icon className={`w-4 h-4 ${color} mx-auto mb-1`} />
-              <div className="text-2xl font-bold text-white">{n}</div>
-              <div className="text-xs text-gray-400">{label}</div>
-            </div>
-          ))}
-        </div>
-
-        {/* Albums showcase */}
-        {era.albums.length > 0 && (
-          <div className="mb-5">
-            <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-3">Albums</h4>
-            <div className="flex flex-wrap gap-3">
-              {era.albums.map((album) => (
-                <div key={album.id} className="flex items-center gap-2 bg-white/5 rounded-lg px-3 py-2 hover:bg-white/10 transition-colors">
-                  {album.coverUrl ? (
-                    <img src={album.coverUrl} alt="" className="w-10 h-10 rounded object-cover" loading="lazy" />
-                  ) : (
-                    <div className="w-10 h-10 rounded bg-accent/30 flex items-center justify-center"><Disc3 className="w-5 h-5 text-accent/50" /></div>
-                  )}
-                  <div className="min-w-0">
-                    <div className="text-sm text-white font-medium truncate max-w-[180px]">{album.title}</div>
-                    <div className="text-xs text-gray-400 truncate max-w-[180px]">{album.artistName || 'Unknown'}</div>
-                  </div>
-                  {album.rating && (
-                    <div className="flex items-center gap-0.5 ml-1">
-                      <Star className="w-3 h-3 text-warm fill-warm" />
-                      <span className="text-xs text-warm">{album.rating}</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Artists discovered */}
-        {era.artists.length > 0 && (
-          <div className="mb-5">
-            <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-3">Artists Discovered</h4>
-            <div className="flex flex-wrap gap-2">
-              {era.artists.map((artist) => (
-                <span key={artist.id} className="px-3 py-1.5 bg-white/10 rounded-full text-sm text-white hover:bg-white/15 transition-colors cursor-default">
-                  {artist.imageUrl ? (
-                    <img src={artist.imageUrl} alt="" className="w-4 h-4 rounded-full inline mr-1.5 -mt-0.5 object-cover" />
-                  ) : null}
-                  {artist.name}
-                </span>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Concerts */}
-        {era.concerts.length > 0 && (
-          <div className="mb-5">
-            <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-3">Shows Attended</h4>
-            <div className="space-y-2">
-              {era.concerts.map((concert) => (
-                <div key={concert.id} className="flex items-center gap-3 bg-white/5 rounded-lg px-3 py-2">
-                  <Ticket className="w-4 h-4 text-rose-400 flex-shrink-0" />
-                  <div className="min-w-0 flex-1">
-                    <span className="text-sm text-white">{concert.artistName || concert.artist_name || 'Unknown'}</span>
-                    {concert.venue && <span className="text-xs text-gray-400 ml-2">@ {concert.venue}</span>}
-                  </div>
-                  {concert.rating && (
-                    <div className="flex items-center gap-0.5">
-                      <Star className="w-3 h-3 text-warm fill-warm" />
-                      <span className="text-xs text-warm">{concert.rating}</span>
-                    </div>
-                  )}
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Stories */}
-        {era.stories.length > 0 && (
-          <div>
-            <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-3">Stories</h4>
-            <div className="space-y-1">
-              {era.stories.map((story) => (
-                <div key={story.id} className="text-sm text-gray-300 flex items-center gap-2">
-                  <BookOpen className="w-3 h-3 text-purple-400 flex-shrink-0" />
-                  <span className="truncate">{story.title || 'Untitled Story'}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-      </div>
-    );
-  };
-
-  // ─── Decade Swim Lane ───
-  const DecadeLane = ({ decade, data }) => {
-    const theme = getDecadeTheme(decade);
-    const allAlbums = data.years.flatMap(y => y.albums);
-    const allConcerts = data.years.flatMap(y => y.concerts);
-    const allArtists = data.years.flatMap(y => y.artists);
-
-    return (
-      <div className={`bg-gradient-to-r ${theme.gradient} border border-white/10 rounded-2xl overflow-hidden`}>
-        {/* Decade header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-white/10">
-          <div className="flex items-center gap-4">
-            <span className="text-4xl font-black" style={{ color: theme.accent }}>{theme.label}</span>
-            <div>
-              <p className="text-white font-semibold">{theme.tagline}</p>
-              <p className="text-gray-400 text-sm">{data.years.length} active years &middot; {data.totalItems} items</p>
-            </div>
-          </div>
-          <div className="flex gap-4 text-sm">
-            {data.artists > 0 && <span className="text-accent">{data.artists} artists</span>}
-            {data.albums > 0 && <span className="text-blue-400">{data.albums} albums</span>}
-            {data.concerts > 0 && <span className="text-rose-400">{data.concerts} shows</span>}
-          </div>
-        </div>
-
-        {/* Album art river */}
-        {allAlbums.length > 0 && (
-          <div className="px-6 py-4">
-            <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
-              {allAlbums.slice(0, 20).map((album, i) => (
-                <div key={`${album.id}-${i}`} className="flex-shrink-0 group relative">
-                  {album.coverUrl ? (
-                    <img src={album.coverUrl} alt="" className="w-16 h-16 rounded-lg object-cover hover:scale-110 transition-transform duration-200 cursor-pointer" loading="lazy" />
-                  ) : (
-                    <div className="w-16 h-16 rounded-lg bg-white/10 flex items-center justify-center">
-                      <Disc3 className="w-6 h-6 text-white/30" />
-                    </div>
-                  )}
-                  <div className="absolute -bottom-1 -right-1 opacity-0 group-hover:opacity-100 transition-opacity bg-black/80 rounded px-1.5 py-0.5 text-[10px] text-white whitespace-nowrap z-10 pointer-events-none">
-                    {album.title}
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Year chips */}
-        <div className="px-6 pb-4 flex flex-wrap gap-2">
-          {data.years.map(era => {
-            const isSelected = selectedEra?.year === era.year;
-            return (
-              <button
-                key={era.year}
-                onClick={() => setSelectedEra(isSelected ? null : era)}
-                className={`px-3 py-1.5 rounded-full text-sm font-medium transition-all ${isSelected ? 'bg-white/20 text-white ring-1 ring-white/30' : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white'}`}
-              >
-                {era.year}
-                <span className="ml-1.5 text-xs opacity-60">{era.total}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-    );
-  };
+  const activeDecadeData = decades.find(([d]) => d === selectedDecade);
+  const activeTheme = selectedDecade ? getDecadeTheme(selectedDecade) : getDecadeTheme(2020);
 
   if (loading) {
     return (
-      <div className="p-6 flex items-center justify-center h-96">
+      <div className="flex items-center justify-center h-full min-h-[80vh]">
         <div className="text-center">
           <Disc3 className="w-12 h-12 text-accent mx-auto mb-3 animate-spin" />
           <p className="text-gray-400">Loading your music timeline...</p>
@@ -350,7 +130,7 @@ function Eras() {
 
   if (eras.length === 0) {
     return (
-      <div className="p-6 flex items-center justify-center h-96">
+      <div className="flex items-center justify-center h-full min-h-[80vh]">
         <div className="text-center">
           <Clock className="w-16 h-16 mx-auto mb-4 text-gray-600" />
           <h2 className="text-2xl font-bold text-white mb-2">No Eras Yet</h2>
@@ -364,176 +144,458 @@ function Eras() {
   const lastYear = eras[eras.length - 1].year;
   const totalItems = eras.reduce((s, e) => s + e.total, 0);
 
-  return (
-    <div className="p-6 space-y-6">
-      {/* Hero header */}
-      <div className="bg-gradient-to-r from-accent/10 via-purple-500/10 to-warm/10 border border-white/10 rounded-2xl p-6">
-        <div className="flex items-center justify-between mb-4">
-          <div>
-            <h1 className="text-4xl font-black text-white">Your Music Eras</h1>
-            <p className="text-gray-400 mt-1">{lastYear - firstYear + 1} years of music &middot; {totalItems} moments captured</p>
-          </div>
+  // ─── Render selected era detail overlay ───
+  if (selectedEra) {
+    const theme = getDecadeTheme(selectedEra.year);
+    const isPeak = peakYear && selectedEra.year === peakYear.year;
+    return (
+      <div className={`h-full min-h-[80vh] bg-gradient-to-br ${theme.bg} overflow-y-auto`}>
+        <div className="max-w-6xl mx-auto p-6 space-y-6">
+          {/* Back bar */}
           <button
-            onClick={() => setShowNewEra(true)}
-            className="bg-accent hover:bg-blue-600 text-white font-medium py-2 px-4 rounded-lg transition-colors flex items-center gap-2"
+            onClick={() => setSelectedEra(null)}
+            className="flex items-center gap-2 text-gray-400 hover:text-white transition-colors"
           >
-            <Plus className="w-5 h-5" />
-            Add Era Label
+            <ArrowLeft className="w-5 h-5" />
+            <span className="text-sm">Back to Eras</span>
           </button>
-        </div>
 
-        {/* Activity sparkline — the visual heartbeat */}
-        <div ref={timelineRef} className="flex items-end gap-1 h-24 overflow-x-auto pb-1 scrollbar-hide">
-          {eras.map(era => <ActivityBar key={era.year} era={era} maxH={80} />)}
-        </div>
-      </div>
-
-      {/* View mode toggles */}
-      <div className="flex gap-2">
-        {[
-          { mode: 'decades', label: 'Decades' },
-          { mode: 'timeline', label: 'Timeline' },
-          { mode: 'grid', label: 'Grid' },
-        ].map(({ mode, label }) => (
-          <button
-            key={mode}
-            onClick={() => setViewMode(mode)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${viewMode === mode ? 'bg-accent text-white' : 'bg-white/5 text-gray-400 hover:bg-white/10 hover:text-white'}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {/* Custom era labels */}
-      {customEras.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {customEras.map((ce, i) => (
-            <div key={i} className="bg-warm/10 border border-warm/30 rounded-full px-4 py-1.5 text-sm">
-              <span className="text-warm font-semibold">{ce.name}</span>
-              <span className="text-gray-400 ml-2">{ce.startYear}–{ce.endYear}</span>
+          {/* Year hero */}
+          <div className="flex items-end gap-6 pb-4 border-b border-white/10">
+            <span className="text-8xl font-black text-white leading-none">{selectedEra.year}</span>
+            <div className="pb-2">
+              {isPeak && (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 bg-warm/20 text-warm text-xs font-bold rounded-full mb-2">
+                  <TrendingUp className="w-3 h-3" /> Your Peak Year
+                </span>
+              )}
+              <p className="text-lg text-gray-400">{theme.tagline}</p>
+              <p className="text-sm text-gray-500">{selectedEra.total} items across your collection</p>
             </div>
-          ))}
-        </div>
-      )}
+          </div>
 
-      {/* Selected era detail */}
-      {selectedEra && <EraDetailCard era={selectedEra} />}
+          {/* Stats row */}
+          <div className="grid grid-cols-4 gap-4">
+            {[
+              { n: selectedEra.artists.length, label: 'Artists', icon: Music, color: 'text-accent', bg: 'bg-accent/10' },
+              { n: selectedEra.albums.length, label: 'Albums', icon: Disc3, color: 'text-blue-400', bg: 'bg-blue-500/10' },
+              { n: selectedEra.concerts.length, label: 'Shows', icon: Ticket, color: 'text-rose-400', bg: 'bg-rose-500/10' },
+              { n: selectedEra.stories.length, label: 'Stories', icon: BookOpen, color: 'text-purple-400', bg: 'bg-purple-500/10' },
+            ].map(({ n, label, icon: Icon, color, bg }) => (
+              <div key={label} className={`${bg} border border-white/5 rounded-xl p-4 text-center`}>
+                <Icon className={`w-5 h-5 ${color} mx-auto mb-2`} />
+                <div className="text-3xl font-bold text-white">{n}</div>
+                <div className="text-xs text-gray-400 mt-1">{label}</div>
+              </div>
+            ))}
+          </div>
 
-      {/* ─── DECADES VIEW ─── */}
-      {viewMode === 'decades' && (
-        <div className="space-y-4">
-          {decades.map(([decade, data]) => (
-            <DecadeLane key={decade} decade={decade} data={data} />
-          ))}
-        </div>
-      )}
-
-      {/* ─── TIMELINE VIEW ─── */}
-      {viewMode === 'timeline' && (
-        <div className="relative">
-          {/* Vertical spine */}
-          <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-gradient-to-b from-accent via-purple-500 to-warm" />
-
-          <div className="space-y-4">
-            {eras.map((era, idx) => {
-              const theme = getDecadeTheme(era.year);
-              const isPeak = peakYear && era.year === peakYear.year;
-              const isSelected = selectedEra?.year === era.year;
-              const prevDecade = idx > 0 ? Math.floor(eras[idx - 1].year / 10) * 10 : null;
-              const thisDecade = Math.floor(era.year / 10) * 10;
-              const showDecadeHeader = thisDecade !== prevDecade;
-
-              return (
-                <React.Fragment key={era.year}>
-                  {showDecadeHeader && (
-                    <div className="flex items-center gap-4 pl-20 py-2">
-                      <span className="text-2xl font-black" style={{ color: theme.accent }}>{theme.label}</span>
-                      <div className="h-px flex-1 bg-gradient-to-r from-white/20 to-transparent" />
-                    </div>
-                  )}
-                  <div className="flex items-start gap-4">
-                    {/* Timeline node */}
-                    <div
-                      className={`relative z-10 w-16 h-16 rounded-xl flex flex-col items-center justify-center flex-shrink-0 cursor-pointer transition-all border-2 ${isSelected ? 'border-white/50 scale-110' : 'border-white/10 hover:border-white/30'}`}
-                      style={{ backgroundColor: `${theme.accent}20` }}
-                      onClick={() => setSelectedEra(isSelected ? null : era)}
-                    >
-                      <span className="text-lg font-black text-white">{String(era.year).slice(-2)}</span>
-                      <span className="text-[10px] text-gray-400">{era.total}</span>
-                      {isPeak && <Sparkles className="absolute -top-1 -right-1 w-4 h-4 text-warm" />}
-                    </div>
-
-                    {/* Content card */}
-                    <div
-                      className={`flex-1 bg-white/5 border border-white/10 rounded-xl p-4 hover:bg-white/8 transition-all cursor-pointer ${isSelected ? 'ring-1 ring-white/20' : ''}`}
-                      onClick={() => setSelectedEra(isSelected ? null : era)}
-                    >
-                      <div className="flex items-center gap-4">
-                        <ArtMosaic albumsList={era.albums} />
-                        <div className="flex-1 min-w-0">
-                          <h3 className="text-xl font-bold text-white">{era.year}</h3>
-                          <div className="flex flex-wrap gap-x-4 gap-y-1 mt-1">
-                            {era.artists.length > 0 && <span className="text-xs text-accent">{era.artists.length} artist{era.artists.length !== 1 ? 's' : ''}</span>}
-                            {era.albums.length > 0 && <span className="text-xs text-blue-400">{era.albums.length} album{era.albums.length !== 1 ? 's' : ''}</span>}
-                            {era.concerts.length > 0 && <span className="text-xs text-rose-400">{era.concerts.length} show{era.concerts.length !== 1 ? 's' : ''}</span>}
-                            {era.stories.length > 0 && <span className="text-xs text-purple-400">{era.stories.length} stor{era.stories.length !== 1 ? 'ies' : 'y'}</span>}
+          {/* Multi-column content grid */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            {/* Albums — full width if large */}
+            {selectedEra.albums.length > 0 && (
+              <div className={`${selectedEra.albums.length > 4 ? 'lg:col-span-2' : ''}`}>
+                <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <Disc3 className="w-4 h-4 text-blue-400" /> Albums
+                </h4>
+                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                  {selectedEra.albums.map((album) => (
+                    <div key={album.id} className="bg-white/5 border border-white/5 rounded-xl overflow-hidden hover:bg-white/10 hover:border-white/15 transition-all group">
+                      <CoverImage
+                        src={album.coverUrl || album.cover_url}
+                        alt={album.title}
+                        variant="album"
+                        fallbackLabel={album.title}
+                        iconSize="md"
+                        className="w-full aspect-square"
+                      />
+                      <div className="p-3">
+                        <div className="text-sm text-white font-medium truncate">{album.title}</div>
+                        <div className="text-xs text-gray-400 truncate">{album.artistName || album.artist_name || 'Unknown'}</div>
+                        {album.rating && (
+                          <div className="flex items-center gap-0.5 mt-1">
+                            <Star className="w-3 h-3 text-warm fill-warm" />
+                            <span className="text-xs text-warm">{album.rating}</span>
                           </div>
-                          {/* Quick preview: first artist or album */}
-                          {era.albums.length > 0 && (
-                            <p className="text-sm text-gray-400 mt-1 truncate">
-                              {era.albums.map(a => a.title).slice(0, 3).join(', ')}
-                              {era.albums.length > 3 && ` +${era.albums.length - 3} more`}
-                            </p>
-                          )}
-                        </div>
-                        <ChevronRight className={`w-5 h-5 text-gray-500 flex-shrink-0 transition-transform ${isSelected ? 'rotate-90' : ''}`} />
+                        )}
                       </div>
                     </div>
-                  </div>
-                </React.Fragment>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {/* ─── GRID VIEW ─── */}
-      {viewMode === 'grid' && (
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-3">
-          {eras.map(era => {
-            const theme = getDecadeTheme(era.year);
-            const isPeak = peakYear && era.year === peakYear.year;
-            const isSelected = selectedEra?.year === era.year;
-            return (
-              <div
-                key={era.year}
-                onClick={() => setSelectedEra(isSelected ? null : era)}
-                className={`relative bg-gradient-to-br ${theme.gradient} border border-white/10 rounded-2xl p-4 cursor-pointer hover:border-white/20 transition-all ${isSelected ? 'ring-2 ring-white/30 scale-105' : ''}`}
-              >
-                {isPeak && (
-                  <div className="absolute -top-2 -right-2 bg-warm text-black text-[10px] font-bold px-1.5 py-0.5 rounded-full flex items-center gap-0.5">
-                    <Sparkles className="w-2.5 h-2.5" /> PEAK
-                  </div>
-                )}
-                <div className="text-center mb-3">
-                  <ArtMosaic albumsList={era.albums} size="lg" />
-                </div>
-                <h3 className="text-2xl font-black text-white text-center">{era.year}</h3>
-                <div className="flex justify-center gap-3 mt-2 text-xs">
-                  {era.artists.length > 0 && <span className="text-accent">{era.artists.length}<Music className="w-3 h-3 inline ml-0.5" /></span>}
-                  {era.albums.length > 0 && <span className="text-blue-400">{era.albums.length}<Disc3 className="w-3 h-3 inline ml-0.5" /></span>}
-                  {era.concerts.length > 0 && <span className="text-rose-400">{era.concerts.length}<Ticket className="w-3 h-3 inline ml-0.5" /></span>}
-                </div>
-                {/* Mini bar */}
-                <div className="mt-3 h-1 rounded-full bg-white/10 overflow-hidden">
-                  <div className="h-full rounded-full transition-all" style={{ width: `${(era.total / maxTotal) * 100}%`, backgroundColor: theme.accent }} />
+                  ))}
                 </div>
               </div>
+            )}
+
+            {/* Artists */}
+            {selectedEra.artists.length > 0 && (
+              <div>
+                <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <Music className="w-4 h-4 text-accent" /> Artists Discovered
+                </h4>
+                <div className="space-y-2">
+                  {selectedEra.artists.map((artist) => (
+                    <div key={artist.id} className="flex items-center gap-3 bg-white/5 border border-white/5 rounded-xl px-4 py-3 hover:bg-white/10 transition-colors">
+                      <CoverImage
+                        src={artist.imageUrl || artist.image_url}
+                        alt={artist.name}
+                        variant="artist"
+                        iconSize="sm"
+                        showLabel={false}
+                        className="w-10 h-10 rounded-full flex-shrink-0"
+                      />
+                      <span className="text-white font-medium">{artist.name}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Concerts */}
+            {selectedEra.concerts.length > 0 && (
+              <div>
+                <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <Ticket className="w-4 h-4 text-rose-400" /> Shows Attended
+                </h4>
+                <div className="space-y-2">
+                  {selectedEra.concerts.map((concert) => (
+                    <div key={concert.id} className="flex items-center gap-3 bg-white/5 border border-white/5 rounded-xl px-4 py-3 hover:bg-white/10 transition-colors">
+                      <div className="w-10 h-10 bg-rose-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
+                        <Ticket className="w-5 h-5 text-rose-400" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <span className="text-sm text-white font-medium">{concert.artistName || concert.artist_name || 'Unknown'}</span>
+                        {(concert.venue || concert.venue_name) && (
+                          <p className="text-xs text-gray-400 flex items-center gap-1">
+                            <MapPin className="w-3 h-3" /> {concert.venue || concert.venue_name}
+                          </p>
+                        )}
+                      </div>
+                      {concert.rating && (
+                        <div className="flex items-center gap-0.5">
+                          <Star className="w-3 h-3 text-warm fill-warm" />
+                          <span className="text-xs text-warm">{concert.rating}</span>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Stories */}
+            {selectedEra.stories.length > 0 && (
+              <div>
+                <h4 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                  <BookOpen className="w-4 h-4 text-purple-400" /> Stories
+                </h4>
+                <div className="space-y-2">
+                  {selectedEra.stories.map((story) => (
+                    <div key={story.id} className="flex items-center gap-3 bg-white/5 border border-white/5 rounded-xl px-4 py-3 hover:bg-white/10 transition-colors">
+                      <div className="w-10 h-10 bg-purple-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
+                        <BookOpen className="w-5 h-5 text-purple-400" />
+                      </div>
+                      <span className="text-sm text-white truncate">{story.title || 'Untitled Story'}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Bottom back */}
+          <button
+            onClick={() => setSelectedEra(null)}
+            className="w-full py-2.5 rounded-lg font-medium text-gray-300 text-sm bg-white/10 hover:bg-white/20 transition-all flex items-center justify-center gap-1.5"
+          >
+            <ArrowLeft className="w-4 h-4" /> Back to Eras
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // ─── Main multi-column layout ───
+  return (
+    <div className="flex h-full min-h-[80vh]">
+      {/* ─── Left sidebar: Decade navigation ─── */}
+      <div className="w-20 lg:w-24 flex-shrink-0 border-r border-white/10 bg-black/20 flex flex-col">
+        {/* Title */}
+        <div className="px-2 pt-5 pb-3 text-center">
+          <Clock className="w-5 h-5 text-accent mx-auto mb-1" />
+          <p className="text-[10px] text-gray-500 uppercase tracking-widest">Eras</p>
+        </div>
+
+        {/* Decade buttons */}
+        <div className="flex-1 overflow-y-auto space-y-1 px-2">
+          {decades.map(([decade, data]) => {
+            const theme = getDecadeTheme(decade);
+            const isActive = selectedDecade === decade;
+            return (
+              <button
+                key={decade}
+                onClick={() => setSelectedDecade(decade)}
+                className={`w-full rounded-xl py-3 px-1 text-center transition-all ${
+                  isActive
+                    ? 'bg-white/10 border border-white/20 scale-105'
+                    : 'hover:bg-white/5 border border-transparent'
+                }`}
+              >
+                <span className="text-xl lg:text-2xl font-black block" style={{ color: isActive ? theme.accent : `${theme.accent}80` }}>
+                  {theme.label}
+                </span>
+                <span className={`text-[10px] ${isActive ? 'text-gray-300' : 'text-gray-600'}`}>
+                  {data.totalItems}
+                </span>
+              </button>
             );
           })}
         </div>
-      )}
+
+        {/* Add era */}
+        <div className="p-2 border-t border-white/10">
+          <button
+            onClick={() => setShowNewEra(true)}
+            className="w-full py-2 text-gray-500 hover:text-accent hover:bg-white/5 rounded-lg transition-colors"
+            title="Add era label"
+          >
+            <Plus className="w-4 h-4 mx-auto" />
+          </button>
+        </div>
+      </div>
+
+      {/* ─── Main content area ─── */}
+      <div className="flex-1 overflow-y-auto">
+        {activeDecadeData ? (() => {
+          const [decade, data] = activeDecadeData;
+          const theme = getDecadeTheme(decade);
+          const allAlbums = data.years.flatMap(y => y.albums);
+          const allArtists = data.years.flatMap(y => y.artists);
+          const allConcerts = data.years.flatMap(y => y.concerts);
+          const allStories = data.years.flatMap(y => y.stories);
+
+          return (
+            <div className={`min-h-full bg-gradient-to-br ${theme.bg}`}>
+              {/* Decade hero banner */}
+              <div className="px-6 lg:px-10 pt-6 pb-5 border-b border-white/10">
+                <div className="flex items-end justify-between">
+                  <div>
+                    <div className="flex items-baseline gap-4">
+                      <span className="text-6xl lg:text-7xl font-black text-white">{theme.label}</span>
+                      <span className="text-xl text-gray-400 font-medium">{theme.tagline}</span>
+                    </div>
+                    <div className="flex gap-6 mt-3 text-sm">
+                      <span className="text-gray-400">{data.years.length} active years</span>
+                      {data.artists > 0 && <span className="text-accent font-medium">{data.artists} artists</span>}
+                      {data.albums > 0 && <span className="text-blue-400 font-medium">{data.albums} albums</span>}
+                      {data.concerts > 0 && <span className="text-rose-400 font-medium">{data.concerts} shows</span>}
+                      {data.stories > 0 && <span className="text-purple-400 font-medium">{data.stories} stories</span>}
+                    </div>
+                  </div>
+
+                  {/* Sparkline for this decade */}
+                  <div className="flex items-end gap-1 h-12">
+                    {data.years.map(era => {
+                      const h = Math.max(4, (era.total / maxTotal) * 48);
+                      const isPeak = peakYear && era.year === peakYear.year;
+                      return (
+                        <div
+                          key={era.year}
+                          className="flex flex-col items-center gap-0.5 cursor-pointer group"
+                          onClick={() => setSelectedEra(era)}
+                        >
+                          {isPeak && <Sparkles className="w-2.5 h-2.5 text-warm" />}
+                          <div
+                            className="w-5 rounded-t transition-all group-hover:opacity-100 opacity-60"
+                            style={{ height: `${h}px`, backgroundColor: theme.accent }}
+                          />
+                          <span className="text-[9px] text-gray-500 group-hover:text-white transition-colors">{String(era.year).slice(-2)}</span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Custom era labels for this decade */}
+                {customEras.filter(ce => ce.startYear >= decade && ce.startYear < decade + 10).length > 0 && (
+                  <div className="flex flex-wrap gap-2 mt-3">
+                    {customEras.filter(ce => ce.startYear >= decade && ce.startYear < decade + 10).map((ce, i) => (
+                      <div key={i} className="bg-warm/10 border border-warm/30 rounded-full px-3 py-1 text-xs">
+                        <span className="text-warm font-semibold">{ce.name}</span>
+                        <span className="text-gray-400 ml-1.5">{ce.startYear}–{ce.endYear}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Multi-column content */}
+              <div className="px-6 lg:px-10 py-6 space-y-8">
+                {/* Album art gallery — full-width grid */}
+                {allAlbums.length > 0 && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <Disc3 className="w-4 h-4 text-blue-400" /> Albums
+                    </h3>
+                    <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3">
+                      {allAlbums.map((album, i) => (
+                        <div key={`${album.id}-${i}`} className="group cursor-pointer" onClick={() => {
+                          const era = data.years.find(y => y.albums.some(a => a.id === album.id));
+                          if (era) setSelectedEra(era);
+                        }}>
+                          <CoverImage
+                            src={album.coverUrl || album.cover_url}
+                            alt={album.title}
+                            variant="album"
+                            fallbackLabel={album.title}
+                            iconSize="sm"
+                            className="w-full aspect-square rounded-lg group-hover:ring-2 ring-white/30 transition-all"
+                          />
+                          <div className="mt-1.5 px-0.5">
+                            <p className="text-xs text-white font-medium truncate">{album.title}</p>
+                            <p className="text-[10px] text-gray-500 truncate">{album.artistName || album.artist_name || ''}</p>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Two-column: Artists + Shows */}
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
+                  {/* Artists */}
+                  {allArtists.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <Music className="w-4 h-4 text-accent" /> Artists Discovered
+                      </h3>
+                      <div className="grid grid-cols-2 gap-2">
+                        {allArtists.map((artist, i) => (
+                          <div
+                            key={`${artist.id}-${i}`}
+                            className="flex items-center gap-3 bg-white/5 border border-white/5 rounded-xl px-3 py-2.5 hover:bg-white/10 transition-colors cursor-pointer"
+                            onClick={() => {
+                              const era = data.years.find(y => y.artists.some(a => a.id === artist.id));
+                              if (era) setSelectedEra(era);
+                            }}
+                          >
+                            <CoverImage
+                              src={artist.imageUrl || artist.image_url}
+                              alt={artist.name}
+                              variant="artist"
+                              iconSize="sm"
+                              showLabel={false}
+                              className="w-9 h-9 rounded-full flex-shrink-0"
+                            />
+                            <div className="min-w-0">
+                              <span className="text-sm text-white font-medium truncate block">{artist.name}</span>
+                              <span className="text-[10px] text-gray-500">
+                                {artist.discoveryYear || artist.discovery_year || ''}
+                              </span>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Concerts */}
+                  {allConcerts.length > 0 && (
+                    <div>
+                      <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                        <Ticket className="w-4 h-4 text-rose-400" /> Shows
+                      </h3>
+                      <div className="space-y-2">
+                        {allConcerts.map((concert, i) => (
+                          <div
+                            key={`${concert.id}-${i}`}
+                            className="flex items-center gap-3 bg-white/5 border border-white/5 rounded-xl px-4 py-3 hover:bg-white/10 transition-colors cursor-pointer"
+                            onClick={() => {
+                              const era = data.years.find(y => y.concerts.some(c => c.id === concert.id));
+                              if (era) setSelectedEra(era);
+                            }}
+                          >
+                            <div className="w-10 h-10 bg-rose-500/10 rounded-lg flex items-center justify-center flex-shrink-0">
+                              <Ticket className="w-5 h-5 text-rose-400" />
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <span className="text-sm text-white font-medium">{concert.artistName || concert.artist_name || 'Unknown'}</span>
+                              {(concert.venue || concert.venue_name) && (
+                                <p className="text-xs text-gray-400 flex items-center gap-1 mt-0.5">
+                                  <MapPin className="w-3 h-3" /> {concert.venue || concert.venue_name}
+                                </p>
+                              )}
+                            </div>
+                            {concert.rating && (
+                              <div className="flex items-center gap-0.5">
+                                <Star className="w-3 h-3 text-warm fill-warm" />
+                                <span className="text-xs text-warm">{concert.rating}</span>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* Stories */}
+                {allStories.length > 0 && (
+                  <div>
+                    <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                      <BookOpen className="w-4 h-4 text-purple-400" /> Stories
+                    </h3>
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+                      {allStories.map((story, i) => (
+                        <div key={`${story.id}-${i}`} className="flex items-center gap-3 bg-white/5 border border-white/5 rounded-xl px-4 py-3 hover:bg-white/10 transition-colors">
+                          <BookOpen className="w-4 h-4 text-purple-400 flex-shrink-0" />
+                          <span className="text-sm text-white truncate">{story.title || 'Untitled Story'}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {/* Year-by-year breakdown */}
+                <div>
+                  <h3 className="text-sm font-semibold text-gray-300 uppercase tracking-wider mb-4 flex items-center gap-2">
+                    <Calendar className="w-4 h-4 text-gray-400" /> Year by Year
+                  </h3>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3">
+                    {data.years.map(era => {
+                      const isPeak = peakYear && era.year === peakYear.year;
+                      return (
+                        <button
+                          key={era.year}
+                          onClick={() => setSelectedEra(era)}
+                          className="relative bg-white/5 border border-white/10 rounded-xl p-4 hover:bg-white/10 hover:border-white/20 transition-all text-left group"
+                        >
+                          {isPeak && (
+                            <Sparkles className="absolute -top-1.5 -right-1.5 w-4 h-4 text-warm" />
+                          )}
+                          <div className="text-2xl font-black text-white group-hover:scale-105 transition-transform">{era.year}</div>
+                          <div className="flex flex-wrap gap-x-3 gap-y-0.5 mt-2 text-xs">
+                            {era.artists.length > 0 && <span className="text-accent">{era.artists.length} artist{era.artists.length !== 1 ? 's' : ''}</span>}
+                            {era.albums.length > 0 && <span className="text-blue-400">{era.albums.length} album{era.albums.length !== 1 ? 's' : ''}</span>}
+                            {era.concerts.length > 0 && <span className="text-rose-400">{era.concerts.length} show{era.concerts.length !== 1 ? 's' : ''}</span>}
+                            {era.stories.length > 0 && <span className="text-purple-400">{era.stories.length}</span>}
+                          </div>
+                          {/* Mini bar */}
+                          <div className="mt-3 h-1 rounded-full bg-white/10 overflow-hidden">
+                            <div className="h-full rounded-full transition-all" style={{ width: `${(era.total / maxTotal) * 100}%`, backgroundColor: theme.accent }} />
+                          </div>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })() : (
+          <div className="flex items-center justify-center h-full text-gray-500">
+            <p>Select a decade to explore</p>
+          </div>
+        )}
+      </div>
 
       {/* Add era modal */}
       {showNewEra && (
@@ -574,8 +636,6 @@ function Eras() {
       <style>{`
         .scrollbar-hide::-webkit-scrollbar { display: none; }
         .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
-        @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
-        .animate-fadeIn { animation: fadeIn 0.3s ease-out; }
       `}</style>
     </div>
   );
