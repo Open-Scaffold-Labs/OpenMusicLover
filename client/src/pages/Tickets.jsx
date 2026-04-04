@@ -624,204 +624,253 @@ function Tickets() {
   }
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-6">
-      {/* Page Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-3xl font-bold text-white flex items-center gap-3">
-            <TicketCheck className="w-8 h-8 text-accent" />
-            Tickets
-          </h2>
-          <p className="text-gray-400 mt-1">Face value tickets. No hidden fees. No scalpers. Your music, your way.</p>
-        </div>
-        <div className="flex gap-3">
-          <button
-            onClick={() => setShowScanModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-accent/20 text-accent border border-accent/30 rounded-lg hover:bg-accent/30 transition-colors"
-          >
-            <Camera className="w-4 h-4" />
-            Scan Stub
-          </button>
-          <button
-            onClick={() => setShowAddModal(true)}
-            className="flex items-center gap-2 px-4 py-2 bg-accent text-white rounded-lg hover:bg-accent-dark transition-colors"
-          >
-            <Plus className="w-4 h-4" />
-            Add Ticket
-          </button>
-        </div>
-      </div>
-
-      {/* Stats Bar */}
-      <div className="grid grid-cols-5 gap-4">
-        {[
-          { label: 'Upcoming', value: myOrders.length, icon: TicketCheck },
-          { label: 'Total Stubs', value: tickets.filter(t => t.type === 'attended').length, icon: Receipt },
-          { label: 'Venues Visited', value: new Set(tickets.map(t => t.venue)).size, icon: MapPin },
-          { label: 'Artists Seen', value: new Set(tickets.map(t => t.artist)).size, icon: Music },
-          { label: 'Wishlist', value: tickets.filter(t => t.type === 'wishlist').length, icon: Heart },
-        ].map((stat) => (
-          <div key={stat.label} className="bg-primary-light border border-white/10 rounded-xl p-4 flex items-center gap-3">
-            <stat.icon className="w-5 h-5 text-accent" />
-            <div>
-              <p className="text-2xl font-bold text-white">{stat.value}</p>
-              <p className="text-xs text-gray-400">{stat.label}</p>
-            </div>
-          </div>
-        ))}
-      </div>
-      {/* Tabs */}
-      <div className="flex gap-1 bg-primary-light border border-white/10 rounded-xl p-1">
-        {tabs.map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`flex-1 flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg text-sm font-medium transition-colors ${
-                activeTab === tab.id
-                  ? 'bg-accent text-white'
-                  : 'text-gray-400 hover:text-white hover:bg-white/5'
-              }`}
-            >
-              <Icon className="w-4 h-4" />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Tab Content */}
-
-      {/* ============ FIND SHOWS TAB ============ */}
-      {activeTab === 'find' && !selectedEvent && (
-        <div className="space-y-4">
-          {/* Search */}
-          <div className="relative">
-            <Search className="absolute left-4 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-500" />
+    <div className="max-w-7xl mx-auto space-y-0">
+      {/* ─── Compact top bar: search + secondary nav ─── */}
+      <div className="sticky top-0 z-20 bg-primary/95 backdrop-blur-sm border-b border-white/10 px-6 py-3">
+        <div className="flex items-center gap-4">
+          {/* Search — always visible */}
+          <div className="relative flex-1 max-w-xl">
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 w-4 h-4 text-gray-500" />
             <input
               type="text"
-              placeholder="Search by artist, venue, or city..."
+              placeholder="Search artist, venue, or city..."
               value={eventSearch}
               onChange={(e) => setEventSearch(e.target.value)}
-              className="w-full bg-white/5 border border-white/10 rounded-lg pl-12 pr-4 py-3 text-white placeholder-gray-500 focus:outline-none focus:border-accent/50"
+              className="w-full bg-white/5 border border-white/10 rounded-lg pl-10 pr-4 py-2 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-accent/50"
             />
             {eventsLoading && (
-              <div className="absolute right-4 top-1/2 transform -translate-y-1/2">
-                <div className="animate-spin rounded-full h-4 w-4 border-t-2 border-accent"></div>
+              <div className="absolute right-3 top-1/2 transform -translate-y-1/2">
+                <div className="animate-spin rounded-full h-3.5 w-3.5 border-t-2 border-accent"></div>
               </div>
             )}
           </div>
 
-          {/* Community Submit */}
-          <button
-            onClick={() => setShowSubmitModal(true)}
-            className="w-full bg-white/5 border border-dashed border-white/20 rounded-lg p-3 flex items-center justify-center gap-2 text-sm text-gray-400 hover:text-white hover:border-accent/40 hover:bg-accent/5 transition-all"
-          >
-            <Plus className="w-4 h-4" /> Know about a show? Add it to the catalog.
-          </button>
-
-          {/* Callout */}
-          <div className="bg-green-500/10 border border-green-500/20 rounded-lg p-3 flex items-center gap-3">
-            <Check className="w-5 h-5 text-green-400 flex-shrink-0" />
-            <p className="text-sm text-gray-300">
-              {showMode === 'recommended' && forYouEvents.length > 0
-                ? <><span className="text-green-400 font-medium">Personalized for you.</span> Shows from artists in your collection. What you see is what you pay — no hidden fees, no dynamic pricing.</>
-                : <><span className="text-green-400 font-medium">All-in pricing.</span> Every price includes all fees. No surprises at checkout. Save ~28% vs Ticketmaster.</>
-              }
-            </p>
-          </div>
-
-          {/* Events List */}
-          {!eventsLoading && displayEvents.length === 0 && (
-            <div className="text-center py-12">
-              <Music className="w-12 h-12 text-gray-600 mx-auto mb-3" />
-              <h3 className="text-lg font-semibold text-white mb-1">No events found</h3>
-              <p className="text-gray-400 text-sm">
-                {eventSearch ? 'Try a different search term.' : 'Check back soon for new shows.'}
-              </p>
-            </div>
-          )}
-
-          <div className="space-y-3">
-            {displayEvents.map(evt => {
-              const hasPrice = evt.min_price != null;
-              const totalAvailable = parseInt(evt.total_available) || 0;
-              const isLow = totalAvailable > 0 && totalAvailable < 100;
-              const isSoldOut = evt.is_sold_out || totalAvailable === 0;
+          {/* Tab pills — compact */}
+          <div className="flex gap-1">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
               return (
                 <button
-                  key={evt.id}
-                  onClick={() => handleSelectEvent(evt)}
-                  className="w-full bg-white/5 border border-white/10 rounded-xl p-4 hover:bg-white/10 hover:border-accent/30 transition-all text-left flex gap-4"
+                  key={tab.id}
+                  onClick={() => { setActiveTab(tab.id); if (tab.id === 'find') { setSelectedEvent(null); setCheckoutStep(null); } }}
+                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition-colors whitespace-nowrap ${
+                    activeTab === tab.id
+                      ? 'bg-accent text-white'
+                      : 'text-gray-400 hover:text-white hover:bg-white/10'
+                  }`}
                 >
-                  <CoverImage
-                    src={evt.image_url}
-                    alt={evt.artist_name}
-                    variant="event"
-                    fallbackLabel={evt.artist_name}
-                    iconSize="sm"
-                    className="w-20 h-20 rounded-lg flex-shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <h3 className="font-bold text-white text-lg truncate">{evt.artist_name || evt.title}</h3>
-                          {evt.in_collection && (
-                            <span className="text-xs bg-green-500/20 text-green-400 px-2 py-0.5 rounded-full flex-shrink-0">In Collection</span>
-                          )}
-                          {evt.verified && (
-                            <span className="text-xs bg-blue-500/20 text-blue-400 px-2 py-0.5 rounded-full flex-shrink-0">Verified</span>
-                          )}
-                          {evt.source === 'community' && !evt.verified && (
-                            <span className="text-xs bg-purple-500/20 text-purple-400 px-2 py-0.5 rounded-full flex-shrink-0">Community</span>
-                          )}
-                        </div>
-                        <p className="text-sm text-gray-400 truncate">{evt.title}</p>
-                      </div>
-                      <div className="text-right flex-shrink-0 ml-2">
-                        {isSoldOut ? (
-                          <span className="text-xs text-warm font-medium">Sold Out · Waitlist</span>
-                        ) : hasPrice ? (
-                          <p className="text-accent font-bold">from ${Math.round(parseFloat(evt.min_price))}</p>
-                        ) : (
-                          <p className="text-gray-500 text-sm">See prices</p>
-                        )}
-                        {isLow && !isSoldOut && !evt.source && (
-                          <span className="text-xs text-red-400 flex items-center gap-1 justify-end">
-                            <AlertCircle className="w-3 h-3" /> Low supply
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-4 mt-2 text-sm text-gray-400 flex-wrap">
-                      {evt.event_date && (
-                        <span className="flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5" />
-                          {safeDate(evt.event_date)?.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
-                        </span>
-                      )}
-                      {evt.start_time && (
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3.5 h-3.5" />
-                          {new Date('2000-01-01T' + evt.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
-                        </span>
-                      )}
-                      <span className="flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5" />
-                        {evt.venue_name}{evt.venue_city ? `, ${evt.venue_city}` : ''}{evt.venue_state ? ` ${evt.venue_state}` : ''}
-                      </span>
-                    </div>
-                    {evt.opener && (
-                      <p className="text-xs text-gray-500 mt-1">w/ {evt.opener}</p>
-                    )}
-                  </div>
-                  <ChevronRight className="w-5 h-5 text-gray-500 flex-shrink-0 self-center" />
+                  <Icon className="w-3.5 h-3.5" />
+                  {tab.label}
                 </button>
               );
             })}
           </div>
+        </div>
+      </div>
+
+      {/* ─── Main content area ─── */}
+      <div className="px-6 py-6 space-y-6">
+
+      {/* ============ FIND SHOWS TAB — LIVE EVENTS FIRST ============ */}
+      {activeTab === 'find' && !selectedEvent && (
+        <div className="space-y-6">
+          {/* Hero featured event — first event, big and bold */}
+          {displayEvents.length > 0 && (() => {
+            const hero = displayEvents[0];
+            const heroDate = safeDate(hero.event_date);
+            const hasPrice = hero.min_price != null;
+            const isSoldOut = hero.is_sold_out || (parseInt(hero.total_available) || 0) === 0;
+            return (
+              <button
+                onClick={() => handleSelectEvent(hero)}
+                className="w-full relative rounded-2xl overflow-hidden group text-left"
+              >
+                {/* Background image */}
+                <div className="absolute inset-0">
+                  <CoverImage
+                    src={hero.image_url}
+                    alt=""
+                    variant="event"
+                    showLabel={false}
+                    className="w-full h-full"
+                  />
+                  <div className="absolute inset-0 bg-gradient-to-t from-black via-black/60 to-black/20" />
+                </div>
+                {/* Content */}
+                <div className="relative z-10 p-8 pt-32 flex items-end justify-between">
+                  <div>
+                    <div className="flex items-center gap-2 mb-2">
+                      <span className="px-2.5 py-0.5 bg-accent/90 text-white text-xs font-bold rounded-full flex items-center gap-1">
+                        <Zap className="w-3 h-3" /> LIVE
+                      </span>
+                      {hero.in_collection && (
+                        <span className="px-2 py-0.5 bg-green-500/80 text-white text-xs font-bold rounded-full">In Collection</span>
+                      )}
+                      {isSoldOut && (
+                        <span className="px-2 py-0.5 bg-warm/80 text-white text-xs font-bold rounded-full">Sold Out · Waitlist</span>
+                      )}
+                    </div>
+                    <h2 className="text-4xl font-black text-white mb-1 group-hover:text-accent transition-colors">
+                      {hero.artist_name || hero.title}
+                    </h2>
+                    <p className="text-gray-300 text-lg">{hero.title !== hero.artist_name ? hero.title : ''}</p>
+                    <div className="flex items-center gap-4 mt-3 text-sm text-gray-300">
+                      {heroDate && (
+                        <span className="flex items-center gap-1.5 font-medium">
+                          <Calendar className="w-4 h-4 text-accent" />
+                          {heroDate.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })}
+                        </span>
+                      )}
+                      {hero.start_time && (
+                        <span className="flex items-center gap-1.5">
+                          <Clock className="w-4 h-4 text-accent" />
+                          {new Date('2000-01-01T' + hero.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                        </span>
+                      )}
+                      <span className="flex items-center gap-1.5">
+                        <MapPin className="w-4 h-4 text-accent" />
+                        {hero.venue_name}{hero.venue_city ? `, ${hero.venue_city}` : ''}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="text-right flex-shrink-0">
+                    {!isSoldOut && hasPrice && (
+                      <div className="bg-accent/90 backdrop-blur-sm text-white px-5 py-3 rounded-xl">
+                        <p className="text-xs text-white/70">From</p>
+                        <p className="text-2xl font-black">${Math.round(parseFloat(hero.min_price))}</p>
+                      </div>
+                    )}
+                    {!isSoldOut && !hasPrice && (
+                      <div className="bg-white/10 backdrop-blur-sm text-white px-5 py-3 rounded-xl">
+                        <p className="text-sm font-medium">Get Tickets</p>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })()}
+
+          {/* Upcoming shows grid — visual cards */}
+          {displayEvents.length > 1 && (
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-bold text-white flex items-center gap-2">
+                  {showMode === 'recommended' && forYouEvents.length > 0 ? (
+                    <><Sparkles className="w-5 h-5 text-accent" /> For You</>
+                  ) : eventSearch ? (
+                    <><Search className="w-5 h-5 text-accent" /> Results</>
+                  ) : (
+                    <><Calendar className="w-5 h-5 text-accent" /> Upcoming Shows</>
+                  )}
+                </h3>
+                <span className="text-xs text-green-400 flex items-center gap-1">
+                  <ShieldCheck className="w-3.5 h-3.5" /> All-in pricing · No hidden fees
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+                {displayEvents.slice(1).map(evt => {
+                  const hasPrice = evt.min_price != null;
+                  const totalAvailable = parseInt(evt.total_available) || 0;
+                  const isLow = totalAvailable > 0 && totalAvailable < 100;
+                  const isSoldOut = evt.is_sold_out || totalAvailable === 0;
+                  const eventDate = safeDate(evt.event_date);
+
+                  return (
+                    <button
+                      key={evt.id}
+                      onClick={() => handleSelectEvent(evt)}
+                      className="bg-white/5 border border-white/10 rounded-xl overflow-hidden hover:bg-white/10 hover:border-accent/30 transition-all text-left group"
+                    >
+                      {/* Image */}
+                      <div className="relative aspect-[3/2] overflow-hidden">
+                        <CoverImage
+                          src={evt.image_url}
+                          alt={evt.artist_name}
+                          variant="event"
+                          fallbackLabel={evt.artist_name}
+                          iconSize="md"
+                          className="w-full h-full group-hover:scale-105 transition-transform duration-300"
+                        />
+                        {/* Date badge */}
+                        {eventDate && (
+                          <div className="absolute top-2 left-2 bg-black/70 backdrop-blur-sm rounded-lg px-2 py-1 text-center">
+                            <p className="text-[10px] text-accent font-bold uppercase">
+                              {eventDate.toLocaleDateString('en-US', { month: 'short' })}
+                            </p>
+                            <p className="text-lg text-white font-black leading-none">
+                              {eventDate.getDate()}
+                            </p>
+                          </div>
+                        )}
+                        {/* Price badge */}
+                        {!isSoldOut && hasPrice && (
+                          <div className="absolute bottom-2 right-2 bg-accent/90 backdrop-blur-sm text-white px-2.5 py-1 rounded-lg">
+                            <span className="text-sm font-bold">${Math.round(parseFloat(evt.min_price))}</span>
+                          </div>
+                        )}
+                        {isSoldOut && (
+                          <div className="absolute bottom-2 right-2 bg-warm/90 backdrop-blur-sm text-white px-2.5 py-1 rounded-lg">
+                            <span className="text-xs font-bold">Sold Out</span>
+                          </div>
+                        )}
+                        {isLow && !isSoldOut && (
+                          <div className="absolute top-2 right-2 bg-red-500/90 backdrop-blur-sm text-white px-2 py-0.5 rounded-full">
+                            <span className="text-[10px] font-bold flex items-center gap-1"><AlertCircle className="w-2.5 h-2.5" /> Low</span>
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Info */}
+                      <div className="p-3">
+                        <h4 className="font-bold text-white text-sm truncate group-hover:text-accent transition-colors">
+                          {evt.artist_name || evt.title}
+                        </h4>
+                        <p className="text-xs text-gray-400 truncate mt-0.5">
+                          {evt.venue_name}{evt.venue_city ? `, ${evt.venue_city}` : ''}
+                        </p>
+                        <div className="flex items-center gap-2 mt-2 text-xs text-gray-500">
+                          {eventDate && (
+                            <span>
+                              {eventDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+                            </span>
+                          )}
+                          {evt.start_time && (
+                            <span>
+                              · {new Date('2000-01-01T' + evt.start_time).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+                            </span>
+                          )}
+                        </div>
+                        {evt.opener && (
+                          <p className="text-[10px] text-gray-600 mt-1">w/ {evt.opener}</p>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Empty state */}
+          {!eventsLoading && displayEvents.length === 0 && (
+            <div className="text-center py-16">
+              <Music className="w-14 h-14 text-gray-600 mx-auto mb-4" />
+              <h3 className="text-xl font-bold text-white mb-2">No events found</h3>
+              <p className="text-gray-400">
+                {eventSearch ? 'Try a different search term.' : 'Check back soon — new shows are added daily.'}
+              </p>
+            </div>
+          )}
+
+          {/* Community submit — subtle at bottom */}
+          <button
+            onClick={() => setShowSubmitModal(true)}
+            className="w-full bg-white/3 border border-dashed border-white/10 rounded-lg p-3 flex items-center justify-center gap-2 text-xs text-gray-500 hover:text-accent hover:border-accent/30 transition-all"
+          >
+            <Plus className="w-3.5 h-3.5" /> Know about a show not listed? Add it to the catalog.
+          </button>
         </div>
       )}
 
@@ -1821,6 +1870,8 @@ function Tickets() {
           </div>
         </div>
       )}
+
+      </div>{/* end px-6 py-6 content wrapper */}
 
       {/* Submit Event to Catalog Modal */}
       {showSubmitModal && (
