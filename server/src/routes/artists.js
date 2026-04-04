@@ -17,24 +17,31 @@ router.get('/', async (req, res) => {
 
     let sql = `
       SELECT
-        id, user_id AS "userId", name, image_url AS "imageUrl",
-        genres, discogs_id AS "discogsId", musicbrainz_id AS "musicbrainzId",
-        discovery_year AS "discoveryYear", personal_rating AS "personalRating",
-        notes, sort_order AS "sortOrder",
-        created_at AS "createdAt", updated_at AS "updatedAt"
-      FROM oml_artists
-      WHERE user_id = $1
+        a.id, a.user_id AS "userId", a.name,
+        COALESCE(a.image_url, ca.image_url) AS "imageUrl",
+        COALESCE(a.genres, ca.genre_tags) AS "genres",
+        a.discogs_id AS "discogsId", a.musicbrainz_id AS "musicbrainzId",
+        a.discovery_year AS "discoveryYear", a.personal_rating AS "personalRating",
+        a.notes, a.sort_order AS "sortOrder",
+        a.created_at AS "createdAt", a.updated_at AS "updatedAt",
+        a.catalog_artist_id AS "catalogArtistId",
+        ca.bio AS "catalogBio",
+        ca.primary_genre AS "primaryGenre",
+        ca.wikipedia_url AS "wikipediaUrl"
+      FROM oml_artists a
+      LEFT JOIN oml_catalog_artists ca ON a.catalog_artist_id = ca.id
+      WHERE a.user_id = $1
     `;
     const params = [req.user.id];
     let paramIndex = 2;
 
     if (search) {
-      sql += ` AND (name ILIKE $${paramIndex} OR genres::text ILIKE $${paramIndex})`;
+      sql += ` AND (a.name ILIKE $${paramIndex} OR a.genres::text ILIKE $${paramIndex})`;
       params.push(`%${search}%`);
       paramIndex++;
     }
 
-    sql += ` ORDER BY sort_order ASC, name ASC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
+    sql += ` ORDER BY a.sort_order ASC, a.name ASC LIMIT $${paramIndex} OFFSET $${paramIndex + 1}`;
     params.push(parsedLimit, parsedOffset);
 
     const result = await query(sql, params);
@@ -53,6 +60,27 @@ router.get('/', async (req, res) => {
 });
 
 /**
+ * POST /api/artists/link-catalog
+ * Backfill: link all personal artists to catalog by name match
+ */
+router.post('/link-catalog', async (req, res) => {
+  try {
+    const result = await query(`
+      UPDATE oml_artists a
+      SET catalog_artist_id = ca.id
+      FROM oml_catalog_artists ca
+      WHERE LOWER(a.name) = LOWER(ca.name)
+        AND a.catalog_artist_id IS NULL
+    `);
+
+    res.json({ linked: result.rowCount });
+  } catch (error) {
+    console.error('Error linking catalog:', error);
+    res.status(500).json({ error: 'Failed to link catalog' });
+  }
+});
+
+/**
  * GET /api/artists/:id
  * Get single artist with story, album, and concert counts
  */
@@ -62,17 +90,25 @@ router.get('/:id', async (req, res) => {
 
     const result = await query(
       `SELECT
-        a.id, a.user_id AS "userId", a.name, a.image_url AS "imageUrl",
-        a.genres, a.discogs_id AS "discogsId",
+        a.id, a.user_id AS "userId", a.name,
+        COALESCE(a.image_url, ca.image_url) AS "imageUrl",
+        COALESCE(a.genres, ca.genre_tags) AS "genres",
+        a.discogs_id AS "discogsId",
         a.musicbrainz_id AS "musicbrainzId", a.discovery_year AS "discoveryYear",
         a.personal_rating AS "personalRating", a.notes,
         a.sort_order AS "sortOrder",
         a.created_at AS "createdAt", a.updated_at AS "updatedAt",
+        a.catalog_artist_id AS "catalogArtistId",
+        ca.bio AS "catalogBio",
+        ca.primary_genre AS "primaryGenre",
+        ca.wikipedia_url AS "wikipediaUrl",
+        ca.website_url AS "websiteUrl",
         (SELECT COUNT(*) FROM oml_stories WHERE user_id = $1 AND artist_id = a.id) as story_count,
         (SELECT COUNT(*) FROM oml_albums WHERE user_id = $1 AND artist_id = a.id) as album_count,
         (SELECT COUNT(*) FROM oml_concerts WHERE user_id = $1 AND artist_id = a.id) as concert_count
       FROM oml_artists a
-      WHERE user_id = $1 AND id = $2`,
+      LEFT JOIN oml_catalog_artists ca ON a.catalog_artist_id = ca.id
+      WHERE a.user_id = $1 AND a.id = $2`,
       [req.user.id, id]
     );
 
@@ -111,11 +147,24 @@ router.post('/', async (req, res) => {
       return res.status(400).json({ error: 'name is required' });
     }
 
+    // Auto-link to Catalog of Authority by name match
+    let catalogArtistId = null;
+    try {
+      const catalogMatch = await query(
+        `SELECT id FROM oml_catalog_artists WHERE LOWER(name) = LOWER($1) LIMIT 1`,
+        [name]
+      );
+      if (catalogMatch.rows.length > 0) {
+        catalogArtistId = catalogMatch.rows[0].id;
+      }
+    } catch (e) { /* catalog lookup optional */ }
+
     const result = await query(
       `INSERT INTO oml_artists (
         user_id, name, image_url, genres, discogs_id, musicbrainz_id,
-        discovery_year, personal_rating, notes, sort_order, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, NOW(), NOW())
+        discovery_year, personal_rating, notes, sort_order, catalog_artist_id,
+        created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NOW(), NOW())
       RETURNING *`,
       [
         req.user.id,
@@ -128,6 +177,7 @@ router.post('/', async (req, res) => {
         personal_rating || null,
         notes || null,
         sort_order || 0,
+        catalogArtistId,
       ]
     );
 
