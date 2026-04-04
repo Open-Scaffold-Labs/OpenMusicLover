@@ -42,7 +42,7 @@ export async function seedVenuesAndEvents() {
         accessibility_info: 'ADA accessible entrance on Frost St. Elevated viewing platform available.',
         sections: [
           { name: 'General Admission', section_type: 'standing', capacity: 1600, color: '#3B82F6' },
-          { name: 'VIP Balcony', section_type: 'standing', capacity: 200, color: '#8B5CF6' },
+          { name: 'VIP Balcony', section_type: 'seated', capacity: 200, row_count: 5, seats_per_row: 40, color: '#8B5CF6' },
         ],
       },
       {
@@ -58,7 +58,7 @@ export async function seedVenuesAndEvents() {
         accessibility_info: 'Main floor ADA accessible. Elevator to mezzanine available upon request.',
         sections: [
           { name: 'Main Floor', section_type: 'standing', capacity: 400, color: '#3B82F6' },
-          { name: 'Mezzanine', section_type: 'standing', capacity: 175, color: '#F59E0B' },
+          { name: 'Mezzanine', section_type: 'seated', capacity: 175, row_count: 5, seats_per_row: 35, color: '#F59E0B' },
         ],
       },
       {
@@ -93,7 +93,7 @@ export async function seedVenuesAndEvents() {
         accessibility_info: 'ADA accessible main floor. Elevator to balcony. Accessible restrooms.',
         sections: [
           { name: 'Main Floor', section_type: 'standing', capacity: 1000, color: '#3B82F6' },
-          { name: 'Balcony', section_type: 'standing', capacity: 315, color: '#F59E0B' },
+          { name: 'Balcony', section_type: 'seated', capacity: 315, row_count: 8, seats_per_row: 40, color: '#F59E0B' },
         ],
       },
       {
@@ -125,8 +125,8 @@ export async function seedVenuesAndEvents() {
         accessibility_info: 'ADA accessible ground floor. Elevator to upper levels. Accessible restrooms on all floors.',
         sections: [
           { name: 'GA Floor', section_type: 'standing', capacity: 2000, color: '#3B82F6' },
-          { name: 'GA Balcony', section_type: 'standing', capacity: 700, color: '#F59E0B' },
-          { name: 'VIP Mezzanine', section_type: 'standing', capacity: 300, color: '#8B5CF6' },
+          { name: 'GA Balcony', section_type: 'seated', capacity: 700, row_count: 10, seats_per_row: 70, color: '#F59E0B' },
+          { name: 'VIP Mezzanine', section_type: 'seated', capacity: 300, row_count: 6, seats_per_row: 50, color: '#8B5CF6' },
         ],
       },
       {

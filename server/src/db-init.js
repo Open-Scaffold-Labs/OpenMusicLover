@@ -708,6 +708,28 @@ export async function initDb() {
     await query(`ALTER TABLE oml_catalog_artists ADD COLUMN IF NOT EXISTS verification_score INT DEFAULT 0`).catch(() => {});
     await query(`ALTER TABLE oml_catalog_artists ADD COLUMN IF NOT EXISTS verification_notes JSONB DEFAULT '[]'`).catch(() => {});
 
+    // ─── Migration: fix section_types for balcony/mezzanine sections that should be seated ───
+    await query(`
+      UPDATE oml_venue_sections SET section_type = 'seated', row_count = 5, seats_per_row = 40
+      WHERE name = 'VIP Balcony' AND section_type = 'standing'
+    `).catch(() => {});
+    await query(`
+      UPDATE oml_venue_sections SET section_type = 'seated', row_count = 5, seats_per_row = 35
+      WHERE name = 'Mezzanine' AND section_type = 'standing'
+    `).catch(() => {});
+    await query(`
+      UPDATE oml_venue_sections SET section_type = 'seated', row_count = 8, seats_per_row = 40
+      WHERE name = 'Balcony' AND section_type = 'standing'
+    `).catch(() => {});
+    await query(`
+      UPDATE oml_venue_sections SET section_type = 'seated', row_count = 10, seats_per_row = 70
+      WHERE name = 'GA Balcony' AND section_type = 'standing'
+    `).catch(() => {});
+    await query(`
+      UPDATE oml_venue_sections SET section_type = 'seated', row_count = 6, seats_per_row = 50
+      WHERE name = 'VIP Mezzanine' AND section_type = 'standing'
+    `).catch(() => {});
+
     console.log('Database tables initialized successfully');
   } catch (err) {
     console.error('Error initializing database:', err);
