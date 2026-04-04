@@ -39,6 +39,7 @@ const VALID_KEYS = [
   'preferences',
   'wizard_complete',
   'wizard_data',
+  'seat_preferences',
 ];
 
 router.get('/:key', async (req, res) => {

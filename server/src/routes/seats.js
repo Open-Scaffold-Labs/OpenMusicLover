@@ -347,4 +347,265 @@ router.get('/my-seats/:orderId', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/seats/ai-recommend/:eventId/:venueSectionId?count=2
+ * AI-powered seat recommendation. Scores every available seat against the user's
+ * persistent seat_preferences profile, purchase history patterns, and friend locations.
+ *
+ * Returns top N seats ranked by personal Seat Score (1-10).
+ *
+ * Scoring factors (inspired by SeatGeek Deal Score + airline SeatGuru + cinema companion seating):
+ *   1. Proximity preference (front-lover vs back-of-house)
+ *   2. Position preference (center vs aisle vs edge)
+ *   3. Accessibility needs
+ *   4. Group adjacency (consecutive seats for the requested count)
+ *   5. Friend proximity (sit near friends who already bought tickets for this event)
+ *   6. Purchase history learning (which rows/positions user historically picks)
+ *   7. Aisle access preference (quick exit vs deep immersion)
+ */
+router.get('/ai-recommend/:eventId/:venueSectionId', async (req, res) => {
+  try {
+    const userId = req.user.id;
+    const { eventId, venueSectionId } = req.params;
+    const count = Math.min(parseInt(req.query.count) || 2, 6);
+
+    // 1. Fetch user's seat preferences
+    const settingsRes = await query(
+      'SELECT seat_preferences FROM oml_user_settings WHERE user_id = $1',
+      [userId]
+    );
+    const prefs = settingsRes.rows[0]?.seat_preferences || {};
+
+    // Default preferences
+    const proximity = prefs.proximity || 'close';      // 'close' | 'mid' | 'far'
+    const position = prefs.position || 'center';        // 'center' | 'aisle' | 'any'
+    const needsAccessible = prefs.accessible || false;
+    const avoidEdge = prefs.avoid_edge ?? true;
+    const preferAisle = prefs.prefer_aisle_access ?? false;
+    const companions = prefs.companions || [];          // friend user IDs to sit near
+
+    // 2. Fetch all available seats
+    const seatsRes = await query(
+      `SELECT s.*,
+        CASE WHEN sa.id IS NOT NULL THEN 'taken' ELSE 'available' END AS status
+       FROM oml_seats s
+       LEFT JOIN oml_seat_assignments sa ON sa.seat_id = s.id
+         AND sa.event_id = $1
+         AND sa.status IN ('confirmed', 'held')
+       WHERE s.venue_section_id = $2
+       ORDER BY s.row_label ASC, s.seat_number ASC`,
+      [eventId, venueSectionId]
+    );
+
+    if (seatsRes.rows.length === 0) {
+      return res.json({ recommendations: [], reason: 'No seats available' });
+    }
+
+    // Build row metadata
+    const allSeats = seatsRes.rows;
+    const rowLabels = [...new Set(allSeats.map(s => s.row_label))].sort();
+    const totalRows = rowLabels.length;
+    const seatsPerRow = Math.max(...rowLabels.map(r => allSeats.filter(s => s.row_label === r).length));
+    const centerSeat = Math.ceil(seatsPerRow / 2);
+
+    // 3. Find friends' seat locations for this event (companion seating)
+    let friendSeatLocations = [];
+    if (companions.length > 0) {
+      const friendOrders = await query(
+        `SELECT sa.seat_id, s.row_label, s.seat_number
+         FROM oml_seat_assignments sa
+         JOIN oml_seats s ON s.id = sa.seat_id
+         JOIN oml_orders o ON o.id = sa.order_id
+         WHERE sa.event_id = $1 AND o.user_id = ANY($2) AND sa.status = 'confirmed'`,
+        [eventId, companions]
+      );
+      friendSeatLocations = friendOrders.rows;
+    }
+
+    // 4. Learn from purchase history (which row indexes and seat positions user tends to pick)
+    const historyRes = await query(
+      `SELECT s.row_label, s.seat_number, vs.capacity
+       FROM oml_seat_assignments sa
+       JOIN oml_seats s ON s.id = sa.seat_id
+       JOIN oml_orders o ON o.id = sa.order_id
+       JOIN oml_venue_sections vs ON vs.id = s.venue_section_id
+       WHERE o.user_id = $1 AND sa.status = 'confirmed'
+       ORDER BY sa.created_at DESC LIMIT 20`,
+      [userId]
+    );
+    // Compute average position tendencies from history
+    let historyRowBias = 0.5; // 0=front, 1=back
+    let historyCenterBias = 0.5; // 0=edge, 1=center
+    if (historyRes.rows.length > 0) {
+      const rowIndexes = historyRes.rows.map(r => {
+        const idx = r.row_label.charCodeAt(0) - 65;
+        return idx / Math.max(totalRows - 1, 1);
+      });
+      historyRowBias = rowIndexes.reduce((a, b) => a + b, 0) / rowIndexes.length;
+    }
+
+    // 5. Score every available seat
+    const available = allSeats.filter(s => s.status === 'available');
+    if (needsAccessible) {
+      const accessibleAvail = available.filter(s => s.is_accessible);
+      if (accessibleAvail.length >= count) {
+        // Prefer accessible seats
+        available.length = 0;
+        available.push(...accessibleAvail, ...allSeats.filter(s => s.status === 'available' && !s.is_accessible));
+      }
+    }
+
+    const scored = available.map(seat => {
+      const rowIndex = rowLabels.indexOf(seat.row_label);
+      const rowPct = totalRows > 1 ? rowIndex / (totalRows - 1) : 0.5; // 0=front, 1=back
+      const seatPct = seatsPerRow > 1 ? (seat.seat_number - 1) / (seatsPerRow - 1) : 0.5;
+      const distFromCenter = Math.abs(seat.seat_number - centerSeat) / Math.max(centerSeat, 1);
+
+      let score = 0;
+
+      // Proximity (30 pts max)
+      if (proximity === 'close') {
+        score += (1 - rowPct) * 30;
+      } else if (proximity === 'far') {
+        score += rowPct * 30;
+      } else {
+        // 'mid' — peak score at 0.3-0.5 of the way back
+        const midDist = Math.abs(rowPct - 0.4);
+        score += (1 - midDist * 2) * 30;
+      }
+
+      // Position (25 pts max)
+      if (position === 'center') {
+        score += (1 - distFromCenter) * 25;
+      } else if (position === 'aisle') {
+        score += (seat.is_aisle ? 25 : (distFromCenter > 0.7 ? 15 : 5));
+      } else {
+        score += 15; // 'any' — moderate baseline
+      }
+
+      // Aisle access preference (10 pts)
+      if (preferAisle) {
+        score += seat.is_aisle ? 10 : 0;
+      }
+
+      // Avoid edge seats (5 pts)
+      if (avoidEdge && (seat.seat_number === 1 || seat.seat_number === seatsPerRow)) {
+        score -= 5;
+      }
+
+      // Accessibility match (15 pts)
+      if (needsAccessible && seat.is_accessible) {
+        score += 15;
+      }
+
+      // History learning bias (10 pts) — nudge toward their habitual zone
+      if (historyRes.rows.length >= 3) {
+        const rowDiff = Math.abs(rowPct - historyRowBias);
+        score += (1 - rowDiff) * 10;
+      }
+
+      // Friend proximity (15 pts max) — closer to friends = better
+      if (friendSeatLocations.length > 0) {
+        const minDist = Math.min(...friendSeatLocations.map(f => {
+          const rowDist = Math.abs(rowLabels.indexOf(f.row_label) - rowIndex);
+          const seatDist = Math.abs(f.seat_number - seat.seat_number);
+          return rowDist + seatDist;
+        }));
+        score += Math.max(0, 15 - minDist * 3);
+      }
+
+      // Normalize to 1-10 scale
+      const maxPossible = 30 + 25 + 10 + 15 + 10 + 15; // 105
+      const seatScore = Math.max(1, Math.min(10, Math.round((score / maxPossible) * 9 + 1)));
+
+      return {
+        ...seat,
+        seat_score: seatScore,
+        raw_score: Math.round(score * 10) / 10,
+        factors: {
+          proximity: Math.round((proximity === 'close' ? (1 - rowPct) : proximity === 'far' ? rowPct : (1 - Math.abs(rowPct - 0.4) * 2)) * 100),
+          center: Math.round((1 - distFromCenter) * 100),
+          accessible: seat.is_accessible,
+          near_friends: friendSeatLocations.length > 0 ? Math.min(...friendSeatLocations.map(f => Math.abs(rowLabels.indexOf(f.row_label) - rowIndex) + Math.abs(f.seat_number - seat.seat_number))) : null,
+        },
+      };
+    });
+
+    // 6. Find best adjacent cluster of `count` seats
+    scored.sort((a, b) => b.raw_score - a.raw_score);
+
+    // Group by row for adjacency search
+    const byRow = {};
+    for (const s of scored) {
+      if (!byRow[s.row_label]) byRow[s.row_label] = [];
+      byRow[s.row_label].push(s);
+    }
+
+    let bestCluster = null;
+    let bestClusterScore = -Infinity;
+
+    for (const rowLabel of rowLabels) {
+      const rowAvail = (byRow[rowLabel] || []).sort((a, b) => a.seat_number - b.seat_number);
+      if (rowAvail.length < count) continue;
+
+      for (let i = 0; i <= rowAvail.length - count; i++) {
+        const cluster = rowAvail.slice(i, i + count);
+        // Check adjacency
+        let adjacent = true;
+        for (let j = 1; j < cluster.length; j++) {
+          if (cluster[j].seat_number - cluster[j - 1].seat_number > 2) {
+            adjacent = false;
+            break;
+          }
+        }
+        if (!adjacent) continue;
+
+        const clusterScore = cluster.reduce((sum, s) => sum + s.raw_score, 0);
+        if (clusterScore > bestClusterScore) {
+          bestClusterScore = clusterScore;
+          bestCluster = cluster;
+        }
+      }
+    }
+
+    // Fallback: if no adjacent cluster, pick top N individual seats
+    if (!bestCluster) {
+      bestCluster = scored.slice(0, count);
+    }
+
+    const recommendation = bestCluster.map(s => ({
+      id: s.id,
+      row: s.row_label,
+      seat_number: s.seat_number,
+      seat_score: s.seat_score,
+      is_accessible: s.is_accessible,
+      is_aisle: s.is_aisle,
+      factors: s.factors,
+      label: `Row ${s.row_label}, Seat ${s.seat_number}`,
+    }));
+
+    // Average seat score
+    const avgScore = Math.round(recommendation.reduce((sum, s) => sum + s.seat_score, 0) / recommendation.length * 10) / 10;
+
+    res.json({
+      recommendations: recommendation,
+      avg_seat_score: avgScore,
+      preferences_used: {
+        proximity,
+        position,
+        accessible: needsAccessible,
+        prefer_aisle_access: preferAisle,
+        companions_found: friendSeatLocations.length,
+        history_samples: historyRes.rows.length,
+      },
+      reason: friendSeatLocations.length > 0
+        ? `Seats near your friends, ${proximity} to stage, ${position} position`
+        : `Best ${proximity} ${position} seats based on your profile`,
+    });
+  } catch (err) {
+    console.error('Error generating AI recommendation:', err);
+    res.status(500).json({ error: 'Failed to generate recommendation' });
+  }
+});
+
 export default router;

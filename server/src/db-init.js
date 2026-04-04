@@ -596,6 +596,11 @@ export async function initDb() {
       ALTER TABLE oml_user_settings ADD COLUMN IF NOT EXISTS taste_profile_updated_at TIMESTAMPTZ
     `).catch(() => {});
 
+    // Seat preferences: persistent AI-powered seat selection profile
+    await query(`
+      ALTER TABLE oml_user_settings ADD COLUMN IF NOT EXISTS seat_preferences JSONB DEFAULT '{}'
+    `).catch(() => {});
+
     await query(`
       ALTER TABLE oml_albums ADD COLUMN IF NOT EXISTS back_cover_url TEXT
     `).catch(() => {});
