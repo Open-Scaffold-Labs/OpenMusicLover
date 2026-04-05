@@ -10,7 +10,7 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 const { Pool } = pg;
 
 // Only use SSL when DATABASE_URL explicitly requires it (e.g. external managed DB)
-// Internal Railway Postgres containers don't support SSL
+// Supabase Postgres requires SSL connections
 const dbUrl = process.env.DATABASE_URL || '';
 const urlRequiresSsl = dbUrl.includes('sslmode=require');
 
