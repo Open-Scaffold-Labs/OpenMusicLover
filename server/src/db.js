@@ -10,7 +10,9 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 const { Pool } = pg;
 
 // Enable SSL for any remote database (Railway, Supabase, etc.)
-const dbUrl = process.env.DATABASE_URL || '';
+// Strip sslmode from URL to avoid pg driver conflicts — we handle SSL explicitly
+const rawDbUrl = process.env.DATABASE_URL || '';
+const dbUrl = rawDbUrl.replace(/[?&]sslmode=[^&]*/g, '').replace(/\?$/, '');
 const isRemoteDb = dbUrl && !dbUrl.includes('localhost') && !dbUrl.includes('127.0.0.1');
 
 const sslConfig = isRemoteDb
@@ -18,7 +20,7 @@ const sslConfig = isRemoteDb
   : false;
 
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL,
+  connectionString: dbUrl,
   ssl: sslConfig,
   max: parseInt(process.env.DB_POOL_SIZE || '10'),
 });
