@@ -373,15 +373,16 @@ export async function initDb() {
     await query(`
       CREATE TABLE IF NOT EXISTS oml_waitlist (
         id SERIAL PRIMARY KEY,
-        user_id INTEGER REFERENCES oml_users(id),
-        event_id INTEGER REFERENCES oml_events(id),
-        event_section_id INTEGER REFERENCES oml_event_sections(id),
+        user_id INTEGER REFERENCES oml_users(id) ON DELETE CASCADE,
+        event_id INTEGER REFERENCES oml_events(id) ON DELETE CASCADE,
+        event_section_id INTEGER REFERENCES oml_event_sections(id) ON DELETE SET NULL,
         quantity INTEGER DEFAULT 2 CHECK (quantity >= 1 AND quantity <= 4),
         status VARCHAR(20) DEFAULT 'waiting' CHECK (status IN ('waiting', 'offered', 'purchased', 'expired', 'cancelled')),
         position INTEGER,
-        notified_at TIMESTAMP,
-        expires_at TIMESTAMP,
-        created_at TIMESTAMP DEFAULT NOW(),
+        notified_at TIMESTAMPTZ,
+        expires_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
         UNIQUE(user_id, event_id)
       )
     `);

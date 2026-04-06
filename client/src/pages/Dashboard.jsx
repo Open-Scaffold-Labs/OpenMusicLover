@@ -178,7 +178,7 @@ function Dashboard({ user, onNavigate }) {
 
     // Music journey span
     const allYears = artists.map(a => parseInt(a.discovery_year || a.discoveryYear)).filter(y => y > 0);
-    const journeySpan = allYears.length >= 2 ? Math.max(...allYears) - Math.min(...allYears) : 0;
+    const journeySpan = allYears.length >= 2 && allYears.length > 0 ? Math.max(...allYears) - Math.min(...allYears) : 0;
 
     return {
       topGenres,
@@ -359,7 +359,7 @@ function Dashboard({ user, onNavigate }) {
           )}
 
           {/* Top Rated Artists */}
-          {analytics?.topRated.length > 0 && (
+          {analytics?.topRated?.length > 0 && (
             <div className="bg-white/5 border border-white/10 rounded-xl p-5">
               <SectionHeader title="Highest Rated" actionLabel="Collection" onAction={() => onNavigate('collection')} icon={Star} />
               <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
@@ -441,7 +441,7 @@ function Dashboard({ user, onNavigate }) {
         {/* Right Sidebar (1/3) */}
         <div className="space-y-6">
           {/* Concert Stats */}
-          {analytics?.topVenues.length > 0 && (
+          {analytics?.topVenues?.length > 0 && (
             <div className="bg-white/5 border border-white/10 rounded-xl p-5">
               <SectionHeader title="Your Venues" icon={MapPin} />
               <div className="space-y-2">
@@ -452,7 +452,7 @@ function Dashboard({ user, onNavigate }) {
                   </div>
                 ))}
               </div>
-              {analytics.topCities.length > 0 && (
+              {analytics?.topCities?.length > 0 && (
                 <div className="mt-3 pt-3 border-t border-white/10">
                   <p className="text-xs text-gray-500 mb-2">Top cities</p>
                   <div className="flex flex-wrap gap-2">

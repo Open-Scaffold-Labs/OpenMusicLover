@@ -116,7 +116,8 @@ export default function GenreTimeline() {
         if (!decades[decade]) decades[decade] = { genres: new Set(), artists: [] };
         decades[decade].artists.push(a.name);
         if (a.genres) {
-          (Array.isArray(a.genres) ? a.genres : a.genres.split(',')).forEach((g) =>
+          const genresArray = Array.isArray(a.genres) ? a.genres : (a.genres ? a.genres.split(',') : []);
+          genresArray.forEach((g) =>
             decades[decade].genres.add(g.trim())
           );
         }

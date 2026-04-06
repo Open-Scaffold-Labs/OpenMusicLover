@@ -44,8 +44,8 @@ function Collection({ onSelectArtist }) {
         get('/artists'),
         get('/albums'),
       ]);
-      setArtists(artistsRes.data || []);
-      setAlbums(albumsRes.data || []);
+      setArtists(Array.isArray(artistsRes) ? artistsRes : (artistsRes?.data || []));
+      setAlbums(Array.isArray(albumsRes) ? albumsRes : (albumsRes?.data || []));
     } catch (error) {
       console.error('Failed to fetch collection:', error);
     } finally {
@@ -963,7 +963,7 @@ function TrackModal({ albumId, albums, artists, existingTracks, onClose, onSave,
       const data = res.tracks ? res : res.data;
       if (data && data.tracks && data.tracks.length > 0) {
         const bulkRes = await post('/tracks/bulk', { album_id: albumId, tracks: data.tracks });
-        const imported = Array.isArray(bulkRes) ? bulkRes : (bulkRes.data || data.tracks);
+        const imported = Array.isArray(bulkRes) ? bulkRes : (bulkRes?.data || data.tracks);
         setTracks(imported);
         onSave(albumId, imported);
         setMode('list');

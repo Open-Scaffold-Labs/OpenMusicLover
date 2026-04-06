@@ -63,7 +63,7 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
       setLoading(true);
       if (catalogArtistId && !artistId) {
         const catalogRes = await get(`/artist-catalog/${catalogArtistId}`);
-        setCatalogArtist(catalogRes.data || catalogRes || null);
+        setCatalogArtist(catalogRes?.data || catalogRes || null);
         setTab('about');
 
         // Check if already in user's collection
@@ -83,16 +83,16 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
           get(`/concerts?artistId=${artistId}`),
         ]);
 
-        setArtist(artistRes.data);
-        setAlbums(albumsRes.data || []);
-        setStories(storiesRes.data || []);
-        setConcerts(concertsRes.data || []);
+        setArtist(artistRes?.data || artistRes || null);
+        setAlbums(albumsRes?.data || []);
+        setStories(storiesRes?.data || []);
+        setConcerts(concertsRes?.data || []);
         setTab('about');
 
-        if (artistRes.data?.catalogArtistId) {
+        if (artistRes?.data?.catalogArtistId) {
           try {
             const catRes = await get(`/artist-catalog/${artistRes.data.catalogArtistId}`);
-            setCatalogArtist(catRes.data || catRes);
+            setCatalogArtist(catRes?.data || catRes);
           } catch (err) { /* ok */ }
         }
       }

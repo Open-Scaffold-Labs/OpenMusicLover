@@ -325,9 +325,9 @@ router.post('/listings', async (req, res) => {
           : `A fan is looking for ${artist_name} at ${venue}. You have tickets listed — check your offers.`;
 
         await query(
-          `INSERT INTO oml_notifications (user_id, type, title, message, link, related_id)
-           VALUES ($1, 'ticket_match', $2, $3, '/tickets', $4)`,
-          [match.user_id, title, message, listing.id]
+          `INSERT INTO oml_notifications (user_id, type, title, message, link)
+           VALUES ($1, 'ticket_match', $2, $3, '/tickets')`,
+          [match.user_id, title, message]
         );
       }
 
@@ -338,13 +338,12 @@ router.post('/listings', async (req, res) => {
           notifiedUsers.add(row.user_id);
 
           await query(
-            `INSERT INTO oml_notifications (user_id, type, title, message, link, related_id)
-             VALUES ($1, 'ticket_alert', $2, $3, '/tickets', $4)`,
+            `INSERT INTO oml_notifications (user_id, type, title, message, link)
+             VALUES ($1, 'ticket_alert', $2, $3, '/tickets')`,
             [
               row.user_id,
               `${artist_name} tickets just listed`,
               `${artist_name} at ${venue} (${new Date(event_date).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}) — this artist is in your collection. $${asking_price || face_value || '?'} face value.`,
-              listing.id,
             ]
           );
         }
@@ -552,11 +551,15 @@ router.get('/offers', async (req, res) => {
 // Accept an offer — creates exchange transaction
 // ─────────────────────────────────────────
 router.put('/offers/:id/accept', async (req, res) => {
+  const client = await require('../db.js').pool.connect();
   try {
     const { id } = req.params;
 
+    // Start transaction
+    await client.query('BEGIN');
+
     // Get offer and verify ownership of listing
-    const offerResult = await query(`
+    const offerResult = await client.query(`
       SELECT o.*, tl.artist_name, tl.venue, tl.event_date, tl.face_value, tl.quantity
       FROM oml_ticket_offers o
       JOIN oml_ticket_listings tl ON o.listing_id = tl.id
@@ -564,33 +567,46 @@ router.put('/offers/:id/accept', async (req, res) => {
     `, [id, req.user.id]);
 
     if (offerResult.rows.length === 0) {
+      await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Offer not found' });
     }
 
     const offer = offerResult.rows[0];
 
     // Record the purchase against buyer's daily limit
-    await recordPurchase(offer.buyer_id, offer.quantity || 1);
+    const today = new Date().toISOString().split('T')[0];
+    await client.query(`
+      INSERT INTO oml_purchase_limits (user_id, event_date, tickets_purchased_today, last_purchase_at)
+      VALUES ($1, $2, $3, NOW())
+      ON CONFLICT (user_id, event_date) DO UPDATE SET
+        tickets_purchased_today = oml_purchase_limits.tickets_purchased_today + $3,
+        last_purchase_at = NOW()
+    `, [offer.buyer_id, today, offer.quantity || 1]);
 
     // Accept the offer
-    await query("UPDATE oml_ticket_offers SET status = 'accepted', updated_at = NOW() WHERE id = $1", [id]);
+    await client.query("UPDATE oml_ticket_offers SET status = 'accepted', updated_at = NOW() WHERE id = $1", [id]);
 
     // Decline all other pending offers on this listing
-    await query(
+    await client.query(
       "UPDATE oml_ticket_offers SET status = 'declined', updated_at = NOW() WHERE listing_id = $1 AND id != $2 AND status = 'pending'",
       [offer.listing_id, id]
     );
 
     // Mark listing as sold
-    await query("UPDATE oml_ticket_listings SET status = 'sold', updated_at = NOW() WHERE id = $1", [offer.listing_id]);
+    await client.query("UPDATE oml_ticket_listings SET status = 'sold', updated_at = NOW() WHERE id = $1", [offer.listing_id]);
 
     // Create exchange record
-    const exchange = await query(`
+    const exchange = await client.query(`
       INSERT INTO oml_ticket_exchanges (listing_id, offer_id, seller_id, buyer_id, artist_name, venue, event_date, final_price, face_value)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
       RETURNING *
     `, [offer.listing_id, id, req.user.id, offer.buyer_id, offer.artist_name, offer.venue, offer.event_date, offer.offered_price, offer.face_value]);
 
+    // Commit transaction
+    await client.query('COMMIT');
+    client.release();
+
+    // Post-transaction operations (outside of transaction)
     await logActivity(req.user.id, 'ticket_exchanges', exchange.rows[0].id, 'create', {
       buyer_id: offer.buyer_id, artist: offer.artist_name,
     });
@@ -601,6 +617,8 @@ router.put('/offers/:id/accept', async (req, res) => {
 
     res.json({ exchange: exchange.rows[0], message: 'Offer accepted! Transfer your ticket to the buyer.' });
   } catch (error) {
+    await client.query('ROLLBACK');
+    client.release();
     console.error('Error accepting offer:', error);
     res.status(500).json({ error: 'Failed to accept offer' });
   }

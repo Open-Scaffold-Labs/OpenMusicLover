@@ -176,8 +176,8 @@ router.post('/invite', async (req, res) => {
       const inviter = await query('SELECT username FROM oml_users WHERE id = $1', [req.user.id]);
       const inviterName = inviter.rows[0]?.username || 'Someone';
       await query(
-        `INSERT INTO oml_notifications (user_id, type, title, message, is_read)
-         VALUES ($1, 'connection', $2, $3, false)`,
+        `INSERT INTO oml_notifications (user_id, type, title, message, link, is_read)
+         VALUES ($1, 'connection', $2, $3, '/connections', false)`,
         [invitee_id, `${inviterName} wants to connect`, `${inviterName} sent you a connection request`]
       );
     } catch (e) { /* best-effort */ }

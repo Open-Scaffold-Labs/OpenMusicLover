@@ -231,7 +231,7 @@ function Discover({ onNavigate }) {
     setSpotifyLoading(true);
     try {
       const res = await get('/spotify/top-artists?time_range=long_term&limit=30');
-      setSpotifyTopArtists(Array.isArray(res) ? res : res.data || []);
+      setSpotifyTopArtists(Array.isArray(res) ? res : (res?.data || []));
     } catch (e) {
       console.error('Failed to load Spotify top artists:', e);
     } finally {
@@ -298,7 +298,7 @@ function Discover({ onNavigate }) {
       const params = new URLSearchParams({ limit: 20 });
       if (showsStateFilter) params.append('state', showsStateFilter);
       const res = await get(`/events/trending?${params}`);
-      setTrendingEvents(Array.isArray(res) ? res : res.data || []);
+      setTrendingEvents(Array.isArray(res) ? res : (res?.data || []));
     } catch (e) {
       console.warn('Trending fetch failed:', e);
       setTrendingEvents([]);

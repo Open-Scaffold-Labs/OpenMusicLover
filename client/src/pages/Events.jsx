@@ -44,12 +44,14 @@ export default function Events({ onNavigate }) {
       setError('');
 
       // Load "For You" recommendations
-      const forYouData = await get('/events/for-you');
-      setForYouEvents(Array.isArray(forYouData) ? forYouData.slice(0, 6) : []);
+      const forYouRaw = await get('/events/for-you');
+      const forYouData = Array.isArray(forYouRaw) ? forYouRaw : (forYouRaw?.data || []);
+      setForYouEvents(forYouData.slice(0, 6));
 
       // Load all events with current filters
-      const allEventsData = await get('/events');
-      setAllEvents(Array.isArray(allEventsData) ? allEventsData : []);
+      const allEventsRaw = await get('/events');
+      const allEventsData = Array.isArray(allEventsRaw) ? allEventsRaw : (allEventsRaw?.data || []);
+      setAllEvents(allEventsData);
 
       // Extract unique cities and states for filter options
       if (Array.isArray(allEventsData) && allEventsData.length > 0) {

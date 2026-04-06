@@ -147,9 +147,9 @@ function Tickets() {
           get('/events/for-you'),
           get('/events/orders/mine'),
         ]);
-        setAllEvents(Array.isArray(eventsRes) ? eventsRes : eventsRes.data || []);
-        setForYouEvents(Array.isArray(forYouRes) ? forYouRes : forYouRes.data || []);
-        setMyOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.data || []);
+        setAllEvents(Array.isArray(eventsRes) ? eventsRes : (eventsRes?.data || []));
+        setForYouEvents(Array.isArray(forYouRes) ? forYouRes : (forYouRes?.data || []));
+        setMyOrders(Array.isArray(ordersRes) ? ordersRes : (ordersRes?.data || []));
       } catch (err) {
         console.error('Error fetching events:', err);
       } finally {
@@ -370,7 +370,7 @@ function Tickets() {
 
           // First, find or create the artist in the user's collection
           const artistsRes = await get(`/artists?search=${encodeURIComponent(eventInfo.artist_name)}`);
-          const existingArtists = Array.isArray(artistsRes) ? artistsRes : artistsRes.data || [];
+          const existingArtists = Array.isArray(artistsRes) ? artistsRes : (artistsRes?.data || []);
 
           let artistId = null;
 
@@ -440,7 +440,7 @@ function Tickets() {
 
               // Refresh concerts list
               const concertsRes = await get('/concerts');
-              setConcerts(Array.isArray(concertsRes) ? concertsRes : concertsRes.data || []);
+              setConcerts(Array.isArray(concertsRes) ? concertsRes : (concertsRes?.data || []));
 
               console.log('✓ Concert and ticket stub created automatically');
             } catch (err) {
@@ -587,8 +587,8 @@ function Tickets() {
   const loadConnections = async () => {
     try {
       const res = await get('/connections');
-      const data = res.data || res;
-      setConnections(Array.isArray(data) ? data.filter(c => c.status === 'accepted') : []);
+      const data = res?.data || res;
+      setConnections(Array.isArray(data) ? data.filter(c => c.status === 'accepted') : (data?.data ? (Array.isArray(data.data) ? data.data.filter(c => c.status === 'accepted') : []) : []));
     } catch {
       setConnections([]);
     }

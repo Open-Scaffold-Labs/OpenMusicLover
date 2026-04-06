@@ -80,13 +80,13 @@ export default function UniversalSearch({ onNavigate }) {
   };
 
   const totalResults = results
-    ? (results.artists?.length || 0) +
-      (results.catalogArtists?.length || 0) +
-      (results.albums?.length || 0) +
-      (results.stories?.length || 0) +
-      (results.concerts?.length || 0) +
-      (results.events?.length || 0) +
-      (results.venues?.length || 0)
+    ? (results?.artists?.length || 0) +
+      (results?.catalogArtists?.length || 0) +
+      (results?.albums?.length || 0) +
+      (results?.stories?.length || 0) +
+      (results?.concerts?.length || 0) +
+      (results?.events?.length || 0) +
+      (results?.venues?.length || 0)
     : 0;
 
   if (!open) {
