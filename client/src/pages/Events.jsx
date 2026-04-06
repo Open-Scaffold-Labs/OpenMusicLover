@@ -45,7 +45,7 @@ export default function Events({ onNavigate }) {
 
       // Load "For You" recommendations
       const forYouRaw = await get('/events/for-you');
-      const forYouData = Array.isArray(forYouRaw) ? forYouRaw : (forYouRaw?.data || []);
+      const forYouData = Array.isArray(forYouRaw) ? forYouRaw : (forYouRaw?.events || forYouRaw?.data || []);
       setForYouEvents(forYouData.slice(0, 6));
 
       // Load all events with current filters

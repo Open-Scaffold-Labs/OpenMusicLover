@@ -98,6 +98,15 @@ async function recordPurchase(userId, quantity) {
 }
 
 // ─────────────────────────────────────────
+// POST /api/tickets  (alias → /listings)
+// Allows client to POST to root for listing creation
+// ─────────────────────────────────────────
+router.post('/', async (req, res, next) => {
+  req.url = '/listings';
+  next();
+});
+
+// ─────────────────────────────────────────
 // GET /api/tickets/trust-score
 // Get current user's trust score
 // ─────────────────────────────────────────

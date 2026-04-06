@@ -147,8 +147,8 @@ function Tickets() {
           get('/events/for-you'),
           get('/events/orders/mine'),
         ]);
-        setAllEvents(Array.isArray(eventsRes) ? eventsRes : (eventsRes?.data || []));
-        setForYouEvents(Array.isArray(forYouRes) ? forYouRes : (forYouRes?.data || []));
+        setAllEvents(Array.isArray(eventsRes) ? eventsRes : (eventsRes?.events || eventsRes?.data || []));
+        setForYouEvents(Array.isArray(forYouRes) ? forYouRes : (forYouRes?.events || forYouRes?.data || []));
         setMyOrders(Array.isArray(ordersRes) ? ordersRes : (ordersRes?.data || []));
       } catch (err) {
         console.error('Error fetching events:', err);
@@ -479,8 +479,8 @@ function Tickets() {
       setSubmitForm({ artist_name: '', event_date: '', venue_name: '', city: '', state: '', start_time: '', ticket_url: '', opener: '' });
       // Refresh events
       const [eventsRes, forYouRes] = await Promise.all([get('/events'), get('/events/for-you')]);
-      setAllEvents(Array.isArray(eventsRes) ? eventsRes : eventsRes.data || []);
-      setForYouEvents(Array.isArray(forYouRes) ? forYouRes : forYouRes.data || []);
+      setAllEvents(Array.isArray(eventsRes) ? eventsRes : (eventsRes?.events || eventsRes?.data || []));
+      setForYouEvents(Array.isArray(forYouRes) ? forYouRes : (forYouRes?.events || forYouRes?.data || []));
     } catch (err) {
       console.error('Error submitting event:', err);
     } finally {
