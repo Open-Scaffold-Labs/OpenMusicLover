@@ -9,14 +9,12 @@ dotenv.config({ path: path.resolve(__dirname, '../.env') });
 
 const { Pool } = pg;
 
-// Only use SSL when DATABASE_URL explicitly requires it (e.g. external managed DB)
-// Supabase Postgres requires SSL connections
+// Enable SSL for any remote database (Railway, Supabase, etc.)
 const dbUrl = process.env.DATABASE_URL || '';
-const urlRequiresSsl = dbUrl.includes('sslmode=require');
+const isRemoteDb = dbUrl && !dbUrl.includes('localhost') && !dbUrl.includes('127.0.0.1');
 
-const NODE_ENV = process.env.NODE_ENV || 'development';
-const sslConfig = urlRequiresSsl
-  ? { rejectUnauthorized: NODE_ENV === 'production' }
+const sslConfig = isRemoteDb
+  ? { rejectUnauthorized: false }
   : false;
 
 const pool = new Pool({
