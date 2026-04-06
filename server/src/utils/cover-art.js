@@ -188,6 +188,77 @@ export async function lookupBackCover(artistName, albumTitle) {
 }
 
 /**
+ * Look up artist image from iTunes
+ */
+export async function lookupArtistImage(artistName) {
+  try {
+    const params = new URLSearchParams({
+      term: artistName,
+      entity: 'musicArtist',
+      limit: '3',
+    });
+
+    const response = await withRetry(() =>
+      fetch(`${ITUNES_SEARCH_URL}?${params}`, {
+        signal: AbortSignal.timeout(8000),
+      })
+    );
+
+    if (!response.ok) return null;
+    const data = await response.json();
+    if (!data.results || data.results.length === 0) return null;
+
+    const normalizedArtist = artistName.toLowerCase().replace(/[^a-z0-9]/g, '');
+    let best = data.results.find(r =>
+      (r.artistName || '').toLowerCase().replace(/[^a-z0-9]/g, '') === normalizedArtist
+    ) || data.results[0];
+
+    let url = best.artworkUrl100;
+    if (url) url = url.replace('100x100bb', '600x600bb');
+    return url || null;
+  } catch (error) {
+    console.error(`Artist image lookup failed for "${artistName}":`, error.message);
+    return null;
+  }
+}
+
+/**
+ * Batch lookup and update artist images for artists missing images
+ */
+export async function backfillArtistImages(queryFn, userId = null) {
+  try {
+    let sql = `SELECT id, name FROM oml_artists WHERE image_url IS NULL`;
+    const params = [];
+    if (userId) { sql += ` AND user_id = $1`; params.push(userId); }
+    sql += ` LIMIT 100`;
+
+    const result = await queryFn(sql, params);
+    if (result.rows.length === 0) { console.log('No artists need image backfill'); return 0; }
+
+    console.log(`Backfilling images for ${result.rows.length} artists...`);
+    let updated = 0;
+
+    for (const artist of result.rows) {
+      const imageUrl = await lookupArtistImage(artist.name);
+      if (imageUrl) {
+        await queryFn(`UPDATE oml_artists SET image_url = $1, updated_at = NOW() WHERE id = $2`, [imageUrl, artist.id]);
+        updated++;
+        console.log(`  ✓ artist: ${artist.name}`);
+      } else {
+        console.log(`  ✗ artist: ${artist.name} (not found)`);
+      }
+      await new Promise(r => setTimeout(r, 200));
+    }
+
+    console.log(`Artist image backfill complete: ${updated}/${result.rows.length} updated`);
+    return updated;
+  } catch (error) {
+    console.error('Artist image backfill error:', error);
+    return 0;
+  }
+}
+
+/**
  * Batch lookup and update front cover art for albums missing covers
  */
 export async function backfillCoverArt(queryFn, userId = null) {
