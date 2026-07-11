@@ -768,6 +768,64 @@ export async function initDb() {
       )
     `);
 
+    // ═══ Fan Graph (Phase 1): posts, follows, post reactions ═══
+
+    // ─── Posts: entity-anchored social posts (the composer) ───
+    // Every top-level post must anchor to a music entity; replies inherit
+    // their parent's anchor (enforced by CHECK below).
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_posts (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        type VARCHAR(20) NOT NULL DEFAULT 'text'
+          CHECK (type IN ('going', 'was_there', 'review', 'collected', 'now_spinning', 'text')),
+        body TEXT,
+        rating SMALLINT CHECK (rating BETWEEN 1 AND 5),
+        media JSONB DEFAULT '[]',
+        entity_type VARCHAR(20)
+          CHECK (entity_type IN ('event', 'artist', 'venue', 'album', 'trip')),
+        entity_id INT,
+        visibility VARCHAR(20) NOT NULL DEFAULT 'public'
+          CHECK (visibility IN ('public', 'followers', 'friends')),
+        parent_id INT REFERENCES oml_posts(id) ON DELETE CASCADE,
+        is_auto BOOLEAN DEFAULT false,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        updated_at TIMESTAMPTZ DEFAULT NOW(),
+        CHECK (parent_id IS NOT NULL OR (entity_type IS NOT NULL AND entity_id IS NOT NULL))
+      )
+    `);
+    await query(`CREATE INDEX IF NOT EXISTS idx_posts_entity ON oml_posts(entity_type, entity_id)`).catch(() => {});
+    await query(`CREATE INDEX IF NOT EXISTS idx_posts_user ON oml_posts(user_id)`).catch(() => {});
+    await query(`CREATE INDEX IF NOT EXISTS idx_posts_parent ON oml_posts(parent_id)`).catch(() => {});
+
+    // ─── Follows: asymmetric follow graph (user → user/artist/venue) ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_follows (
+        id SERIAL PRIMARY KEY,
+        follower_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        followee_type VARCHAR(20) NOT NULL DEFAULT 'user'
+          CHECK (followee_type IN ('user', 'artist', 'venue')),
+        followee_id INT NOT NULL,
+        tier VARCHAR(20) NOT NULL DEFAULT 'follow'
+          CHECK (tier IN ('follow', 'close_friend')),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(follower_id, followee_type, followee_id)
+      )
+    `);
+    await query(`CREATE INDEX IF NOT EXISTS idx_follows_followee ON oml_follows(followee_type, followee_id)`).catch(() => {});
+
+    // ─── Post Reactions: likes on posts (mirrors oml_feed_reactions) ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_post_reactions (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        post_id INT REFERENCES oml_posts(id) ON DELETE CASCADE,
+        reaction_type VARCHAR(20) DEFAULT 'like',
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(user_id, post_id)
+      )
+    `);
+
     console.log('Database tables initialized successfully');
   } catch (err) {
     console.error('Error initializing database:', err);

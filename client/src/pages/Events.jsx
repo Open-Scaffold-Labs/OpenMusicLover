@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import {
   Search, MapPin, Ticket, Calendar, Music,
-  ChevronLeft, ChevronRight, AlertCircle, Loader, Share2, Megaphone
+  ChevronLeft, ChevronRight, AlertCircle, Loader, Share2, Megaphone,
+  MessageCircle
 } from 'lucide-react';
 import { get, post } from '../utils/api';
 import { formatDate } from '../utils/formatters';
 import { googleCalendarUrl } from '../utils/calendar';
+import EventWall from '../components/EventWall';
 
-export default function Events({ onNavigate }) {
+export default function Events({ onNavigate, user }) {
   // Search and filter state
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCity, setSelectedCity] = useState('');
@@ -29,6 +31,9 @@ export default function Events({ onNavigate }) {
   const [promotedEvents, setPromotedEvents] = useState([]);
   const [sharingId, setSharingId] = useState(null);
 
+  // Fan Graph: event wall modal
+  const [wallEvent, setWallEvent] = useState(null);
+
   // Available filter options
   const [cities, setCities] = useState([]);
   const [states, setStates] = useState([]);
@@ -43,9 +48,15 @@ export default function Events({ onNavigate }) {
       setLoading(true);
       setError('');
 
-      // Load "For You" recommendations
+      // Load "For You" recommendations.
+      // Route returns { events, profile } and api.js may wrap as { data: { events, profile } }.
       const forYouRaw = await get('/events/for-you');
-      const forYouData = Array.isArray(forYouRaw) ? forYouRaw : (forYouRaw?.events || forYouRaw?.data || []);
+      const forYouData =
+        (Array.isArray(forYouRaw) && forYouRaw) ||
+        (Array.isArray(forYouRaw?.events) && forYouRaw.events) ||
+        (Array.isArray(forYouRaw?.data?.events) && forYouRaw.data.events) ||
+        (Array.isArray(forYouRaw?.data) && forYouRaw.data) ||
+        [];
       setForYouEvents(forYouData.slice(0, 6));
 
       // Load all events with current filters
@@ -200,6 +211,13 @@ export default function Events({ onNavigate }) {
         <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/10">
           <span className="text-accent font-semibold text-sm">{priceRange}</span>
           <div className="flex gap-2">
+            <button
+              onClick={() => setWallEvent(event)}
+              className="px-2 py-1.5 bg-white/5 hover:bg-white/10 text-gray-300 rounded-lg transition text-sm font-medium flex items-center gap-1"
+              title="Event wall — who's going"
+            >
+              <MessageCircle size={14} />
+            </button>
             <button
               onClick={() => handleShareEvent(event.id)}
               disabled={sharingId === event.id}
@@ -476,6 +494,16 @@ export default function Events({ onNavigate }) {
           </>
         )}
       </div>
+
+      {/* Fan Graph: event wall */}
+      {wallEvent && (
+        <EventWall
+          event={wallEvent}
+          user={user}
+          onClose={() => setWallEvent(null)}
+          onGetTickets={(eventId) => { setWallEvent(null); handleGetTickets(eventId); }}
+        />
+      )}
     </div>
   );
 }

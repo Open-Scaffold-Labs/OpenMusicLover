@@ -4,6 +4,26 @@ import pool from '../db.js';
 
 const router = Router();
 
+// Fan Graph: auto-create a "going" post when an order is confirmed.
+// Best-effort — a social post must never block a purchase.
+async function createGoingPost(userId, eventId) {
+  try {
+    const existing = await query(
+      `SELECT id FROM oml_posts
+       WHERE user_id = $1 AND type = 'going' AND entity_type = 'event' AND entity_id = $2`,
+      [userId, eventId]
+    );
+    if (existing.rows.length > 0) return;
+    await query(
+      `INSERT INTO oml_posts (user_id, type, entity_type, entity_id, is_auto, visibility)
+       VALUES ($1, 'going', 'event', $2, true, 'public')`,
+      [userId, eventId]
+    );
+  } catch (err) {
+    console.error('Failed to create going post:', err);
+  }
+}
+
 // Stripe lazy loader
 let stripe = null;
 async function loadStripe() {
@@ -152,6 +172,9 @@ router.post('/create-checkout', async (req, res) => {
         console.error('Failed to send purchase notification:', notifErr);
       }
 
+      // Fan Graph: join the event wall
+      await createGoingPost(userId, event_id);
+
       // Decrease availability
       await query(
         'UPDATE oml_event_sections SET available = available - $1 WHERE id = $2',
@@ -290,6 +313,9 @@ export async function handleStripeWebhook(req, res) {
 
             await client.query('COMMIT');
             console.log(`Payment confirmed for order ${orderId}, confirmation: ${order.confirmation_code}`);
+
+            // Fan Graph: join the event wall
+            await createGoingPost(order.user_id, order.event_id);
 
             // Send purchase confirmation notification
             try {

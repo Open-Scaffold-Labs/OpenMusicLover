@@ -27,6 +27,7 @@ import {
   MapPin,
   Heart,
   Mic2,
+  Route,
 } from 'lucide-react';
 import Beacon from './Beacon';
 
@@ -315,6 +316,7 @@ function Layout({ currentPage, onNavigate, user, onLogout, children }) {
         { id: 'concerts', label: 'Concerts', icon: Ticket },
         { id: 'venues', label: 'Venues', icon: MapPin },
         { id: 'events', label: "What's On", icon: Megaphone },
+        { id: 'trips', label: 'Trip Planner', icon: Route },
         { id: 'tickets', label: 'Tickets', icon: TicketCheck },
         { id: 'eras', label: 'Eras', icon: Clock },
         { id: 'genreTimeline', label: 'Genre Evolution', icon: GitBranch },
