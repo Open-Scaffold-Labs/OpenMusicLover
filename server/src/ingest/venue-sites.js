@@ -73,6 +73,13 @@ const isEventType = (t) => {
 
 const first = (v) => (Array.isArray(v) ? v[0] : v);
 
+// Decode the HTML entities that show up in JSON-LD emitted by CMSes
+const decodeEntities = (s) => String(s)
+  .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(parseInt(n)))
+  .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+  .replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&#039;|&apos;/g, "'")
+  .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&nbsp;/g, ' ');
+
 // ── Map one JSON-LD event to our shape ──
 export function mapLdEvent(ld, venue) {
   if (!isEventType(ld['@type'])) return null;
@@ -89,7 +96,7 @@ export function mapLdEvent(ld, venue) {
   const max = new Date(now); max.setMonth(max.getMonth() + MAX_MONTHS_AHEAD);
   if (isNaN(d) || d < now || d > max) return null;
 
-  const name = typeof ld.name === 'string' ? ld.name.trim() : null;
+  const name = typeof ld.name === 'string' ? decodeEntities(ld.name).trim() : null;
   if (!name) return null;
 
   const performer = first(ld.performer);
@@ -104,6 +111,8 @@ export function mapLdEvent(ld, venue) {
   let artist = (performer && typeof performer === 'object' ? performer.name : performer);
   if (typeof artist !== 'string' || /^(organization|musicgroup|person|performer|performing ?group)$/i.test(artist.trim())) {
     artist = name;
+  } else {
+    artist = decodeEntities(artist);
   }
   const offer = first(ld.offers);
   const price = offer && (parseFloat(offer.lowPrice ?? offer.price) || null);
