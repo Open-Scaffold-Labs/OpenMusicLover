@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { sleep, slugify, upsertCatalogArtist, upsertEvent, recordRun } from './common.js';
 import { extractSeeTicketsEvents } from './seetickets.js';
+import { customParserFor } from './custom-parsers.js';
 
 // ============================================================
 // Venue-direct ingestion — the anti-Ticketmaster data source.
@@ -13,7 +14,7 @@ import { extractSeeTicketsEvents } from './seetickets.js';
 // independent venues Rizzona champions.
 // ============================================================
 
-const CALENDAR_PATHS = ['', '/events', '/calendar', '/shows', '/schedule'];
+const CALENDAR_PATHS = ['', '/events', '/calendar', '/shows', '/schedule', '/calendar.html'];
 const FETCH_TIMEOUT_MS = 12000;
 const USER_AGENT = 'RizzonaBot/1.0 (+https://open-music-lover.vercel.app; concert listings for fans)';
 const MAX_MONTHS_AHEAD = 18;
@@ -196,6 +197,14 @@ export async function ingestVenueSite(venue, { log = console.log } = {}) {
     if (mapped.length === 0) {
       mapped = extractSeeTicketsEvents(html, venue);
       parser = 'seetickets';
+    }
+    // Tier 3: bespoke parser for hand-rolled sites that earned one
+    if (mapped.length === 0) {
+      const custom = customParserFor(venue.website);
+      if (custom) {
+        mapped = custom(html, venue);
+        parser = 'custom';
+      }
     }
     if (mapped.length === 0) continue;
     stats.parser = parser;
