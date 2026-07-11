@@ -8,6 +8,7 @@ import { get, post } from '../utils/api';
 import { formatDate, getCategoryColor } from '../utils/formatters';
 import Modal from '../components/Modal';
 import CoverImage from '../components/CoverImage';
+import FollowButton from '../components/FollowButton';
 
 // ─── Genre color mapping for visual badges ───
 const GENRE_COLORS = {
@@ -213,9 +214,14 @@ function ArtistDetail({ artistId, catalogArtistId, onNavigate }) {
                 </span>
               )}
 
-              <h1 className="text-4xl md:text-5xl font-black text-white mb-3 leading-tight drop-shadow-lg">
-                {displayArtist.name}
-              </h1>
+              <div className="flex items-center gap-4 flex-wrap mb-3">
+                <h1 className="text-4xl md:text-5xl font-black text-white leading-tight drop-shadow-lg">
+                  {displayArtist.name}
+                </h1>
+                {catalogArtist?.id && (
+                  <FollowButton followeeType="artist" followeeId={catalogArtist.id} />
+                )}
+              </div>
 
               {/* Meta row: origin, years active */}
               <div className="flex flex-wrap items-center gap-4 text-sm text-gray-300 mb-4">

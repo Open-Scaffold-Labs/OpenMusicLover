@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   X, Heart, MessageCircle, Send, Loader, Users, Star,
-  Ticket, Sparkles, Trash2, ChevronDown, ChevronUp,
+  Ticket, Sparkles, Trash2, ChevronDown, ChevronUp, Flag, Share2,
 } from 'lucide-react';
 import { get, post, del } from '../utils/api';
 import { timeAgo } from '../utils/formatters';
@@ -93,13 +93,34 @@ function Post({ p, currentUserId, onReact, onDelete, onReply }) {
               {p.reply_count > 0 && p.reply_count}
               {showReplies ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
             </button>
-            {p.user_id === currentUserId && (
+            <button
+              onClick={async () => {
+                try {
+                  const res = await get(`/posts/${p.id}/share`);
+                  const d = res?.data || res;
+                  await navigator.clipboard.writeText(`${d.text} ${d.url}`);
+                } catch { /* ignore */ }
+              }}
+              className="text-xs text-gray-600 hover:text-accent transition"
+              title="Copy share text"
+            >
+              <Share2 size={13} />
+            </button>
+            {p.user_id === currentUserId ? (
               <button
                 onClick={() => onDelete(p.id)}
                 className="text-xs text-gray-600 hover:text-red-400 transition"
                 title="Delete post"
               >
                 <Trash2 size={13} />
+              </button>
+            ) : (
+              <button
+                onClick={() => post(`/posts/${p.id}/report`, { reason: 'other' }).catch(() => {})}
+                className="text-xs text-gray-600 hover:text-red-400 transition"
+                title="Report post"
+              >
+                <Flag size={13} />
               </button>
             )}
           </div>

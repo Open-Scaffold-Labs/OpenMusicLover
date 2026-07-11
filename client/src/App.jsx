@@ -150,7 +150,7 @@ function App() {
           {currentPage === 'venues' && <Venues onNavigate={handleNavigateTo} />}
           {currentPage === 'events' && <Events onNavigate={handleNavigateTo} user={user} />}
           {currentPage === 'trips' && <Trips onNavigate={handleNavigateTo} />}
-          {currentPage === 'feed' && <Feed />}
+          {currentPage === 'feed' && <Feed user={user} />}
           {currentPage === 'profile' && <Profile user={user} />}
         </Suspense>
       </Layout>

@@ -43,6 +43,7 @@ import sharingRouter from '../server/src/routes/sharing.js';
 import tripsRouter from '../server/src/routes/trips.js';
 import postsRouter from '../server/src/routes/posts.js';
 import followsRouter from '../server/src/routes/follows.js';
+import pagesRouter from '../server/src/routes/pages.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 import { seedUSVenues } from '../server/src/seeds/us-venues.js';
 import { seedGenreTaxonomy } from '../server/src/seeds/genres.js';
@@ -224,6 +225,7 @@ app.use('/api/sharing', authMiddleware, sharingRouter);
 app.use('/api/trips', authMiddleware, tripsRouter);
 app.use('/api/posts', authMiddleware, postsRouter);
 app.use('/api/follows', authMiddleware, followsRouter);
+app.use('/api/pages', authMiddleware, pagesRouter);
 
 // 404 handler
 app.use((req, res) => {

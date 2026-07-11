@@ -46,6 +46,7 @@ import sharingRouter from './routes/sharing.js';
 import tripsRouter from './routes/trips.js';
 import postsRouter from './routes/posts.js';
 import followsRouter from './routes/follows.js';
+import pagesRouter from './routes/pages.js';
 import { seedVenuesAndEvents } from './seeds/venues-events.js';
 import { seedUSVenues } from './seeds/us-venues.js';
 import { seedGenreTaxonomy } from './seeds/genres.js';
@@ -229,6 +230,7 @@ app.use('/api/sharing', authMiddleware, sharingRouter);
 app.use('/api/trips', authMiddleware, tripsRouter);
 app.use('/api/posts', authMiddleware, postsRouter);
 app.use('/api/follows', authMiddleware, followsRouter);
+app.use('/api/pages', authMiddleware, pagesRouter);
 
 // Production SPA fallback
 if (NODE_ENV === 'production') {

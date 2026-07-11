@@ -826,6 +826,50 @@ export async function initDb() {
       )
     `);
 
+    // ═══ Fan Graph (Phase 2): page claims, reports, blocks ═══
+
+    // ─── Page Claims: artist/venue page ownership ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_page_claims (
+        id SERIAL PRIMARY KEY,
+        entity_type VARCHAR(20) NOT NULL CHECK (entity_type IN ('artist', 'venue')),
+        entity_id INT NOT NULL,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        role VARCHAR(20) NOT NULL DEFAULT 'owner' CHECK (role IN ('owner', 'manager', 'promoter')),
+        status VARCHAR(20) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected')),
+        note TEXT,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        reviewed_at TIMESTAMPTZ,
+        UNIQUE(entity_type, entity_id, user_id)
+      )
+    `);
+
+    // ─── Reports: moderation queue for posts ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_reports (
+        id SERIAL PRIMARY KEY,
+        reporter_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        post_id INT REFERENCES oml_posts(id) ON DELETE CASCADE,
+        reason VARCHAR(50) NOT NULL DEFAULT 'other'
+          CHECK (reason IN ('spam', 'harassment', 'hate', 'scam', 'off_topic', 'other')),
+        detail TEXT,
+        status VARCHAR(20) NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'actioned', 'dismissed')),
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(reporter_id, post_id)
+      )
+    `);
+
+    // ─── Blocks: user-level blocking ───
+    await query(`
+      CREATE TABLE IF NOT EXISTS oml_blocks (
+        id SERIAL PRIMARY KEY,
+        user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        blocked_user_id INT REFERENCES oml_users(id) ON DELETE CASCADE,
+        created_at TIMESTAMPTZ DEFAULT NOW(),
+        UNIQUE(user_id, blocked_user_id)
+      )
+    `);
+
     console.log('Database tables initialized successfully');
   } catch (err) {
     console.error('Error initializing database:', err);

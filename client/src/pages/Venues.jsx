@@ -8,6 +8,7 @@ import { get, post } from '../utils/api';
 import { formatDate, safeDate } from '../utils/formatters';
 import SeatMap from '../components/SeatMap';
 import CoverImage from '../components/CoverImage';
+import FollowButton from '../components/FollowButton';
 
 const VENUE_TYPE_ICONS = {
   arena: Building2,
@@ -163,7 +164,10 @@ function Venues({ onNavigate }) {
                 <Users className="w-3 h-3" /> Capacity: {v.capacity?.toLocaleString()}
               </span>
             </div>
-            <h1 className="text-3xl font-bold text-white">{v.name}</h1>
+            <div className="flex items-center gap-3 flex-wrap">
+              <h1 className="text-3xl font-bold text-white">{v.name}</h1>
+              <FollowButton followeeType="venue" followeeId={v.id} small />
+            </div>
             <p className="text-gray-300 flex items-center gap-1 mt-1">
               <MapPin className="w-4 h-4" /> {v.address}, {v.city}, {v.state} {v.zip}
             </p>

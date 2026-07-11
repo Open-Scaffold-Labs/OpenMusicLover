@@ -5,6 +5,7 @@ import {
   Share2, Ticket, Calendar, Star, Clock, Send, ChevronDown, ChevronUp,
   ExternalLink, Sparkles, TrendingUp, Radio,
 } from 'lucide-react';
+import GraphFeed from '../components/GraphFeed';
 
 function timeAgo(dateStr) {
   if (!dateStr) return '';
@@ -215,7 +216,7 @@ function FeedItem({ item, onReact }) {
   );
 }
 
-export default function Feed() {
+export default function Feed({ user }) {
   const [feedItems, setFeedItems] = useState([]);
   const [nearbyEvents, setNearbyEvents] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -295,6 +296,7 @@ export default function Feed() {
       {/* Tabs */}
       <div className="flex gap-1 mb-6 bg-white/5 rounded-lg p-1">
         {[
+          { id: 'graph', label: 'Fan Graph', icon: Sparkles },
           { id: 'feed', label: 'Activity', icon: TrendingUp },
           { id: 'concerts', label: 'Upcoming Shows', icon: Radio },
         ].map(tab => (
@@ -310,6 +312,9 @@ export default function Feed() {
           </button>
         ))}
       </div>
+
+      {/* Fan Graph: ranked posts from your follow graph */}
+      {activeTab === 'graph' && <GraphFeed user={user} />}
 
       {/* Activity Feed */}
       {activeTab === 'feed' && (
