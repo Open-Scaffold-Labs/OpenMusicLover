@@ -1,6 +1,7 @@
 import { query } from '../db.js';
 import { sleep, slugify, upsertCatalogArtist, upsertEvent, recordRun } from './common.js';
 import { extractSeeTicketsEvents } from './seetickets.js';
+import { extractTicketWebEvents } from './ticketweb.js';
 import { customParserFor } from './custom-parsers.js';
 
 // ============================================================
@@ -65,6 +66,28 @@ function flattenLd(blocks) {
   };
   blocks.forEach(walk);
   return out;
+}
+
+// Run the extractor chain against one page of HTML:
+// 1. schema.org JSON-LD · 2. SeeTickets markup · 2.5 TicketWeb plugin
+// markup · 3. bespoke per-venue parsers
+function runExtractors(html, venue) {
+  const candidates = flattenLd(extractJsonLd(html));
+  let mapped = candidates.map((ld) => mapLdEvent(ld, venue)).filter(Boolean);
+  if (mapped.length > 0) return [mapped, 'jsonld'];
+
+  mapped = extractSeeTicketsEvents(html, venue);
+  if (mapped.length > 0) return [mapped, 'seetickets'];
+
+  mapped = extractTicketWebEvents(html, venue);
+  if (mapped.length > 0) return [mapped, 'ticketweb'];
+
+  const custom = customParserFor(venue.website);
+  if (custom) {
+    mapped = custom(html, venue);
+    if (mapped.length > 0) return [mapped, 'custom'];
+  }
+  return [[], null];
 }
 
 const isEventType = (t) => {
@@ -156,8 +179,8 @@ async function getSavedConfig(venueId) {
   return { id: r.rows[0].id, config: cfg || {} };
 }
 
-async function saveConfig(venue, existingId, path, parser, eventsFound) {
-  const cfg = JSON.stringify({ calendar_path: path, parser });
+async function saveConfig(venue, existingId, path, parser, eventsFound, render = false) {
+  const cfg = JSON.stringify({ calendar_path: path, parser, render });
   if (existingId) {
     await query(
       `UPDATE oml_event_sources SET scrape_config = $1, last_scraped = NOW(), events_found = $2, is_active = true
@@ -186,28 +209,21 @@ export async function ingestVenueSite(venue, { log = console.log } = {}) {
     ? [savedPath, ...CALENDAR_PATHS.filter((p) => p !== savedPath)]
     : CALENDAR_PATHS;
 
-  for (const path of paths) {
-    const html = await fetchPage(base + path);
-    if (!html) continue;
+  const useRender = saved.config.render === true;
 
-    // Tier 1: schema.org JSON-LD · Tier 2: SeeTickets white-label markup
-    const candidates = flattenLd(extractJsonLd(html));
-    let mapped = candidates.map((ld) => mapLdEvent(ld, venue)).filter(Boolean);
-    let parser = 'jsonld';
-    if (mapped.length === 0) {
-      mapped = extractSeeTicketsEvents(html, venue);
-      parser = 'seetickets';
+  const tryPath = async (path, render) => {
+    let html;
+    if (render) {
+      const { fetchRenderedPage } = await import('./render.js');
+      html = await fetchRenderedPage(base + path);
+    } else {
+      html = await fetchPage(base + path);
     }
-    // Tier 3: bespoke parser for hand-rolled sites that earned one
-    if (mapped.length === 0) {
-      const custom = customParserFor(venue.website);
-      if (custom) {
-        mapped = custom(html, venue);
-        parser = 'custom';
-      }
-    }
-    if (mapped.length === 0) continue;
-    stats.parser = parser;
+    if (!html) return false;
+
+    const [mapped, parser] = runExtractors(html, venue);
+    if (mapped.length === 0) return false;
+    stats.parser = render ? `${parser}+render` : parser;
 
     // Dedupe within the page (same event often appears twice)
     const seen = new Set();
@@ -220,8 +236,25 @@ export async function ingestVenueSite(venue, { log = console.log } = {}) {
       if (r.inserted) stats.created++; else stats.updated++;
     }
     stats.path = path || '/';
-    await saveConfig(venue, saved.id, path, parser, stats.fetched); // remember for next run
-    break; // first path with events wins
+    await saveConfig(venue, saved.id, path, parser, stats.fetched, render);
+    return true;
+  };
+
+  let found = false;
+  for (const path of paths) {
+    if (await tryPath(path, useRender)) { found = true; break; }
+  }
+
+  // Headless fallback for independents whose sites build the calendar in JS
+  if (!found && !useRender && venue.independent) {
+    try {
+      const { rendererAvailable } = await import('./render.js');
+      if (await rendererAvailable()) {
+        for (const path of ['', '/calendar', '/events', '/shows']) {
+          if (await tryPath(path, true)) { found = true; break; }
+        }
+      }
+    } catch { /* no headless Chrome here (e.g. serverless) — fine */ }
   }
 
   if (stats.fetched > 0) {
@@ -240,7 +273,7 @@ export async function ingestAllVenueSites({ limit = 200, city = null, independen
 
   // Independents sweep first — they're the mission
   const venues = await query(
-    `SELECT id, name, city, state, website FROM oml_venues WHERE ${where}
+    `SELECT id, name, city, state, website, independent FROM oml_venues WHERE ${where}
      ORDER BY independent DESC NULLS LAST, id LIMIT $${params.length}`,
     params
   );
@@ -257,6 +290,11 @@ export async function ingestAllVenueSites({ limit = 200, city = null, independen
     }
     await sleep(500); // be polite
   }
+
+  try {
+    const { closeRenderer } = await import('./render.js');
+    await closeRenderer();
+  } catch { /* renderer never started */ }
 
   await recordRun('venue_sites:sweep', null, totals.fetched);
   return totals;
