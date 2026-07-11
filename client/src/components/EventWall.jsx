@@ -310,14 +310,25 @@ export default function EventWall({ event, user, onClose, onGetTickets }) {
         </div>
 
         {/* Footer CTA */}
-        {!eventPast && !going?.viewer_going && onGetTickets && (
+        {!eventPast && !going?.viewer_going && (
           <div className="p-4 border-t border-white/10">
-            <button
-              onClick={() => onGetTickets(event.id)}
-              className="w-full py-2.5 bg-accent hover:bg-accent-dark rounded-lg text-white font-semibold flex items-center justify-center gap-2 transition"
-            >
-              <Ticket size={16} /> Get tickets & join the room
-            </button>
+            {!parseInt(event.total_available) && event.ticket_url ? (
+              <a
+                href={event.ticket_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="w-full py-2.5 bg-accent hover:bg-accent-dark rounded-lg text-white font-semibold flex items-center justify-center gap-2 transition"
+              >
+                <Ticket size={16} /> Get tickets ↗
+              </a>
+            ) : onGetTickets && (
+              <button
+                onClick={() => onGetTickets(event.id)}
+                className="w-full py-2.5 bg-accent hover:bg-accent-dark rounded-lg text-white font-semibold flex items-center justify-center gap-2 transition"
+              >
+                <Ticket size={16} /> Get tickets & join the room
+              </button>
+            )}
           </div>
         )}
       </div>

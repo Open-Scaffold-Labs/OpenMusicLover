@@ -161,9 +161,14 @@ export default function Events({ onNavigate, user }) {
   };
 
   const EventCard = ({ event, isSmall = false }) => {
+    // External (ingested) events have no internal inventory — price comes
+    // from the source's price range and tickets link out.
+    const extPrice = event.raw_data?.price_min;
+    const isExternal = !parseInt(event.total_available) && event.ticket_url;
     const priceRange = event.min_price && event.max_price
       ? `$${event.min_price} - $${event.max_price}`
-      : event.min_price ? `$${event.min_price}+` : 'TBA';
+      : event.min_price ? `$${event.min_price}+`
+      : extPrice ? `$${Math.round(extPrice)}+` : 'TBA';
 
     const cardClasses = isSmall
       ? 'bg-white/5 border border-white/10 rounded-lg p-3 hover:bg-white/10 transition'
@@ -243,12 +248,23 @@ export default function Events({ onNavigate, user }) {
             >
               <Calendar size={14} />
             </a>
-            <button
-              onClick={() => handleGetTickets(event.id)}
-              className="px-3 py-1.5 bg-accent hover:bg-blue-600 text-white rounded-lg transition text-sm font-medium"
-            >
-              Get Tickets
-            </button>
+            {isExternal ? (
+              <a
+                href={event.ticket_url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="px-3 py-1.5 bg-accent hover:bg-blue-600 text-white rounded-lg transition text-sm font-medium"
+              >
+                Get Tickets ↗
+              </a>
+            ) : (
+              <button
+                onClick={() => handleGetTickets(event.id)}
+                className="px-3 py-1.5 bg-accent hover:bg-blue-600 text-white rounded-lg transition text-sm font-medium"
+              >
+                Get Tickets
+              </button>
+            )}
           </div>
         </div>
       </div>

@@ -338,6 +338,12 @@ export async function initDb() {
     await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS confidence DECIMAL(3,2) DEFAULT 1.00`);
     await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS raw_data JSONB`);
 
+    // Dedupe key for ingested events (partial: seeds have NULL source_id)
+    await query(`
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_events_source_dedupe
+      ON oml_events(source, source_id) WHERE source_id IS NOT NULL
+    `).catch(() => {});
+
     // ─── Event Sources: track where we discover events ───
     await query(`
       CREATE TABLE IF NOT EXISTS oml_event_sources (
