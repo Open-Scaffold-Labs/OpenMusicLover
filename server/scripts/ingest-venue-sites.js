@@ -27,6 +27,7 @@ const getArg = (name) => {
 const totals = await ingestAllVenueSites({
   limit: parseInt(getArg('limit')) || 200,
   city: getArg('city'),
+  independentOnly: args.includes('--independent'),
 });
 
 console.log(`\nDone. ${totals.venues_with_events} venues yielded events; ${totals.fetched} fetched → ${totals.created} new, ${totals.updated} refreshed.`);

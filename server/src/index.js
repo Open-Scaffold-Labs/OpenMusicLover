@@ -50,6 +50,7 @@ import pagesRouter from './routes/pages.js';
 import { seedVenuesAndEvents } from './seeds/venues-events.js';
 import { seedUSVenues } from './seeds/us-venues.js';
 import { seedGenreTaxonomy } from './seeds/genres.js';
+import { seedIndependentVenues } from './seeds/independent-venues.js';
 
 dotenv.config();
 
@@ -273,6 +274,7 @@ async function start() {
       .then(() => seedVenuesAndEvents())
       .then(() => seedUSVenues())
       .then(() => seedGenreTaxonomy())
+      .then(() => seedIndependentVenues())
       .then(() => {
         console.log('Seed complete — starting cover art backfill...');
         return backfillCoverArt(query);

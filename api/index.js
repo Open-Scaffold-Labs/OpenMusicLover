@@ -47,6 +47,7 @@ import pagesRouter from '../server/src/routes/pages.js';
 import { seedVenuesAndEvents } from '../server/src/seeds/venues-events.js';
 import { seedUSVenues } from '../server/src/seeds/us-venues.js';
 import { seedGenreTaxonomy } from '../server/src/seeds/genres.js';
+import { seedIndependentVenues } from '../server/src/seeds/independent-venues.js';
 import { backfillCoverArt, backfillArtistImages } from '../server/src/utils/cover-art.js';
 
 dotenv.config();
@@ -119,6 +120,7 @@ function ensureDb() {
       await seedVenuesAndEvents().catch(e => console.error('Venue seed error:', e));
       await seedUSVenues().catch(e => console.error('US venue seed error:', e));
       await seedGenreTaxonomy().catch(e => console.error('Genre seed error:', e));
+      await seedIndependentVenues().catch(e => console.error('Independent venue seed error:', e));
       console.log('DB initialized');
       // Backfill missing artwork in background (non-blocking)
       backfillArtistImages(query).catch(e => console.error('Artist image backfill error:', e));

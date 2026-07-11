@@ -54,18 +54,21 @@ export async function upsertCatalogArtist(name, genre, imageUrl) {
 export async function upsertEvent(m, venueId) {
   const result = await query(
     `INSERT INTO oml_events
-       (venue_id, title, artist_name, event_type, event_date, start_time, status,
+       (venue_id, title, artist_name, opener, event_type, event_date, start_time, doors_time, status,
         is_sold_out, image_url, source, source_url, source_id, ticket_url,
         verified, verified_at, last_checked, confidence, raw_data)
-     VALUES ($1, $2, $3, 'concert', $4, $5, $6, $7, $8, $9, $10, $11, $12,
+     VALUES ($1, $2, $3, $15, 'concert', $4, $5, $16, $6, $7, $8, $9, $10, $11, $12,
              true, NOW(), NOW(), $13, $14)
      ON CONFLICT (source, source_id) WHERE source_id IS NOT NULL
      DO UPDATE SET
        venue_id = EXCLUDED.venue_id,
        title = EXCLUDED.title,
        artist_name = EXCLUDED.artist_name,
+       opener = EXCLUDED.opener,
        event_date = EXCLUDED.event_date,
        start_time = EXCLUDED.start_time,
+       doors_time = EXCLUDED.doors_time,
+       is_sold_out = EXCLUDED.is_sold_out,
        status = EXCLUDED.status,
        image_url = EXCLUDED.image_url,
        ticket_url = EXCLUDED.ticket_url,
@@ -79,6 +82,8 @@ export async function upsertEvent(m, venueId) {
       m.source, m.source_url || null, m.source_id, m.ticket_url || null,
       m.confidence ?? 0.9,
       JSON.stringify({ price_min: m.price_min ?? null, price_max: m.price_max ?? null, genre: m.genre ?? null }),
+      m.opener || null,
+      m.doors_time || null,
     ]
   );
   return result.rows[0];

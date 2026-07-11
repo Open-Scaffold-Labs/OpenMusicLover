@@ -1,5 +1,6 @@
 import { query } from '../db.js';
 import { sleep, slugify, upsertCatalogArtist, upsertEvent, recordRun } from './common.js';
+import { extractSeeTicketsEvents } from './seetickets.js';
 
 // ============================================================
 // Venue-direct ingestion — the anti-Ticketmaster data source.
@@ -139,19 +140,65 @@ export function mapLdEvent(ld, venue) {
   };
 }
 
+// ── Per-venue learned scrape config (permanent structure) ──
+// Once a venue's calendar path is discovered it's remembered in
+// oml_event_sources.scrape_config and tried first on every later run.
+async function getSavedConfig(venueId) {
+  const r = await query(
+    `SELECT id, scrape_config FROM oml_event_sources
+     WHERE venue_id = $1 AND source_type = 'venue_site' LIMIT 1`,
+    [venueId]
+  );
+  if (r.rows.length === 0) return { id: null, config: {} };
+  let cfg = r.rows[0].scrape_config;
+  if (typeof cfg === 'string') try { cfg = JSON.parse(cfg); } catch { cfg = {}; }
+  return { id: r.rows[0].id, config: cfg || {} };
+}
+
+async function saveConfig(venue, existingId, path, parser, eventsFound) {
+  const cfg = JSON.stringify({ calendar_path: path, parser });
+  if (existingId) {
+    await query(
+      `UPDATE oml_event_sources SET scrape_config = $1, last_scraped = NOW(), events_found = $2, is_active = true
+       WHERE id = $3`,
+      [cfg, eventsFound, existingId]
+    );
+  } else {
+    await query(
+      `INSERT INTO oml_event_sources (name, source_type, url, venue_id, scrape_config, last_scraped, events_found)
+       VALUES ($1, 'venue_site', $2, $3, $4, NOW(), $5)`,
+      [`venue:${venue.name}`, venue.website, venue.id, cfg, eventsFound]
+    );
+  }
+}
+
 // ── Ingest one venue's website ──
 export async function ingestVenueSite(venue, { log = console.log } = {}) {
   const stats = { venue: venue.name, fetched: 0, created: 0, updated: 0, path: null };
   if (!venue.website) return stats;
   const base = venue.website.replace(/\/+$/, '');
 
-  for (const path of CALENDAR_PATHS) {
+  // Saved path first (manual overrides in scrape_config also land here)
+  const saved = await getSavedConfig(venue.id);
+  const savedPath = typeof saved.config.calendar_path === 'string' ? saved.config.calendar_path : null;
+  const paths = savedPath !== null
+    ? [savedPath, ...CALENDAR_PATHS.filter((p) => p !== savedPath)]
+    : CALENDAR_PATHS;
+
+  for (const path of paths) {
     const html = await fetchPage(base + path);
     if (!html) continue;
 
+    // Tier 1: schema.org JSON-LD · Tier 2: SeeTickets white-label markup
     const candidates = flattenLd(extractJsonLd(html));
-    const mapped = candidates.map((ld) => mapLdEvent(ld, venue)).filter(Boolean);
+    let mapped = candidates.map((ld) => mapLdEvent(ld, venue)).filter(Boolean);
+    let parser = 'jsonld';
+    if (mapped.length === 0) {
+      mapped = extractSeeTicketsEvents(html, venue);
+      parser = 'seetickets';
+    }
     if (mapped.length === 0) continue;
+    stats.parser = parser;
 
     // Dedupe within the page (same event often appears twice)
     const seen = new Set();
@@ -159,29 +206,33 @@ export async function ingestVenueSite(venue, { log = console.log } = {}) {
       if (seen.has(m.source_id)) continue;
       seen.add(m.source_id);
       stats.fetched++;
-      await upsertCatalogArtist(m.artist_name, null, null);
+      await upsertCatalogArtist(m.artist_name, m.genre || null, null);
       const r = await upsertEvent(m, venue.id);
       if (r.inserted) stats.created++; else stats.updated++;
     }
     stats.path = path || '/';
+    await saveConfig(venue, saved.id, path, parser, stats.fetched); // remember for next run
     break; // first path with events wins
   }
 
   if (stats.fetched > 0) {
-    log(`  ${venue.name}: ${stats.fetched} events (${stats.path}) → ${stats.created} new, ${stats.updated} refreshed`);
+    log(`  ${venue.name}: ${stats.fetched} events (${stats.path}, ${stats.parser}) → ${stats.created} new, ${stats.updated} refreshed`);
   }
   return stats;
 }
 
 // ── Sweep venues that have websites ──
-export async function ingestAllVenueSites({ limit = 200, city = null, log = console.log } = {}) {
+export async function ingestAllVenueSites({ limit = 200, city = null, independentOnly = false, log = console.log } = {}) {
   const params = [];
   let where = `website IS NOT NULL AND website != ''`;
   if (city) { params.push(`%${city}%`); where += ` AND city ILIKE $${params.length}`; }
+  if (independentOnly) where += ` AND independent = true`;
   params.push(limit);
 
+  // Independents sweep first — they're the mission
   const venues = await query(
-    `SELECT id, name, city, state, website FROM oml_venues WHERE ${where} ORDER BY id LIMIT $${params.length}`,
+    `SELECT id, name, city, state, website FROM oml_venues WHERE ${where}
+     ORDER BY independent DESC NULLS LAST, id LIMIT $${params.length}`,
     params
   );
   log(`Sweeping ${venues.rows.length} venue websites for schema.org events…`);

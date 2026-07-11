@@ -338,6 +338,9 @@ export async function initDb() {
     await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS confidence DECIMAL(3,2) DEFAULT 1.00`);
     await query(`ALTER TABLE oml_events ADD COLUMN IF NOT EXISTS raw_data JSONB`);
 
+    // Independent venue program: first-class flag for the small rooms
+    await query(`ALTER TABLE oml_venues ADD COLUMN IF NOT EXISTS independent BOOLEAN DEFAULT false`).catch(() => {});
+
     // Dedupe key for ingested events (partial: seeds have NULL source_id)
     await query(`
       CREATE UNIQUE INDEX IF NOT EXISTS idx_events_source_dedupe
