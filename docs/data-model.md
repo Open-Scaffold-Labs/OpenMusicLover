@@ -6,13 +6,13 @@ Dale, November 30, 2026: "I'm a big data modeling guy. I'd like every one of our
 
 ## Scorecard
 
-**Overall grade: D.** Ticket orders and resale prices are stored as decimal dollars, the schema is created by boot-time code with no versioned migrations, and there is no tenant or RLS layer, so data safety depends on every route remembering to filter by user.
+**Overall grade: D.** See the known issues below; access-control detail is tracked in the private CTO scorecard because this repository is public.
 
 | Dimension | Score (0-4) | Evidence |
 |---|---|---|
 | Normalization | 2 | server/src/db-init.js: mostly sensible entity tables, but oml_ticket_listings/oml_ticket_exchanges copy artist_name/venue/city/event_date as text instead of referencing oml_events/oml_venues; oml_concerts.venue/city/state are free text; oml_artists.genres, oml_users.favorite_genres and oml_concerts.setlist are JSONB although oml_genres and oml_artist_genres tables exist; oml_trust_scores holds derived counters. |
 | FK integrity | 2 | server/src/db-init.js: ~89 FKs, most with deliberate ON DELETE (CASCADE/SET NULL). Gaps: polymorphic entity_id in oml_activity, oml_posts, oml_page_claims, oml_follows.followee_id; oml_ad_impressions.user_id/ad_id and oml_promoted_artists.artist_catalog_id have no FK (server/src/routes/promoted.js); oml_events.created_by/verified_by, oml_genres.parent_id and catalog_artist_id columns have no ON DELETE; oml_catalog_artists.submitted_by has no FK; promoted_* promoter_id FKs have no ON DELETE. |
-| Tenant isolation / RLS | 1 | No tenant/org column and no RLS or policies anywhere. Isolation is per-user: user_id in route WHERE clauses (server/src/routes/*.js), enforced by hand per query, not centrally. Catalog tables (oml_events, oml_venues, oml_catalog_artists) are global. Promoter/agent/venue-manager roles have no org scoping. Fine for a consumer social app, but no multi-tenant model. |
+| Tenant isolation / RLS | 1 | Access-control finding: tracked in the private CTO scorecard (this repository is public). |
 | Naming consistency | 3 | server/src/db-init.js: snake_case, oml_ prefix, 45 plural vs 2 singular table names, consistent *_id and created_at/updated_at suffixes. Minor: mixed timestamp names such as last_calculated, completed_at, expires_at. |
 | Shared entities from @openscaffold modules | 0 | No @openscaffold dependency in any package.json or source. Users (oml_users), venues (oml_venues, city/state columns), events (oml_events), promoters/agents, orders/payments (oml_orders), and Stripe handling are all local. No shared party, org, location, calendar, timesheet or ledger. |
 | Money in integer cents | 1 | All money columns are DECIMAL/NUMERIC(10,2) dollars, no integer cents: oml_orders.price_each/fees_each/total, oml_ticket_listings.asking_price, oml_ticket_offers.offered_price, oml_ticket_exchanges.final_price, oml_event_sections.price/fees, oml_event_promoters.guarantee_amount, oml_promoted_*.budget. Commission rates are DECIMAL(5,2). oml_seats uses REAL only for x/y offsets. |
@@ -1603,14 +1603,13 @@ Unique: UNIQUE(user_id, event_id)
 
 ## Known issues
 
-- **high** — Money is stored as `DECIMAL(10,2)` dollars (orders, resale prices, event sections, promoter budgets), not integer cents. Convert to `*_cents` BIGINT. See `server/src/db-init.js` and `server/src/routes/payments.js`.
-- **high** — There is no migration system. `initDb()` in `server/src/db-init.js` runs CREATE and ALTER statements at every boot, and many of them swallow errors. More DDL runs from `server/src/routes/promoted.js`. Add numbered migrations and a `schema_migrations` table.
-- **high** — There are no tenant keys and no RLS. Isolation is a hand-written `user_id` filter in each route under `server/src/routes/`. Add RLS or a central data layer, and define an org key for promoters, agents and venue managers.
-- **medium** — FK gaps and polymorphic `entity_id` columns: `oml_ad_impressions`, `oml_promoted_artists.artist_catalog_id`, `oml_activity`, `oml_posts`, and `oml_events.created_by`/`verified_by` without ON DELETE. See `server/src/routes/promoted.js` and `server/src/db-init.js`.
-- **medium** — Denormalized text copies (artist, venue, city) in listings, exchanges and concerts, plus JSONB genres alongside `oml_artist_genres`. See `server/src/db-init.js`.
-- **medium** — No shared `@openscaffold` modules are used, there is no audit/event log, `created_by` exists only on `oml_events`, and `updated_at` is on only 22 of 47 tables. See `server/src/db-init.js`.
-- **low** — Stale `server/src/db-init.js.bak` and `server/src/index.js.bak` are committed. Only 5 indexes exist.
-- **Parser caveats** — The ERD and facts come from regex over JS template strings, not SQL files. Columns added by later `ALTER TABLE` statements are folded in, and the three `routes/promoted.js` tables are included. The parser's `oml_user_settings->JSONB` unknown-FK entry is a false positive. The "tenant_scoped_tables" list is really per-user `user_id` scoping, not tenancy. The 47-table count was verified by counting CREATE statements (44 + 3). There is no SQLite mirror.
+- **high**: Convert all money columns to integer cents (BIGINT *_cents), and store commission rates as basis points. Update payments, tickets and promoted routes to match. (`server/src/db-init.js; server/src/routes/payments.js`)
+- **high**: Introduce a numbered SQL migration runner with a schema_migrations table. Baseline the current schema, move all DDL (including promoted.js) into migrations, and remove the boot-time ALTERs and swallowed errors. (`server/src/db-init.js; server/src/routes/promoted.js`)
+- **high**: Access-control finding: tracked in the private CTO scorecard (this repository is public).
+- **medium**: Add missing FKs and deliberate ON DELETE rules: oml_ad_impressions.user_id/ad_id, oml_promoted_artists.artist_catalog_id, oml_catalog_artists.submitted_by, oml_events.created_by/verified_by, oml_genres.parent_id, promoter_id on promoted tables. Replace polymorphic entity_id with typed link tables or CHECKed columns. (`server/src/routes/promoted.js; server/src/db-init.js`)
+- **medium**: Replace denormalized text copies (artist_name, venue, city) in listings, exchanges and concerts with FKs to oml_catalog_artists/oml_venues, and drop JSONB genres in favour of oml_artist_genres. (`server/src/db-init.js`)
+- **medium**: Plan adoption of shared @openscaffold modules (party/person, org, location, calendar/event, ledger/payment) in place of local users, venues, events and orders. Add an append-only audit/event log and created_by/updated_at on business tables. (`package.json; server/package.json; server/src/db-init.js`)
+- **low**: Delete the stale server/src/db-init.js.bak and index.js.bak from git, and add indexes on common FK/filter columns (only 5 exist). (`server/src/db-init.js.bak`)
 
 Fixes that change the schema are migrations. On a production app each one needs Dale's yes before it is written or applied (STD-41 / STD-56).
 
