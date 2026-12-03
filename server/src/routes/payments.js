@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { query } from '../db.js';
 import pool from '../db.js';
+import Stripe from 'stripe';
+import { assertStripeKeyAllowed } from '../utils/stripe-guard.js';
 
 const router = Router();
 
@@ -30,10 +32,15 @@ async function loadStripe() {
   const key = process.env.STRIPE_SECRET_KEY;
   if (!key) return null;
   if (!stripe) {
-    const { default: Stripe } = await import('stripe');
+    assertStripeKeyAllowed(key);
     stripe = new Stripe(key, { apiVersion: '2024-12-18.acacia' });
   }
   return stripe;
+}
+
+// Test-only: clear the cached client between tests.
+export function __resetStripeForTests() {
+  stripe = null;
 }
 
 // ============================================================
@@ -42,6 +49,21 @@ async function loadStripe() {
 router.post('/create-checkout', async (req, res) => {
   try {
     const userId = req.user.id;
+
+    // Payments must be configured; never create or confirm orders without Stripe.
+    let stripeClient;
+    try {
+      stripeClient = await loadStripe();
+    } catch (guardErr) {
+      if (guardErr.code === 'STRIPE_LIVE_KEY_REFUSED') {
+        return res.status(503).json({ error: guardErr.message, code: guardErr.code });
+      }
+      throw guardErr;
+    }
+    if (!stripeClient) {
+      return res.status(503).json({ error: 'Payments are not configured' });
+    }
+
     const { event_id, event_section_id, quantity } = req.body;
 
     if (!event_id || !event_section_id || !quantity || quantity < 1) {
@@ -88,7 +110,6 @@ router.post('/create-checkout', async (req, res) => {
     }
 
     const priceEach = parseFloat(section.price);
-    const omlFee = Math.min(Math.round(priceEach * 0.07 * 100) / 100, 15.00);
 
     // Generate cryptographically secure confirmation code
     const { randomBytes } = await import('crypto');
@@ -103,11 +124,8 @@ router.post('/create-checkout', async (req, res) => {
 
     const order = orderRes.rows[0];
 
-    // Try Stripe
-    const stripeClient = await loadStripe();
-
-    if (stripeClient) {
-      // --- REAL STRIPE MODE ---
+    {
+      // --- STRIPE CHECKOUT ---
       const eventDate = new Date(section.event_date).toLocaleDateString('en-US', {
         weekday: 'short', month: 'short', day: 'numeric', year: 'numeric'
       });
@@ -151,82 +169,6 @@ router.post('/create-checkout', async (req, res) => {
         confirmation_code: confirmationCode,
       });
 
-    } else {
-      // --- DEMO MODE (no Stripe key) ---
-      await query('UPDATE oml_orders SET status = $1 WHERE id = $2', ['confirmed', order.id]);
-
-      // Send purchase confirmation notification
-      try {
-        await query(
-          `INSERT INTO oml_notifications (user_id, type, title, message, link)
-           VALUES ($1, $2, $3, $4, $5)`,
-          [
-            userId,
-            'purchase_confirmed',
-            `Tickets confirmed! ${section.artist_name || section.event_title}`,
-            `${quantity}x ${section.section_name} — ${section.venue_name}, ${section.venue_city}. Confirmation: ${confirmationCode}`,
-            '/tickets'
-          ]
-        );
-      } catch (notifErr) {
-        console.error('Failed to send purchase notification:', notifErr);
-      }
-
-      // Fan Graph: join the event wall
-      await createGoingPost(userId, event_id);
-
-      // Decrease availability
-      await query(
-        'UPDATE oml_event_sections SET available = available - $1 WHERE id = $2',
-        [quantity, event_section_id]
-      );
-
-      // Check sold out
-      const availCheck = await query(
-        'SELECT SUM(available) AS remaining FROM oml_event_sections WHERE event_id = $1',
-        [event_id]
-      );
-      if (parseInt(availCheck.rows[0]?.remaining || 0) === 0) {
-        await query('UPDATE oml_events SET is_sold_out = true WHERE id = $1', [event_id]);
-      }
-
-      // Update daily limits
-      await query(
-        `INSERT INTO oml_purchase_limits (user_id, event_date, tickets_purchased_today, last_purchase_at)
-         VALUES ($1, $2, $3, NOW())
-         ON CONFLICT (user_id, event_date)
-         DO UPDATE SET tickets_purchased_today = oml_purchase_limits.tickets_purchased_today + $3, last_purchase_at = NOW()`,
-        [userId, today, quantity]
-      );
-
-      const ticketmasterComparison = Math.round(priceEach * 1.28 * 100) / 100;
-
-      return res.json({
-        mode: 'demo',
-        order: { ...order, status: 'confirmed' },
-        event: {
-          title: section.event_title,
-          artist_name: section.artist_name,
-          event_date: section.event_date,
-          start_time: section.start_time,
-          doors_time: section.doors_time,
-          venue_name: section.venue_name,
-          venue_city: section.venue_city,
-          venue_state: section.venue_state,
-          section_name: section.section_name,
-        },
-        price_breakdown: {
-          face_value: priceEach,
-          oml_service_fee: omlFee,
-          venue_fee: 0,
-          processing_fee: 0,
-          total_per_ticket: priceEach,
-          quantity,
-          total: priceEach * quantity,
-          ticketmaster_comparison: ticketmasterComparison,
-          you_saved: Math.round((ticketmasterComparison - priceEach) * quantity * 100) / 100,
-        },
-      });
     }
 
   } catch (err) {
@@ -241,27 +183,37 @@ router.post('/create-checkout', async (req, res) => {
 // This handler is exported separately for special mounting
 // ============================================================
 export async function handleStripeWebhook(req, res) {
-  const stripeClient = await loadStripe();
-  if (!stripeClient) return res.status(200).json({ received: true });
+  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!webhookSecret) {
+    console.error('Webhook rejected: STRIPE_WEBHOOK_SECRET is not configured');
+    return res.status(400).json({ error: 'webhook not configured' });
+  }
 
   const sig = req.headers['stripe-signature'];
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
+  if (!sig) {
+    return res.status(400).json({ error: 'missing stripe-signature header' });
+  }
+
+  if (!Buffer.isBuffer(req.body) && typeof req.body !== 'string') {
+    return res.status(400).json({ error: 'webhook body must be the raw payload' });
+  }
 
   let event;
   try {
-    if (webhookSecret && sig) {
-      event = stripeClient.webhooks.constructEvent(req.body, sig, webhookSecret);
-    } else {
-      // Fallback: parse raw body (less secure, for dev)
-      event = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    }
+    event = Stripe.webhooks.constructEvent(req.body, sig, webhookSecret);
   } catch (err) {
-    console.error('Webhook signature verification failed:', err.message);
-    return res.status(400).send(`Webhook Error: ${err.message}`);
+    console.error('Webhook signature verification failed');
+    return res.status(400).json({ error: 'invalid signature' });
   }
 
-  if (event.type === 'checkout.session.completed') {
-    const session = event.data.object;
+  const session = event.data.object;
+
+  // Only a verified, paid event may confirm an order.
+  const paidEvent =
+    (event.type === 'checkout.session.completed' && session.payment_status === 'paid') ||
+    event.type === 'checkout.session.async_payment_succeeded';
+
+  if (paidEvent) {
     const orderId = session.metadata?.order_id;
 
     if (orderId) {
@@ -359,7 +311,6 @@ export async function handleStripeWebhook(req, res) {
   }
 
   if (event.type === 'checkout.session.expired') {
-    const session = event.data.object;
     const orderId = session.metadata?.order_id;
     if (orderId) {
       await query("UPDATE oml_orders SET status = 'expired' WHERE id = $1 AND status != 'confirmed'", [orderId]);
@@ -575,7 +526,8 @@ router.post('/refund/:orderId', async (req, res) => {
 // ============================================================
 router.get('/config', async (req, res) => {
   const publishableKey = process.env.STRIPE_PUBLISHABLE_KEY;
-  const stripeEnabled = !!(await loadStripe());
+  // A refused (live) key reports Stripe as disabled instead of throwing.
+  const stripeEnabled = await loadStripe().then(Boolean, () => false);
   res.json({
     stripe_enabled: stripeEnabled,
     publishable_key: publishableKey || null,
