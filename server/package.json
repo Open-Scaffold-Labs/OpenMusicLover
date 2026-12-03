@@ -5,7 +5,8 @@
   "scripts": {
     "start": "node src/index.js",
     "dev": "node --watch src/index.js",
-    "ingest": "node scripts/ingest-venue-sites.js",
+    "test": "node --test \"src/**/*.test.mjs\"",
+    "ingest":"node scripts/ingest-venue-sites.js",
     "ingest:tm": "node scripts/ingest-events.js"
   },
   "dependencies": {
