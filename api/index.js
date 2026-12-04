@@ -3,7 +3,8 @@ import cors from 'cors';
 import helmet from 'helmet';
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
-import { authMiddleware, generateToken } from '../server/src/middleware/auth.js';
+import { authMiddleware, generateToken, getJwtSecret, AUTH_UNAVAILABLE } from '../server/src/middleware/auth.js';
+import { stepUpRoute } from '../server/src/stepup.js';
 import { initDb } from '../server/src/db-init.js';
 import { seedUsers } from '../server/src/seeds/users.js';
 import { seedDemoData } from '../server/src/seeds/demo-data.js';
@@ -78,7 +79,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-Step-Up-Token'],
 }));
 
 // Stripe webhook needs raw body — mount BEFORE JSON parser
@@ -149,6 +150,7 @@ app.get('/api/health', (req, res) => {
 
 // Auth routes (no middleware)
 app.post('/api/auth/login', async (req, res) => {
+  if (!getJwtSecret()) return res.status(503).json(AUTH_UNAVAILABLE);
   try {
     const { username, password } = req.body;
     if (!username || !password) {
@@ -192,6 +194,9 @@ app.get('/api/auth/me', authMiddleware, async (req, res) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// STD-62: password re-verification issuing a short-lived single-use step-up token
+app.post('/api/auth/step-up', authMiddleware, ...stepUpRoute);
 
 // Mount protected resource routes
 app.use('/api/artists', authMiddleware, artistsRouter);

@@ -1,13 +1,23 @@
 import jwt from 'jsonwebtoken';
 
-// Fail fast if JWT_SECRET is missing — never fall back to a hardcoded key
-const JWT_SECRET = process.env.JWT_SECRET;
-if (!JWT_SECRET) {
-  console.error('FATAL: JWT_SECRET environment variable is not set. Server cannot start securely.');
-  process.exit(1);
+// Read per call so a missing secret never crashes the app and never falls back
+// to a hardcoded key. Only missing/empty counts as unavailable (no length rule:
+// the production value is shorter than 32 characters).
+export function getJwtSecret() {
+  const s = process.env.JWT_SECRET;
+  return s ? s : null;
 }
 
+if (!getJwtSecret()) {
+  console.warn('WARNING: JWT_SECRET environment variable is not set. Authentication is disabled (503) until it is configured.');
+}
+
+export const AUTH_UNAVAILABLE = { error: 'Authentication unavailable' };
+
 export function authMiddleware(req, res, next) {
+  const secret = getJwtSecret();
+  if (!secret) return res.status(503).json(AUTH_UNAVAILABLE);
+
   const authHeader = req.headers.authorization;
 
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
@@ -17,7 +27,7 @@ export function authMiddleware(req, res, next) {
   const token = authHeader.slice(7);
 
   try {
-    const decoded = jwt.verify(token, JWT_SECRET);
+    const decoded = jwt.verify(token, secret);
     req.user = decoded;
     next();
   } catch (err) {
@@ -25,14 +35,17 @@ export function authMiddleware(req, res, next) {
   }
 }
 
+// Callers must check getJwtSecret() first and return 503; this is the backstop.
 export function generateToken(user) {
+  const secret = getJwtSecret();
+  if (!secret) throw new Error('JWT_SECRET is not set');
   return jwt.sign(
     {
       id: user.id,
       username: user.username,
       role: user.role,
     },
-    JWT_SECRET,
+    secret,
     { expiresIn: '24h' }
   );
 }

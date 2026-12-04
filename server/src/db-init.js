@@ -1,4 +1,5 @@
 import { query } from './db.js';
+import { STEPUP_TABLE_SQL } from './stepup.js';
 
 export async function initDb() {
   try {
@@ -878,6 +879,9 @@ export async function initDb() {
         UNIQUE(user_id, blocked_user_id)
       )
     `);
+
+    // ─── STD-62: single-use step-up token ids ───
+    await query(STEPUP_TABLE_SQL);
 
     console.log('Database tables initialized successfully');
   } catch (err) {

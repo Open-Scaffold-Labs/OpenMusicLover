@@ -3,7 +3,8 @@ import helmet from 'helmet';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
-import { authMiddleware, generateToken } from './middleware/auth.js';
+import { authMiddleware, generateToken, getJwtSecret, AUTH_UNAVAILABLE } from './middleware/auth.js';
+import { stepUpRoute } from './stepup.js';
 import { initDb } from './db-init.js';
 import { seedUsers } from './seeds/users.js';
 import { seedDemoData } from './seeds/demo-data.js';
@@ -122,6 +123,7 @@ app.get('/health', (req, res) => {
 
 // Auth routes (no middleware)
 app.post('/api/auth/login', async (req, res) => {
+  if (!getJwtSecret()) return res.status(503).json(AUTH_UNAVAILABLE);
   try {
     const clientIp = req.ip;
 
@@ -185,6 +187,9 @@ app.get('/api/auth/me', authMiddleware, async (req, res) => {
     res.status(500).json({ error: 'Internal server error' });
   }
 });
+
+// STD-62: password re-verification issuing a short-lived single-use step-up token
+app.post('/api/auth/step-up', authMiddleware, ...stepUpRoute);
 
 // API rate limiting middleware
 app.use('/api/', (req, res, next) => {

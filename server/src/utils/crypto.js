@@ -5,7 +5,8 @@ const IV_LENGTH = 16;
 const TAG_LENGTH = 16;
 
 function getEncryptionKey() {
-  const secret = process.env.JWT_SECRET || '';
+  const secret = process.env.JWT_SECRET;
+  if (!secret) throw new Error('JWT_SECRET is not set; cannot derive encryption key');
   // Derive a 32-byte key from JWT_SECRET using SHA-256
   return crypto.createHash('sha256').update(secret).digest();
 }
