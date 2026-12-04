@@ -88,6 +88,10 @@ function Tickets() {
   const [waitlistLoading, setWaitlistLoading] = useState(false);
   const [resaleModal, setResaleModal] = useState(null); // order being listed for resale
   const [transferModal, setTransferModal] = useState(null); // order being transferred
+  const [refundModal, setRefundModal] = useState(null); // order whose refund needs a password step-up
+  const [refundPassword, setRefundPassword] = useState('');
+  const [refundLoading, setRefundLoading] = useState(false);
+  const [refundError, setRefundError] = useState(null);
   const [viewTicketOrder, setViewTicketOrder] = useState(null); // full ticket card modal
   const [connections, setConnections] = useState([]);
   const [seatSelectMode, setSeatSelectMode] = useState(false); // true when picking individual seats
@@ -570,16 +574,42 @@ function Tickets() {
     }
   };
 
-  const handleRefund = async (order) => {
-    if (!confirm(`Request refund for ${order.artist_name || order.event_title}? ($${parseFloat(order.total).toFixed(2)})`)) return;
+  const openRefundModal = (order) => {
+    setRefundModal(order);
+    setRefundPassword('');
+    setRefundError(null);
+    setRefundLoading(false);
+  };
+
+  const closeRefundModal = () => {
+    setRefundModal(null);
+    setRefundPassword('');
+    setRefundError(null);
+    setRefundLoading(false);
+  };
+
+  const handleRefund = async (e) => {
+    e?.preventDefault();
+    const order = refundModal;
+    if (!order) return;
+    if (!refundPassword) {
+      setRefundError('Password is required to confirm this refund');
+      return;
+    }
+    setRefundLoading(true);
+    setRefundError(null);
     try {
-      await post(`/payments/refund/${order.id}`);
+      // STD-62: re-enter password for a short-lived, single-use step-up token (always required)
+      const su = await post('/auth/step-up', { password: refundPassword, action: 'payments.refund', amount: order.total });
+      await post(`/payments/refund/${order.id}`, null, { 'X-Step-Up-Token': su.token });
+      closeRefundModal();
       alert('Refund processed! Funds will be returned within 5-10 business days.');
-      // Refresh orders
       const ordersRes = await get('/events/orders/mine');
       setMyOrders(Array.isArray(ordersRes) ? ordersRes : ordersRes.data || []);
     } catch (err) {
-      alert(err.message || 'Could not process refund. Refunds must be requested at least 48 hours before the event.');
+      setRefundError(err.message || 'Could not process refund. Refunds must be requested at least 48 hours before the event.');
+      setRefundPassword('');
+      setRefundLoading(false);
     }
   };
 
@@ -1726,7 +1756,7 @@ function Tickets() {
                         if (hoursUntil >= 48) {
                           return (
                             <button
-                              onClick={(e) => { e.stopPropagation(); handleRefund(order); }}
+                              onClick={(e) => { e.stopPropagation(); openRefundModal(order); }}
                               className="flex items-center gap-1.5 px-3 py-1.5 bg-red-500/10 border border-red-500/20 text-red-400 rounded-lg text-xs font-medium hover:bg-red-500/20 transition-colors"
                             >
                               <X className="w-3.5 h-3.5" />
@@ -1835,6 +1865,62 @@ function Tickets() {
                 List for Resale
               </button>
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* Refund step-up modal (STD-62) */}
+      {refundModal && (
+        <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4" onClick={closeRefundModal}>
+          <div className="bg-[#1a2332] border border-white/10 rounded-2xl p-6 max-w-md w-full" onClick={e => e.stopPropagation()}>
+            <h3 className="text-xl font-bold text-white mb-2 flex items-center gap-2">
+              <CreditCard className="w-5 h-5 text-accent" />
+              Confirm refund
+            </h3>
+            <p className="text-sm text-gray-400 mb-4">
+              Re-enter your password to authorize this refund. A saved login is not enough.
+            </p>
+            <div className="bg-white/5 rounded-lg p-4 mb-4 space-y-2 text-sm">
+              <div className="flex justify-between">
+                <span className="text-gray-400">Event</span>
+                <span className="text-white font-medium">{refundModal.artist_name || refundModal.event_title}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-gray-400">Amount</span>
+                <span className="text-white font-medium">${parseFloat(refundModal.total).toFixed(2)}</span>
+              </div>
+            </div>
+            <form onSubmit={handleRefund}>
+              <label className="block text-sm font-medium text-gray-300 mb-2" htmlFor="refund-stepup-password">
+                Password
+              </label>
+              <input
+                id="refund-stepup-password"
+                type="password"
+                name="password"
+                autoComplete="current-password"
+                autoFocus
+                value={refundPassword}
+                onChange={(e) => setRefundPassword(e.target.value)}
+                className="w-full px-4 py-2 bg-white/5 border border-white/10 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:border-accent transition-colors mb-3"
+                required
+              />
+              {refundError && (
+                <p className="text-sm text-red-400 mb-3">{refundError}</p>
+              )}
+              <div className="flex gap-3">
+                <button type="button" onClick={closeRefundModal} className="flex-1 py-2.5 bg-white/10 text-white rounded-lg font-medium hover:bg-white/20 transition-colors" disabled={refundLoading}>
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={refundLoading}
+                  className="flex-1 py-2.5 bg-accent hover:bg-accent-dark text-white font-bold rounded-lg transition-colors disabled:opacity-50"
+                >
+                  {refundLoading ? 'Refunding...' : 'Confirm refund'}
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

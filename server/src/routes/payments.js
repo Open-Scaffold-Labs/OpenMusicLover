@@ -516,6 +516,8 @@ router.get('/ticket/:confirmationCode', async (req, res) => {
 // ============================================================
 router.post('/refund/:orderId', async (req, res) => {
   try {
+    const { checkAndConsumeStepUp, emptyBody } = await import('../stepup.js');
+    if (!emptyBody.safeParse(req.body ?? {}).success) return res.status(400).json({ error: 'Invalid request body' });
     const userId = req.user.id;
     const { orderId } = req.params;
 
@@ -538,6 +540,10 @@ router.post('/refund/:orderId', async (req, res) => {
     if (hoursUntil < 48) {
       return res.status(400).json({ error: 'Refunds must be requested at least 48 hours before the event' });
     }
+
+    // STD-62: fresh password step-up bound to this order's total, before any money moves
+    const su = await checkAndConsumeStepUp(req, { action: 'payments.refund', amount: order.total });
+    if (!su.ok) return res.status(su.status).json({ error: su.error, code: su.code });
 
     // Stripe refund if applicable
     const stripeClient = await loadStripe();

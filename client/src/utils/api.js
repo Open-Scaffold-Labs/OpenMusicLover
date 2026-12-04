@@ -7,7 +7,7 @@ export const setToken = (token) => localStorage.setItem(TOKEN_KEY, token);
 
 export const clearToken = () => localStorage.removeItem(TOKEN_KEY);
 
-const request = async (method, endpoint, data = null, signal = null) => {
+const request = async (method, endpoint, data = null, signal = null, extraHeaders = null) => {
   const url = `${API_BASE}${endpoint}`;
   const token = getToken();
 
@@ -19,6 +19,7 @@ const request = async (method, endpoint, data = null, signal = null) => {
   };
 
   if (signal) config.signal = signal;
+  if (extraHeaders) Object.assign(config.headers, extraHeaders);
 
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -39,7 +40,7 @@ const request = async (method, endpoint, data = null, signal = null) => {
 
     if (!response.ok) {
       const error = await response.json().catch(() => ({}));
-      throw new Error(error.message || `HTTP ${response.status}`);
+      throw new Error(error.message || error.error || `HTTP ${response.status}`);
     }
 
     const json = await response.json();
@@ -65,7 +66,7 @@ const request = async (method, endpoint, data = null, signal = null) => {
 };
 
 export const get = (endpoint, signal) => request('GET', endpoint, null, signal);
-export const post = (endpoint, data) => request('POST', endpoint, data);
+export const post = (endpoint, data, headers) => request('POST', endpoint, data, null, headers);
 export const put = (endpoint, data) => request('PUT', endpoint, data);
 export const patch = (endpoint, data) => request('PATCH', endpoint, data);
 export const del = (endpoint) => request('DELETE', endpoint);
